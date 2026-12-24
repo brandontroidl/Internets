@@ -176,11 +176,35 @@ def _fetch_yt_api(vid_id: str, key: str, ua: str) -> str | None:
         return None
 
 
+def _fetch_nyt_oembed(url: str, ua: str) -> str | None:
+    """NYT serves bots a stub page titled "nytimes.com"; ask its oEmbed API."""
+    try:
+        data = fetch_json("https://www.nytimes.com/svc/oembed/json/",
+                          params={"url": url}, ua=ua, timeout=_FETCH_TIMEOUT)
+        return strip_ctrl(data.get("title", ""), _TITLE_MAX_LEN) or None
+    except Exception as e:
+        log.info("linktitle: nyt oembed: %s", type(e).__name__)
+        return None
+
+
+def _is_domain_stub(title: str, url: str) -> bool:
+    """True when a page below the root is "titled" with just its domain."""
+    from urllib.parse import urlparse
+    parts = urlparse(url)
+    host = (parts.hostname or "").lower()
+    return (parts.path not in ("", "/")
+            and title.lower() in (host, host.removeprefix("www.")))
+
+
 def _fetch_title_sync(url: str, ua: str) -> str | None:
     """Fetch a page and extract its <title> or og:title. Returns None on failure."""
     try:
         with safe_open("GET", url, ua, follow_redirects=True,
                        timeout=_FETCH_TIMEOUT) as resp:
+            if resp.status_code >= 400:
+                # An error or bot-block page's title says nothing about the link.
+                log.info("linktitle: %s returned HTTP %d", url, resp.status_code)
+                return None
             ct = resp.headers.get("content-type", "")
             if "text/html" not in ct and "application/xhtml" not in ct:
                 return None
@@ -197,7 +221,7 @@ def _fetch_title_sync(url: str, ua: str) -> str | None:
     except Exception:
         pass
     title = parser.best_title(_host_of(final_url))
-    if not title:
+    if not title or _is_domain_stub(title, final_url):
         return None
     return strip_ctrl(title, _TITLE_MAX_LEN)
 
@@ -307,7 +331,12 @@ class LinkTitleModule(BotModule):
             if result:
                 self.bot.privmsg(channel, result)
                 return
-        title = await asyncio.to_thread(_fetch_title_sync, url, self._ua)
+        host = _host_of(url)
+        title = None
+        if host == "nytimes.com" or host.endswith(".nytimes.com"):
+            title = await asyncio.to_thread(_fetch_nyt_oembed, url, self._ua)
+        if not title:
+            title = await asyncio.to_thread(_fetch_title_sync, url, self._ua)
         if title:
             self.bot.privmsg(channel, f"\x02Link\x02 {title}")
 

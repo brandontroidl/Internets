@@ -3,7 +3,7 @@
 import pytest
 
 from modules.base import find_urls
-from modules.linktitle import _TitleParser
+from modules.linktitle import _TitleParser, _is_domain_stub
 
 
 @pytest.mark.parametrize("text,urls", [
@@ -33,3 +33,12 @@ def test_best_title(page, host, title):
     p = _TitleParser()
     p.feed(page)
     assert p.best_title(host) == title
+
+
+@pytest.mark.parametrize("title,url,stub", [
+    ("nytimes.com", "https://www.nytimes.com/2026/a.html", True),
+    ("nytimes.com", "https://www.nytimes.com/", False),
+    ("A Headline", "https://www.nytimes.com/2026/a.html", False),
+])
+def test_domain_stub(title, url, stub):
+    assert _is_domain_stub(title, url) is stub
