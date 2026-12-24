@@ -4,7 +4,7 @@ import asyncio
 import logging
 
 import requests
-from .base import BotModule, fetch_json, help_row, strip_ctrl
+from .base import BotModule, fetch_json, find_urls, help_row, strip_ctrl
 from ._netsafe import SSRFBlocked, safe_open, url_is_safe as _url_is_safe
 
 log = logging.getLogger("internets.urls")
@@ -85,10 +85,12 @@ class UrlsModule(BotModule):
             p = self.bot.cfg["bot"]["command_prefix"]
             self.bot.privmsg(reply_to, f"{nick}: {p}shorten <url>")
             return
-        url = arg.strip().split()[0]
-        if not url.startswith(("http://", "https://")):
-            self.bot.privmsg(reply_to, f"{nick}: URL must start with http:// or https://")
+        word = arg.strip().split()[0]
+        found = [word] if word.startswith(("http://", "https://")) else find_urls(word)
+        if not found:
+            self.bot.privmsg(reply_to, f"{nick}: that does not look like a URL")
             return
+        url = found[0]
         if self.bot.rate_limited(nick):
             self.bot.notice(nick, f"{nick}: slow down - try again in a few seconds")
             return
@@ -101,10 +103,12 @@ class UrlsModule(BotModule):
             p = self.bot.cfg["bot"]["command_prefix"]
             self.bot.privmsg(reply_to, f"{nick}: {p}expand <url>")
             return
-        url = arg.strip().split()[0]
-        if not url.startswith(("http://", "https://")):
-            self.bot.privmsg(reply_to, f"{nick}: URL must start with http:// or https://")
+        word = arg.strip().split()[0]
+        found = [word] if word.startswith(("http://", "https://")) else find_urls(word)
+        if not found:
+            self.bot.privmsg(reply_to, f"{nick}: that does not look like a URL")
             return
+        url = found[0]
         if self.bot.rate_limited(nick):
             self.bot.notice(nick, f"{nick}: slow down - try again in a few seconds")
             return

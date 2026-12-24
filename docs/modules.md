@@ -52,7 +52,7 @@ The file count is not the module count. `modules/` holds 78 `.py` files:
 | Category | Count | Files |
 |---|---|---|
 | Loadable modules | 71 | everything not listed below |
-| Helpers (no `setup()`, no commands) | 7 | `__init__`, `base`, `geocode`, `units`, `_netsafe`, `_claude_intent`, `_claude_state` |
+| Helpers (no `setup()`, no commands) | 8 | `__init__`, `base`, `geocode`, `units`, `_netsafe`, `_claude_intent`, `_claude_state`, `_chat_providers` |
 
 Of the 71 loadable modules, 70 register at least one command word.
 `linktitle` registers none: it is passive, driven entirely by the `on_raw`
@@ -344,6 +344,7 @@ module, read its page under
 | catfact | `.catfact` (`.cat`) |
 | channels | `.join`, `.part`, `.users` |
 | chuck | `.chuck` |
+| chatbot | `.chat`, `.chatbot` |
 | claude | `.ai`, `.aitell`, `.claude` (`.ask`), `.claudereset`, `.scheck`, `.skban`, `.skick`, `.talkback` |
 | cocktail | `.cocktail` (`.drink`) |
 | cowsay | `.cowsay` |
@@ -420,6 +421,7 @@ either needs no credential or degrades at call time.
 
 | Module | Requires |
 |---|---|
+| chatbot | the chosen provider's API key |
 | claude | `anthropic_api_key` and the `anthropic` package |
 | imdb | `omdb_key` |
 | lastfm | `lastfm_key` |

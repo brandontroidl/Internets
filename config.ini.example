@@ -99,7 +99,7 @@ services_nick  = ChanServ
 ; log, which records announced URLs and nick-to-location pairs at INFO
 ; (docs/known-issues.md item 4).  `health` adds .uptime plus the
 ; admin-only .health subsystem snapshot.
-autoload = weather,location,calc,dice,urbandictionary,translate,channels,stocks,imdb,lastfm,youtube,dictionary,ipinfo,urls,steam,twitch,idlerpg,qdb,fml,search,bofh,dadjoke,chuck,fact,advice,catfact,poke,dnd,mtg,iss,xkcd,apod,cocktail,recipe,hn,reddit,numberfact,bored,games,devutils,qr,httpcode,cowsay,crypto,fx,spacex,seen,tell,remind,notes,netcalc,mathx,encode,devtools,physcalc,pkginfo,reflookup,ghinfo,dnsutils,secinfo,astro2,probe,satpass,scinews,ipintel,linktitle,scholar,claude,privacy,health
+autoload = weather,location,calc,dice,urbandictionary,translate,channels,stocks,imdb,lastfm,youtube,dictionary,ipinfo,urls,steam,twitch,idlerpg,qdb,fml,search,bofh,dadjoke,chuck,fact,advice,catfact,poke,dnd,mtg,iss,xkcd,apod,cocktail,recipe,hn,reddit,numberfact,bored,games,devutils,qr,httpcode,cowsay,crypto,fx,spacex,seen,tell,remind,notes,netcalc,mathx,encode,devtools,physcalc,pkginfo,reflookup,ghinfo,dnsutils,secinfo,astro2,probe,satpass,scinews,ipintel,linktitle,scholar,claude,chatbot,privacy,health
 
 [admin]
 ; Admin password hash for .load / .unload / .reload - generate with
@@ -226,6 +226,30 @@ web_search = true
 ; Saved facts, personas, per-channel switches, and the channel backlog.
 ; Holds user-derived data; .forgetme erases a nick's records from it.
 file = claude.json
+
+[chatbot]
+; Greets people who join, answers when addressed, and sometimes joins in.
+; Silent until the chosen provider's key is in [secrets].  Every reply is a
+; paid API call and sends recent channel lines to that provider.
+; claude | chatgpt | grok | kimi
+provider = claude
+; Blank = the provider's default (claude-haiku-5-5, gpt-6-luna, grok-4.7,
+; kimi-k3.1-pro).
+model =
+; Channels where it is on.  Ops can also use .chatbot on|off.
+channels =
+greet = true
+; Chance (0-1) of an unprompted remark per channel line, and the minimum
+; seconds between remarks.
+chime_chance = 0.05
+chime_cooldown = 200
+; Spending cap across all channels.
+max_calls_per_hour = 60
+; Extra personality text.
+system_prompt =
+; Nicks it never answers, greets or records (list other bots here).
+ignored_nicks =
+file = chatbot.json
 
 [metrics]
 ; Optional Prometheus text-format exporter.  Off by default.
@@ -453,3 +477,8 @@ abuseipdb_key =
 ;   Paid, billed per token.  Also needs the anthropic package:
 ;   pip install 'internets-irc[claude]'.  See [claude] above.
 anthropic_api_key =
+
+; Chatbot, when [chatbot] provider is not claude
+openai_api_key =
+xai_api_key =
+moonshot_api_key =

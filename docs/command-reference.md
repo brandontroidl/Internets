@@ -813,6 +813,14 @@ Module `privacy` - key: none - 4 commands.
 
 ## AI
 
+### chatbot
+
+Module `chatbot` - key: the chosen provider's API key **required**. Off per
+channel until enabled. See [internals/modules/chatbot.md](internals/modules/chatbot.md).
+
+- **`.chat <message>`** - talk to the bot in an enabled channel.
+- **`.chatbot [on|off]`** - show or change the channel switch (ops).
+
 ### claude
 
 Module `claude` - key: `anthropic_api_key` **required**, plus the optional

@@ -428,3 +428,8 @@ and awaits these on unload, which a module cannot do for itself because
 `on_unload()` is synchronous. Without it, `.reload` can start a replacement task
 while the old one is still winding down.
 
+
+## Link detection
+
+`find_urls(text)` returns the links in a message, adding `https://` to
+scheme-less ones. Bare names need a known TLD, a `www.` prefix or a path.

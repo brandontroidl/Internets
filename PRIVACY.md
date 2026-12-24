@@ -122,6 +122,13 @@ channel.
 between two identity namespaces and is the most directly identifying record the
 bot keeps by consent.
 
+### Chatbot (`chatbot.json`, module `chatbot`)
+
+In channels where it is switched on, the last 100 lines (48 hours) are kept and
+the last 20 are sent with each call to the configured provider: Anthropic,
+OpenAI, xAI or Moonshot AI. `.optout` stops recording your lines and
+`.forgetme` erases them.
+
 ### Claude chat (`claude.json`, module `claude`)
 
 When the `claude` module is loaded and has an API key, it keeps:

@@ -171,6 +171,34 @@ def help_row(prefix: str, usage: str, desc: str, *, width: int = _HELP_USAGE_W) 
     return f"  {u}{gap}{desc}"
 
 
+# Scheme-less links.  "www." or a path marks one; a bare name needs a TLD that
+# is not also a common file extension, so "setup.py" and "README.md" stay text.
+_RE_LINK = __import__("re").compile(
+    r"(?<![\w@.:/\-])(?:https?://[^\s<>\x00-\x20]+"
+    r"|(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,24}(?![\w@-])(?:[/?#][^\s<>\x00-\x20]*)?)",
+    __import__("re").IGNORECASE)
+_BARE_TLDS = frozenset(
+    "com net org edu gov io co uk ca de fr nl eu au jp us info biz dev app ai tv "
+    "me gg xyz tech online site blog news wiki chat social".split())
+
+
+def find_urls(text: str) -> list[str]:
+    """Return the links in *text*, adding https:// to scheme-less ones."""
+    out: list[str] = []
+    for m in _RE_LINK.finditer(text):
+        url = m.group(0).rstrip(".,;:!?'\"")
+        while url.endswith(")") and url.count(")") > url.count("("):
+            url = url[:-1]
+        if not url.lower().startswith(("http://", "https://")):
+            host = url.split("/")[0].split("?")[0].split("#")[0].lower()
+            tld = host.rsplit(".", 1)[-1]
+            if not (host.startswith("www.") or tld in _BARE_TLDS or "/" in url):
+                continue
+            url = "https://" + url
+        out.append(url)
+    return out
+
+
 _IRC_CTRL_RE = __import__("re").compile(r"[\x00-\x1f\x7f]")
 
 

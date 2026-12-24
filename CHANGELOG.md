@@ -8,6 +8,12 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- **Chatbot (`modules/chatbot.py`).** Greets joins, answers when addressed and
+  joins in, using Claude, ChatGPT, Grok or Kimi. Off per channel until enabled.
+  New secrets `openai_api_key`, `xai_api_key`, `moonshot_api_key`. Records
+  recent lines in `chatbot.json` and sends them to the chosen provider.
+- Link titles and `.shorten` / `.expand` accept links without `http://`, and
+  link titles no longer prefer a site name over the page's own title.
 - **Claude chat (`modules/claude.py`).** Address the bot by nick, or use
   `.claude` / `.ask`, and Claude answers over the Anthropic Messages API. Modelled
   on the sopel ai-multi plugin: short per-conversation memory, facts you ask it

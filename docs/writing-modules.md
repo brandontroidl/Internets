@@ -974,3 +974,8 @@ Points worth noticing in it:
   for `BotModule` and the shared helpers.
 - [internals/modules/_netsafe.md](internals/modules/_netsafe.md) - the SSRF
   guard in detail.
+
+## Link detection
+
+`find_urls(text)` returns the links in a message, adding `https://` to
+scheme-less ones. Bare names need a known TLD, a `www.` prefix or a path.

@@ -83,6 +83,8 @@ KNOWN_SECRETS: tuple[str, ...] = (
     "abuseipdb_key",
     # Claude chat (.claude) - paid Anthropic API key
     "anthropic_api_key",
+    # Chatbot (modules/chatbot.py) - one per provider; claude reuses the above
+    "openai_api_key", "xai_api_key", "moonshot_api_key",
 )
 
 # Mapping: canonical secret name → (config.ini section, key)

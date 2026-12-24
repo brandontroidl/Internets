@@ -1,6 +1,7 @@
 """Passive URL title announcer - shows page titles when users post links.
 
-Watches channel messages for http/https URLs and announces the page title.
+Watches channel messages for links (with or without http://) and announces the
+page title.
 YouTube links use the free oembed endpoint for title + channel; when a
 youtube_key is configured, the Data API adds duration/views/likes.
 
@@ -17,14 +18,12 @@ import time
 from html.parser import HTMLParser
 
 import requests
-from .base import BotModule, cred, fetch_json, help_row, strip_ctrl
+from .base import BotModule, cred, fetch_json, find_urls, help_row, strip_ctrl
 from ._netsafe import SSRFBlocked, safe_open
 
 log = logging.getLogger("internets.linktitle")
 
 _RE_PRIVMSG = re.compile(r"^:([^!\s]+)![^\s]+\s+PRIVMSG\s+(\S+)\s+:(.*)$")
-
-_RE_URL = re.compile(r"https?://[^\s<>\x00-\x1f]+", re.IGNORECASE)
 
 _RE_YT = re.compile(
     r"(?:youtube\.com/watch\?[^\s]*v=|youtu\.be/|youtube\.com/shorts/)"
@@ -53,23 +52,23 @@ _IGNORE_EXTS = frozenset({
 
 
 class _TitleParser(HTMLParser):
-    """Extract <title> or og:title from an HTML document."""
+    """Collect <title>, og:title, twitter:title and og:site_name."""
 
     def __init__(self) -> None:
         super().__init__()
         self._in_title = False
         self._chunks: list[str] = []
         self._title_done = False
-        self._og_title: str | None = None
+        self._meta: dict[str, str] = {}
 
     def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
         if tag == "title" and not self._title_done:
             self._in_title = True
-        elif tag == "meta" and self._og_title is None:
+        elif tag == "meta":
             a = {k.lower(): (v or "") for k, v in attrs}
             key = (a.get("property") or a.get("name") or "").lower()
-            if key == "og:title" and a.get("content"):
-                self._og_title = a["content"]
+            if key in ("og:title", "twitter:title", "og:site_name") and a.get("content"):
+                self._meta.setdefault(key, a["content"])
 
     def handle_data(self, data: str) -> None:
         if self._in_title:
@@ -80,12 +79,34 @@ class _TitleParser(HTMLParser):
             self._in_title = False
             self._title_done = True
 
+    @staticmethod
+    def _clean(raw: str) -> str:
+        return re.sub(r"\s+", " ", html.unescape(raw)).strip()
+
+    def best_title(self, host: str = "") -> str:
+        """The first candidate that says more than the site's own name.
+
+        Many sites put only their name in og:title (or in <title>, with the
+        real headline in the meta tags), so neither source wins outright.
+        """
+        def squash(s: str) -> str:
+            return re.sub(r"[^a-z0-9]", "", s.lower())
+
+        labels = host.lower().split(".")
+        site = {squash(self._meta.get("og:site_name", "")), squash(host),
+                squash(host.removeprefix("www.")),
+                squash(labels[-2] if len(labels) > 1 else host)} - {""}
+        found = [t for t in (self._clean(c) for c in (
+            "".join(self._chunks), self._meta.get("og:title", ""),
+            self._meta.get("twitter:title", ""))) if t]
+        for title in found:
+            if squash(title) not in site:
+                return title
+        return found[0] if found else ""
+
     @property
     def title(self) -> str:
-        if self._og_title:
-            return re.sub(r"\s+", " ", html.unescape(self._og_title)).strip()
-        raw = " ".join(self._chunks)
-        return re.sub(r"\s+", " ", html.unescape(raw)).strip()
+        return self.best_title()
 
 
 def _fmt_duration(iso: str) -> str:
@@ -164,6 +185,7 @@ def _fetch_title_sync(url: str, ua: str) -> str | None:
             if "text/html" not in ct and "application/xhtml" not in ct:
                 return None
             raw = resp.raw.read(_TITLE_MAX_BYTES, decode_content=True)
+            final_url = resp.url or url
     except SSRFBlocked:
         return None
     except requests.RequestException as e:
@@ -174,7 +196,7 @@ def _fetch_title_sync(url: str, ua: str) -> str | None:
         parser.feed(raw.decode("utf-8", errors="replace"))
     except Exception:
         pass
-    title = parser.title
+    title = parser.best_title(_host_of(final_url))
     if not title:
         return None
     return strip_ctrl(title, _TITLE_MAX_LEN)
@@ -250,7 +272,7 @@ class LinkTitleModule(BotModule):
                 return
             if text.startswith("\x01"):
                 return
-            urls = _RE_URL.findall(text)
+            urls = find_urls(text)
             if not urls:
                 return
             for url in urls[:_MAX_URLS_PER_MSG]:
