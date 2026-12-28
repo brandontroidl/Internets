@@ -33,7 +33,8 @@ def _secret_or_cfg(secret_name: str, section: str, key: str, default: str = "") 
 
 # ── Config file ──────────────────────────────────────────────────────
 
-cfg = configparser.ConfigParser(inline_comment_prefixes=(";", "#"))
+cfg = configparser.ConfigParser(inline_comment_prefixes=(";", "#"),
+                                interpolation=secret_store.Interpolation())
 CONFIG_PATH = str(Path("config.ini").resolve())
 # Load committed template first, then overlay personal overrides if
 # present.  config.local.ini is gitignored; secrets stay in secret_store.
@@ -58,12 +59,14 @@ def reload_config() -> list[str]:
 
     Returns the list of files actually read (for caller logging).
     """
+    trial = None
     if cfg.sections():
         # A live reload.  Startup refuses these values, so a rehash must too,
         # before anything in the running config changes.
-        trial = configparser.ConfigParser(inline_comment_prefixes=(";", "#"))
-        trial.read_dict(cfg)
-        trial.read(CONFIG_PATH, encoding="utf-8")
+        trial = configparser.ConfigParser(inline_comment_prefixes=(";", "#"),
+                                          interpolation=secret_store.Interpolation())
+        if not trial.read(CONFIG_PATH, encoding="utf-8"):
+            raise ValueError(f"{CONFIG_PATH} could not be read")
         if _LOCAL_CONFIG.exists():
             trial.read(str(_LOCAL_CONFIG), encoding="utf-8")
         if not trial.get("bot", "command_prefix", fallback="unset"):
@@ -73,6 +76,15 @@ def reload_config() -> list[str]:
     files = cfg.read(CONFIG_PATH, encoding="utf-8")
     if _LOCAL_CONFIG.exists():
         files += cfg.read(str(_LOCAL_CONFIG), encoding="utf-8")
+    if trial is not None:
+        # read() only adds and replaces.  What was taken out of the files has
+        # to go too: a deleted password_hash must stop working.
+        for section in cfg.sections():
+            if not trial.has_section(section):
+                cfg.remove_section(section)
+                continue
+            for key in set(cfg[section]) - set(trial[section]):
+                cfg.remove_option(section, key)
     return files
 
 

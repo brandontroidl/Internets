@@ -178,6 +178,22 @@ def check_password(pw: str, algo: str = "") -> str | None:
 # the degradation chain is a deliberate cliff from "OWASP-strong" through
 # "RFC-default" down to "still better than plaintext".
 
+def _scrypt(password: bytes, salt: bytes, N: int, r: int, p: int, dklen: int) -> bytes:
+    """scrypt with room for its own parameters.
+
+    OpenSSL refuses to use more than 32 MiB unless told otherwise, and
+    N=2**17 needs 128.  Without this every hash silently got N=2**14.
+    """
+    need = 128 * r * (N + p + 2)
+    if need > _SCRYPT_MAX_BYTES:
+        raise ValueError("scrypt parameters need too much memory")
+    return hashlib.scrypt(password, salt=salt, n=N, r=r, p=p, dklen=dklen,
+                          maxmem=need + 1024 * 1024)
+
+
+_SCRYPT_MAX_BYTES = 1024 ** 3
+
+
 def _best_scrypt_params() -> tuple[int, int, int]:
     """Probe for the strongest scrypt (N, r, p) the current OpenSSL allows.
 
@@ -197,7 +213,7 @@ def _best_scrypt_params() -> tuple[int, int, int]:
         (  4096, 8, 1),   # weakest acceptable fallback
     ]:
         try:
-            hashlib.scrypt(b"probe", salt=salt, n=N, r=r, p=p, dklen=16)
+            _scrypt(b"probe", salt, N, r, p, 16)
             return N, r, p
         except (ValueError, OSError, MemoryError):
             continue
@@ -212,7 +228,7 @@ def hash_scrypt(password: str) -> str:
     """
     N, r, p = _best_scrypt_params()
     salt    = os.urandom(32)
-    dk      = hashlib.scrypt(password.encode(), salt=salt, n=N, r=r, p=p, dklen=64)
+    dk      = _scrypt(password.encode(), salt, N, r, p, 64)
     return f"scrypt${N}${r}${p}${base64.b64encode(salt).decode()}${base64.b64encode(dk).decode()}"
 
 
@@ -302,10 +318,7 @@ def _verify_scrypt(password: str, stored: str) -> bool:
         _, N, r, p, salt_b64, dk_b64 = stored.split("$", 5)
         salt     = base64.b64decode(salt_b64)
         expected = base64.b64decode(dk_b64)
-        actual   = hashlib.scrypt(
-            password.encode(), salt=salt,
-            n=int(N), r=int(r), p=int(p), dklen=len(expected),
-        )
+        actual   = _scrypt(password.encode(), salt, int(N), int(r), int(p), len(expected))
         return _ct_eq(actual, expected)
     except (ValueError, OSError, MemoryError):
         return False

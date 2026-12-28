@@ -40,6 +40,7 @@ import getpass
 import logging
 import os
 import re
+import tempfile
 import stat
 import sys
 from pathlib import Path
@@ -155,6 +156,27 @@ _PLACEHOLDERS = frozenset({
 })
 
 
+class Interpolation(configparser.BasicInterpolation):
+    """The usual ``%`` rules, but a value they cannot read is used as written.
+
+    One password with a ``%`` in it otherwise made every reader of the file
+    fail, the admin login included.
+    """
+
+    def before_get(self, parser, section, option, value, defaults):  # type: ignore[no-untyped-def]
+        try:
+            return super().before_get(parser, section, option, value, defaults)
+        except configparser.InterpolationError:
+            return value
+
+
+def _key_of(line: str) -> str:
+    """The option a config line sets, or "".  Both ``=`` and ``:`` separate."""
+    s = line.lstrip()
+    m = None if s.startswith((";", "#", "[")) else re.match(r"([^=:]*)[=:]", s)
+    return m[1].strip().lower() if m else ""
+
+
 # ── Backend helpers ──────────────────────────────────────────────────
 
 def _safe_exc(e: BaseException) -> str:
@@ -213,7 +235,7 @@ def get(name: str, default: str = "") -> str:
         if not ok:
             log.error("REFUSING to read %s - %s", SECRETS_FILE, reason)
             return default
-        parser = configparser.ConfigParser()
+        parser = configparser.ConfigParser(interpolation=Interpolation())
         try:
             parser.read(SECRETS_FILE, encoding="utf-8")
             if parser.has_option("secrets", name):
@@ -284,7 +306,7 @@ def list_stored() -> dict[str, str]:
     out: dict[str, str] = {}
     parser: configparser.ConfigParser | None = None
     if SECRETS_FILE.exists() and perms_ok(SECRETS_FILE)[0]:
-        parser = configparser.ConfigParser()
+        parser = configparser.ConfigParser(interpolation=Interpolation())
         try:
             parser.read(SECRETS_FILE, encoding="utf-8")
         except configparser.Error:
@@ -315,10 +337,10 @@ def _atomic_write_text(text: str, path: Path | None = None) -> None:
     """Write raw text to *path* (``SECRETS_FILE``) with 0o600 perms, atomically."""
     path = path or SECRETS_FILE
     path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_suffix(path.suffix + ".tmp")
-    # Create tmp with 0o600 from the start to avoid a window where the
-    # file is world-readable.
-    fd = os.open(str(tmp), os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    # A new file with a name nobody can predict, 0600 from the start: a fixed
+    # name could be a symlink somebody left there.
+    fd, name = tempfile.mkstemp(prefix=path.name + ".", suffix=".tmp", dir=str(path.parent))
+    tmp = Path(name)
     try:
         with os.fdopen(fd, "w", encoding="utf-8") as f:
             f.write(text)
@@ -375,6 +397,7 @@ def _write_file_secret(name: str, value: str) -> None:
             raise PermissionError(
                 f"refusing to modify {SECRETS_FILE} - {reason}")
         text = SECRETS_FILE.read_text(encoding="utf-8")
+    value = value.replace("%", "%%")   # as configparser writes it
     new_line = f"{name} = {value}\n"
     lines = text.splitlines(keepends=True)
     if not lines:
@@ -391,14 +414,8 @@ def _write_file_secret(name: str, value: str) -> None:
     else:
         replaced = False
         for i in range(start, end):
-            stripped = lines[i].lstrip()
-            if not stripped or stripped.startswith((";", "#")):
-                continue
-            if "=" not in stripped:
-                continue
-            key = stripped.split("=", 1)[0].strip().lower()
-            if key == name.lower():
-                indent = lines[i][:len(lines[i]) - len(stripped)]
+            if _key_of(lines[i]) == name.lower():
+                indent = lines[i][:len(lines[i]) - len(lines[i].lstrip())]
                 lines[i] = f"{indent}{name} = {value}\n"
                 replaced = True
                 break
@@ -429,13 +446,7 @@ def _delete_file_secret(name: str) -> bool:
     if start is None:
         return False
     for i in range(start, end):
-        stripped = lines[i].lstrip()
-        if not stripped or stripped.startswith((";", "#")):
-            continue
-        if "=" not in stripped:
-            continue
-        key = stripped.split("=", 1)[0].strip().lower()
-        if key == name.lower():
+        if _key_of(lines[i]) == name.lower():
             del lines[i]
             _atomic_write_text("".join(lines))
             return True
@@ -469,10 +480,8 @@ def _scrub_config_ini(cfg_path: Path, names: list[str]) -> None:
             out_lines.append(line)
             continue
         # Skip blanking inside [secrets] (it's the destination, not a source).
-        if (current_section != "secrets" and stripped
-                and not stripped.startswith((";", "#"))
-                and "=" in stripped):
-            key = stripped.split("=", 1)[0].strip().lower()
+        if current_section != "secrets":
+            key = _key_of(line)
             if (current_section, key) in targets:
                 indent = line[:len(line) - len(stripped)]
                 out_lines.append(f"{indent}{key} =\n")
@@ -491,7 +500,8 @@ def migrate(config_path: Path = Path("config.ini"),
     cfg_path = config_path.resolve()
     if not cfg_path.exists():
         raise FileNotFoundError(f"{cfg_path} not found")
-    parser = configparser.ConfigParser(inline_comment_prefixes=(";", "#"))
+    parser = configparser.ConfigParser(inline_comment_prefixes=(";", "#"),
+                                       interpolation=Interpolation())
     parser.read(cfg_path, encoding="utf-8")
     # Tighten perms first so _write_file_secret accepts the writes.
     if (cfg_path == SECRETS_FILE
