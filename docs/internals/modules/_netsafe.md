@@ -130,6 +130,13 @@ verified locally), `is_unspecified` (`0.0.0.0`, `::`), and IPv6 site-local
 `fec0::/10`. `test_netsafe.py - TestIpBlocked` pins ten blocked ranges and four
 public allowances.
 
+### _canonical()
+
+`_canonical(url)` returns the URL as `requests` will send it, and the host urllib3 will
+connect to. It is the only parser in the guard. `http://127.0.0.1\@example.com/`, a
+percent-encoded dot, and international names each named one host to `urllib.parse` and
+another to urllib3. A host containing `%` is refused, which includes IPv6 zone names.
+
 ### url_is_safe()
 
 Pre-flight validation only (scheme + metadata-name + `resolve_safe_ip`), returning
@@ -162,25 +169,6 @@ Documented so a maintainer does not mistake them for oversights:
 - **Time-of-use drift after `url_is_safe`** - pre-flight only, see above.
 - **Response content** - size and content handling are the caller's duty.
 
-## Implementation walk
-
-- Lines 1-39: module docstring (the why of thread-local pinning vs an IP-literal
-  adapter), imports, logger, `DEFAULT_MAX_REDIRECTS = 5`, `DEFAULT_TIMEOUT = 10`,
-  `METADATA_HOSTS`.
-- Lines 42-44: `SSRFBlocked` exception.
-- Lines 46-59: `ip_is_blocked` (above).
-- Lines 62-79: the thread-local pin, `_orig_getaddrinfo` capture,
-  `_pinning_getaddrinfo` wrapper, and the idempotent install guard. The wrapper
-  looks up the requested host in the current thread's pin map and substitutes the
-  validated IP literal; everything else passes through untouched.
-- Lines 82-113: `resolve_safe_ip` (above). Note the zone-id strip on each
-  getaddrinfo answer string and the fail-closed `return None` on an unparseable
-  answer.
-- Lines 116-130: `url_is_safe` (above).
-- Lines 133-187: `safe_open` (above).
-
-Nothing unreachable; every branch is on the guard or cleanup path.
-
 ## Findings
 
 - test-gap | `_netsafe.py - safe_open()` | The hop-limit branch
@@ -192,8 +180,3 @@ Nothing unreachable; every branch is on the guard or cleanup path.
   redirect chain can take up to ~`(max_redirects + 1) * timeout` before the
   dispatcher's 60 s command timeout fires (same accumulation pattern flagged for
   `base.fetch_json`).
-- questionable | `_netsafe.py - _pinning_getaddrinfo()` | The pin substitutes by
-  exact hostname match. Harmless today (the pin map only ever holds the host being
-  requested), but a future caller pinning host A while urllib3 resolves host B
-  would silently connect unpinned - the no-op-by-default design trades strictness
-  for zero blast radius, and that tradeoff should be preserved knowingly.

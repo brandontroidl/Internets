@@ -356,7 +356,7 @@ check.
 
 ### SSRF defenses
 
-Two independent guards exist, and they do not agree.
+Two guards exist, for bare hosts and for URLs.
 
 `modules/base.py - resolve_public(host)` is used by the network probers
 (`.headers`, `.ssl`, `.tcp`, `.down`). It resolves the host and raises
@@ -373,9 +373,15 @@ URL is fetched (`probe`, `scinews`):
   `metadata.google.internal` by name as well as by address.
 - `resolve_safe_ip()` requires **every** answer to pass, then returns one, so a
   multi-answer rebinding attempt is rejected rather than partially accepted.
+- `_canonical()` turns the URL into the exact form the HTTP library will send, and
+  that one string is checked, pinned and requested. A guard that parses the URL
+  separately can be told a different host from the one that is contacted.
 - `safe_open()` pins `socket.getaddrinfo` thread-locally to the validated IP for
   the duration of the request, closing the resolve-to-connect TOCTOU that a
-  plain check-then-fetch leaves open. The real hostname is kept, so SNI, `Host`,
+  plain check-then-fetch leaves open. Until the connection is made, the thread cannot
+  look up any other name or address, so a parser difference fails instead of
+  connecting. That lock is off when a proxy is configured, because the proxy has to be
+  looked up. The real hostname is kept, so SNI, `Host`,
   and certificate verification work normally.
 - Every redirect hop is re-parsed, re-validated, and re-pinned. The hop limit is
   5; `Location`-less redirects and non-`http(s)` schemes raise `SSRFBlocked`.
@@ -393,7 +399,6 @@ Not every outbound call is TLS. Verified cleartext endpoints:
 
 | Module | Endpoint | Why |
 |---|---|---|
-| `reflookup` | arXiv over `http://` | The only cleartext URL in the module |
 | `ipinfo` | `ip-api.com` over `http://` | Free tier does not offer TLS |
 | `iss` | ISS position endpoints over `http://` | Upstream offers no TLS |
 | `idlerpg` | `http://idlerpg.rizon.net/xml.php` by default | Operator-overridable via `[idlerpg] api_url` |

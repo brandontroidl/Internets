@@ -85,3 +85,90 @@ class TestSafeOpen:
         with pytest.raises(ns.SSRFBlocked):
             with ns.safe_open("GET", "https://example.com/a", "ua"):
                 pass
+
+
+# ── the checked host is the connected host ───────────────────────────
+
+@pytest.fixture
+def web(monkeypatch):
+    """A page on 127.0.0.1, which the guard must never let a request reach."""
+    import http.server
+    import threading
+    for k in ("http_proxy", "HTTP_PROXY", "https_proxy", "HTTPS_PROXY", "all_proxy", "ALL_PROXY"):
+        monkeypatch.delenv(k, raising=False)
+    seen = []
+
+    class H(http.server.BaseHTTPRequestHandler):
+        def do_GET(self):
+            seen.append(self.path)
+            self.send_response(200)
+            self.end_headers()
+            self.wfile.write(b"internal")
+
+        def log_message(self, *a):
+            pass
+    srv = http.server.HTTPServer(("127.0.0.1", 0), H)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    yield srv.server_port, seen
+    srv.shutdown()
+    srv.server_close()
+
+
+def _dns(monkeypatch, table):
+    """Names in *table* resolve to it; the port is kept.  Literals pass through."""
+    real = socket.getaddrinfo.__globals__["_orig_getaddrinfo"]
+
+    def fake(host, port, *a, **k):
+        if isinstance(host, bytes):
+            host = host.decode()
+        return real(table.get(host, host if host[0].isdigit() else "192.0.2.1"), port, *a, **k)
+    monkeypatch.setattr(ns, "_orig_getaddrinfo", fake)
+
+
+@pytest.mark.parametrize("url", [
+    "http://127.0.0.1:{p}\\@93.184.216.34/x",
+    "http://127.0.0.1:{p}\\@93.184.216.34/../admin?x=1",
+    "http://public.test%2eevil.test:{p}/",
+    "http://fa\u00df.test:{p}/",
+    "http://127.0.0.1%2f@93.184.216.34:{p}/",
+    "http://93.184.216.34@127.0.0.1:{p}/",
+])
+def test_no_url_spelling_reaches_an_internal_host(web, monkeypatch, url):
+    port, seen = web
+    _dns(monkeypatch, {"public.test": "93.184.216.34", "fa\u00df.test": "93.184.216.34",
+                       "public.test.evil.test": "127.0.0.1", "xn--fa-hia.test": "127.0.0.1"})
+    url = url.format(p=port)
+    try:
+        with ns.safe_open("GET", url, "ua", timeout=1) as r:
+            r.content
+    except (ns.SSRFBlocked, ns.requests.RequestException):
+        pass
+    assert seen == []
+
+
+@pytest.mark.parametrize("url", ["http://127.0.0.1:1\\@93.184.216.34/", "http://a%2eb.test/"])
+def test_preflight_uses_the_same_parser(monkeypatch, url):
+    _dns(monkeypatch, {"a": "93.184.216.34", "a%2eb.test": "93.184.216.34"})
+    assert not ns.url_is_safe(url)
+
+
+def test_a_pinned_request_cannot_look_up_another_name(monkeypatch):
+    """Second layer: whatever the parsers say, only the checked host resolves."""
+    monkeypatch.setattr(ns._pin, "map", {"ok.test": "192.0.2.9"}, raising=False)
+    monkeypatch.setattr(ns._pin, "strict", True, raising=False)
+    assert socket.getaddrinfo("ok.test", 80)[0][4][0] == "192.0.2.9"
+    with pytest.raises(OSError):
+        socket.getaddrinfo("127.0.0.1", 80)
+
+
+@pytest.mark.parametrize("url", ["http://good.test:{p}/a?b=c", "http://GOOD.test.:{p}/a?b=c",
+                                 "http://b\u00fccher.test:{p}/a?b=c", "http://u:p@good.test:{p}/a?b=c"])
+def test_ordinary_links_still_work(web, monkeypatch, url):
+    port, seen = web
+    _dns(monkeypatch, {n: "127.0.0.1" for n in
+                       ("good.test", "good.test.", "xn--bcher-kva.test")})
+    monkeypatch.setattr(ns, "ip_is_blocked", lambda ip: False)
+    with ns.safe_open("GET", url.format(p=port), "ua", timeout=2) as r:
+        assert r.content == b"internal"
+    assert seen == ["/a?b=c"]
+    assert not getattr(ns._pin, "map", None)

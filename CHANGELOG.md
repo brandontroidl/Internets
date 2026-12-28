@@ -198,6 +198,9 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Security
 
+- **A crafted link can no longer reach internal addresses.** The address check and the
+  HTTP library could read a different host from the same URL. Update if you load
+  `linktitle`, `urls`, `probe` or `scinews`.
 - **Audit records can no longer be replaced with unkeyed ones.** Records cut off the
   end are noticed while the bot runs, and `.health` checks rotated files.
 - **The Twitch client secret is sent in the request body**, not the URL, and keys are

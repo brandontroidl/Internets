@@ -76,3 +76,4 @@ Regression tests for the December entries are in `tests/test_known_issue_fixes.p
 | - | A capability list sent over several lines broke SASL login | 2026-12-27 |
 | - | Two bots starting together over a stale lockfile could both run | 2026-12-27 |
 | - | A silent client could block the metrics page | 2026-12-27 |
+| - | A crafted link could make the bot open an internal address and post the page's title | 2026-12-27 |

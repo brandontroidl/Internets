@@ -10,7 +10,10 @@ linktitle, urls and the scinews article reader.  The guard:
     different (internal) address between the check and the connect.  The real
     hostname is still used for the request, so SNI / TLS verification / Host
     all work normally;
-  * re-resolves + re-validates + re-pins every redirect hop.
+  * re-resolves + re-validates + re-pins every redirect hop;
+  * checks the URL exactly as the HTTP library will send it.  Two parsers can
+    disagree about which host "http://a\\@b/" names, so there is only one here,
+    and while a pin is set no other name or address can be looked up at all.
 
 Why thread-local DNS pinning instead of an IP-literal adapter: under
 requests 2.34 / urllib3 2.7 the HTTPAdapter ``server_hostname`` override does
@@ -26,9 +29,10 @@ import logging
 import socket
 import threading
 from contextlib import contextmanager
-from urllib.parse import urljoin, urlparse
+from urllib.parse import urljoin
 
 import requests
+from urllib3.util import parse_url
 
 import ipaddress
 
@@ -70,6 +74,8 @@ def _pinning_getaddrinfo(host, *args, **kwargs):
         forced = pins.get(host)
         if forced is not None:
             return _orig_getaddrinfo(forced, *args, **kwargs)
+        if getattr(_pin, "strict", True):
+            raise socket.gaierror(socket.EAI_NONAME, "not the host that was checked")
     return _orig_getaddrinfo(host, *args, **kwargs)
 
 
@@ -113,19 +119,32 @@ def resolve_safe_ip(host: str) -> str | None:
     return picked
 
 
+def _canonical(url: str) -> tuple[str, str]:
+    """Return ``(url as it will be sent, host that will be connected to)``.
+
+    Raises ``SSRFBlocked`` if it is not an http(s) URL with a plain host.
+    """
+    try:
+        sent = requests.Request("GET", url).prepare().url or ""
+        p = parse_url(sent)
+    except (requests.RequestException, ValueError) as e:
+        raise SSRFBlocked("unparseable URL") from e
+    if p.scheme not in ("http", "https"):
+        raise SSRFBlocked(f"scheme {p.scheme!r} not allowed")
+    host = (p.host or "").strip("[]")
+    if not host or "%" in host:
+        raise SSRFBlocked("missing or encoded host")
+    if host.rstrip(".").lower() in METADATA_HOSTS:
+        raise SSRFBlocked("metadata host")
+    return sent, host
+
+
 def url_is_safe(url: str) -> bool:
     """Scheme (http/https) + host validation for one URL - a pre-flight check
     for handing a user-supplied URL to a third party (e.g. a shortener)."""
     try:
-        p = urlparse(url)
-    except ValueError:
-        return False
-    if p.scheme not in ("http", "https") or not p.hostname:
-        return False
-    host = p.hostname
-    if "%" in host:
-        host = host.split("%", 1)[0]
-    if host.lower() in METADATA_HOSTS:
+        _, host = _canonical(url)
+    except SSRFBlocked:
         return False
     return resolve_safe_ip(host) is not None
 
@@ -142,17 +161,7 @@ def safe_open(method: str, url: str, ua: str, *, follow_redirects: bool = True,
     try:
         current = url
         for _ in range(max_redirects + 1):
-            try:
-                p = urlparse(current)
-            except ValueError as e:
-                raise SSRFBlocked("unparseable URL") from e
-            if p.scheme not in ("http", "https"):
-                raise SSRFBlocked(f"scheme {p.scheme!r} not allowed")
-            host = p.hostname or ""
-            if "%" in host:
-                host = host.split("%", 1)[0]
-            if host.lower() in METADATA_HOSTS:
-                raise SSRFBlocked("metadata host")
+            current, host = _canonical(current)
             pinned = resolve_safe_ip(host)
             if pinned is None:
                 raise SSRFBlocked("refusing non-public or unresolvable host")
@@ -163,6 +172,8 @@ def safe_open(method: str, url: str, ua: str, *, follow_redirects: bool = True,
             # to exactly `pinned` (the validated IP), so it cannot rebind to an
             # internal address.  Cleared right after the connection is made
             # (the body read reuses the established connection).
+            # A configured proxy has to be looked up too, so the lock is off then.
+            _pin.strict = not requests.utils.get_environ_proxies(current)
             _pin.map = {host: pinned}
             try:
                 resp = session.request(method, current, headers={"User-Agent": ua},
