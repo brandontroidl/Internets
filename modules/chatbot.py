@@ -1,7 +1,7 @@
 """Channel chatbot: greets joins, answers when addressed, and joins in.
 
-Works with Claude, ChatGPT, Grok (x.ai) or Kimi, chosen by ``[chatbot]
-provider``. Off in every channel until it is listed in ``[chatbot] channels`` or
+Works with Claude, ChatGPT, Grok (x.ai), Kimi, DeepSeek, Gemini, Mistral,
+OpenRouter or any OpenAI-compatible server, chosen by ``[chatbot] provider``. Off in every channel until it is listed in ``[chatbot] channels`` or
 an op runs ``.chatbot on``: every reply is a paid API call, and channel lines
 are sent to the provider.
 
@@ -84,7 +84,15 @@ class ChatbotModule(BotModule):
         spec = PROVIDERS.get(name)
         self._model = get("model") or (spec.model if spec else "")
         self._key = cred(cfg, spec.secret, "chatbot", "api_key") if spec else ""
-        if spec and not self._key:
+        self._url = ""
+        if name == "custom":
+            base = get("base_url").rstrip("/")
+            if base.startswith(("http://", "https://")) and self._model:
+                self._url = f"{base}/chat/completions"
+            else:
+                log.warning("chatbot: provider custom needs base_url and model "
+                            "- the module stays silent")
+        elif spec and not self._key:
             log.warning("chatbot: %s not set - the module stays silent", spec.secret)
         self._channels = {c.lower() for c in re.split(r"[\s,]+", get("channels")) if c}
         self._ignored = {n.lower() for n in re.split(r"[\s,]+", get("ignored_nicks")) if n}
@@ -111,6 +119,9 @@ class ChatbotModule(BotModule):
         self.state.save()
 
     def is_configured(self) -> bool:
+        # A custom server may need no key, but always needs a URL.
+        if getattr(self, "_provider", "") == "custom":
+            return bool(self._url)
         return bool(getattr(self, "_key", ""))
 
     def forget(self, nick: str) -> int:
@@ -233,7 +244,8 @@ class ChatbotModule(BotModule):
         async with self._sem:
             try:
                 text = await asyncio.wait_for(asyncio.to_thread(
-                    complete, self._provider, self._key, self._model, system, user), 50)
+                    complete, self._provider, self._key, self._model, system, user,
+                    self._url), 50)
             except (ChatError, asyncio.TimeoutError) as e:
                 log.warning("chatbot: %s failed: %s", kind, str(e) or "timeout")
                 if kind == "reply":
@@ -274,7 +286,7 @@ class ChatbotModule(BotModule):
             return
         if not self.is_configured() or not (arg or "").strip():
             p = self.bot.cfg["bot"]["command_prefix"]
-            self.bot.notice(nick, f"{nick}: usage: {p}chat <message> (needs an API key)")
+            self.bot.notice(nick, f"{nick}: usage: {p}chat <message> (needs [chatbot] set up)")
             return
         if self.bot.rate_limited(nick):
             self.bot.notice(nick, f"{nick}: slow down - try again shortly")

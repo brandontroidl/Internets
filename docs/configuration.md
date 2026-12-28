@@ -390,6 +390,7 @@ same value as the in-code default, so templating them changed no behavior.
 | `[claude]` | `file` | `claude.json` | yes |
 | `[chatbot]` | `provider` | `claude` | yes |
 | `[chatbot]` | `model` | empty | yes |
+| `[chatbot]` | `base_url` | empty | yes |
 | `[chatbot]` | `channels` | empty | yes |
 | `[chatbot]` | `greet` | `true` | yes |
 | `[chatbot]` | `chime_chance` | `0.05` | yes |
@@ -475,7 +476,7 @@ tier, so a template placeholder can never reach an outbound HTTP request.
 
 ### Secret inventory
 
-`KNOWN_SECRETS` holds 42 names. Membership is what makes a name visible to
+`KNOWN_SECRETS` holds 50 names. Membership is what makes a name visible to
 `secret_store list`, `status`, and `migrate`. `CONFIG_LOCATIONS` holds 40 of them
 with a legacy `(section, key)` migration source.
 
@@ -484,14 +485,14 @@ with a legacy `(section, key)` migration source.
 | IRC auth | `nickserv_password`, `sasl_password`, `server_password`, `oper_password` |
 | Contact identifier | `weather_user_agent` |
 | Weather providers (25) | `weatherapi_key`, `tomorrowio_key`, `openweathermap_key`, `visualcrossing_key`, `pirateweather_key`, `weatherstack_key`, `accuweather_key`, `worldweatheronline_key`, `weatherbit_key`, `stormglass_key`, `meteomatics_username`, `meteomatics_password`, `weatherkit_team_id`, `weatherkit_service_id`, `weatherkit_key_id`, `weatherkit_key_file`, `airnow_key`, `purpleair_key`, `waqi_token`, `openaq_key`, `iqair_key`, `tidecheck_key`, `firms_key`, `google_pollen_key`, `n2yo_api_key` |
-| Other modules (12) | `omdb_key`, `lastfm_key`, `youtube_key`, `finnhub_key`, `alphavantage_key`, `twelvedata_key`, `steam_key`, `twitch_client_id`, `twitch_client_secret`, `brave_key`, `abuseipdb_key`, `anthropic_api_key` |
+| Other modules (20) | `omdb_key`, `lastfm_key`, `youtube_key`, `finnhub_key`, `alphavantage_key`, `twelvedata_key`, `steam_key`, `twitch_client_id`, `twitch_client_secret`, `brave_key`, `abuseipdb_key`, `anthropic_api_key`, `openai_api_key`, `xai_api_key`, `moonshot_api_key`, `deepseek_api_key`, `gemini_api_key`, `mistral_api_key`, `openrouter_api_key`, `chatbot_custom_key` |
 
 `weatherkit_key_file` stores a filesystem **path** to the Apple `.p8` private
 key, not the key material. That file's own permissions are the operator's
 responsibility.
 
-`anthropic_api_key` has no `CONFIG_LOCATIONS` entry either, because it never
-had a plaintext ini location to migrate from.
+`anthropic_api_key` and the eight chatbot keys have no `CONFIG_LOCATIONS` entry
+either, because they never had a plaintext ini location to migrate from.
 
 `sasl_password` is the other name in `KNOWN_SECRETS` with no `CONFIG_LOCATIONS`
 entry, so `migrate` never sweeps it. It also has no runtime consumer: the SASL

@@ -278,7 +278,7 @@ being sent upstream as a credential. `config.py._secret_or_cfg()` and
 `modules/base.py - cred()` layer a legacy fallback under this: if the store has
 nothing, they read the old plaintext `(section, key)` location in `config.ini`.
 
-`KNOWN_SECRETS` holds 41 canonical names. Membership is what makes a name
+`KNOWN_SECRETS` holds 50 canonical names. Membership is what makes a name
 visible to `secret_store list`, `status`, and `migrate`. See
 [the configuration reference](configuration.md#secret-inventory) for the full
 inventory and [secret_store internals](internals/secret_store.md) for the file

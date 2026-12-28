@@ -50,7 +50,7 @@ def make(tmp_path, monkeypatch):
     calls = []
 
     def build(reply="hello there", extra=""):
-        def fake(name, key, model, system, user):
+        def fake(name, key, model, system, user, url):
             calls.append((name, model, system, user))
             return reply
         monkeypatch.setattr(chatbot, "complete", fake)
@@ -160,3 +160,62 @@ def test_request_and_reply_shapes(name):
     assert providers.parse_reply(name, data) == "ok"
     with pytest.raises(providers.ChatError):
         providers.parse_reply(name, {"error": "x"})
+
+
+def test_custom_server_needs_url_and_model_but_no_key(make, monkeypatch):
+    monkeypatch.setattr(chatbot, "cred", lambda cfg, *a: "")
+    make()   # installs the stub; the cases below build their own config
+    for extra, ok in (("", False), ("model = m\n", False),
+                      ("base_url = http://h/v1\n", False),
+                      ("base_url = ftp://h/v1\nmodel = m\n", False),
+                      ("base_url = http://h/v1/\nmodel = m\n", True)):
+        _, mod, _ = make(extra="provider = custom\n" + extra)
+        assert mod.is_configured() is ok, extra
+    assert mod._url == "http://h/v1/chat/completions"
+    headers, _ = providers.build_request("custom", "", "m", "s", "u")
+    assert headers == {}
+
+
+def test_other_providers_still_need_a_key(make, monkeypatch):
+    monkeypatch.setattr(chatbot, "cred", lambda cfg, *a: "")
+    _, mod, _ = make(extra="provider = deepseek\n")
+    assert not mod.is_configured()
+
+
+@pytest.mark.parametrize("name,limit", [
+    ("chatgpt", "max_completion_tokens"), ("deepseek", "max_tokens"),
+    ("gemini", "max_tokens"), ("mistral", "max_tokens"), ("custom", "max_tokens")])
+def test_token_limit_parameter(name, limit):
+    _, body = providers.build_request(name, "K", "m", "s", "u")
+    assert {k for k in body if k.startswith("max_")} == {limit}
+
+
+@pytest.mark.parametrize("content", [
+    "<think>secret\nplan</think>ok",
+    [{"type": "thinking", "thinking": []}, {"type": "text", "text": "ok"}]])
+def test_reasoning_is_not_sent_to_the_channel(content):
+    data = {"choices": [{"message": {"content": content}}]}
+    assert providers.parse_reply("custom", data) == "ok"
+    cut_off = {"choices": [{"message": {"content": "<think>never closed"}}]}
+    assert providers.parse_reply("custom", cut_off) == ""
+
+
+def test_complete_posts_to_the_right_url(monkeypatch):
+    seen = []
+
+    class Resp:
+        status_code = 200
+        raw = SimpleNamespace(read=lambda *a, **k: b'{"choices":[{"message":{"content":"ok"}}]}')
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *a):
+            return False
+
+    monkeypatch.setattr(providers.requests, "post",
+                        lambda url, **k: seen.append(url) or Resp())
+    assert providers.complete("deepseek", "K", "m", "s", "u") == "ok"
+    assert providers.complete("custom", "", "m", "s", "u", "http://h/v1/chat/completions") == "ok"
+    assert seen == ["https://api.deepseek.com/chat/completions",
+                    "http://h/v1/chat/completions"]

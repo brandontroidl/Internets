@@ -229,13 +229,17 @@ file = claude.json
 
 [chatbot]
 ; Greets people who join, answers when addressed, and sometimes joins in.
-; Silent until the chosen provider's key is in [secrets].  Every reply is a
-; paid API call and sends recent channel lines to that provider.
-; claude | chatgpt | grok | kimi
+; Silent until the chosen provider's key is in [secrets].  Every reply is an
+; API call, usually paid, and sends recent channel lines to that provider.
+; claude | chatgpt | grok | kimi | deepseek | gemini | mistral | openrouter
+; | custom (any OpenAI-compatible server: Ollama, LM Studio, Groq, ...)
 provider = claude
 ; Blank = the provider's default (claude-haiku-5-5, gpt-6-luna, grok-4.7,
-; kimi-k3.1-pro).
+; kimi-k3.1-pro, deepseek-flash, gemini-3.8-flash, mistral-small-latest,
+; openrouter/auto).  Required for custom.
 model =
+; Only for custom: the URL up to /v1, e.g. http://127.0.0.1:11434/v1 (Ollama)
+base_url =
 ; Channels where it is on.  Ops can also use .chatbot on|off.
 channels =
 greet = true
@@ -482,3 +486,9 @@ anthropic_api_key =
 openai_api_key =
 xai_api_key =
 moonshot_api_key =
+deepseek_api_key =
+gemini_api_key =
+mistral_api_key =
+openrouter_api_key =
+; Optional; leave blank if the custom server needs no key
+chatbot_custom_key =

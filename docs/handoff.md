@@ -171,7 +171,7 @@ most capabilities).
 
 ## Secrets inventory
 
-`secret_store.KNOWN_SECRETS` holds 42 names.
+`secret_store.KNOWN_SECRETS` holds 50 names.
 `secret_store.CONFIG_LOCATIONS` maps 40 of them to a `(section, key)` pair for
 the `migrate` command.
 
@@ -179,8 +179,8 @@ the `migrate` command.
 | --- | --- | --- |
 | IRC authentication | 4 | `nickserv_password`, `sasl_password`, `server_password`, `oper_password` |
 | Contact identifier | 1 | `weather_user_agent`; PII, sent in every outbound User-Agent |
-| Weather provider keys | 26 | Includes the four `weatherkit_*` values and the two `meteomatics_*` values |
-| Module API keys | 12 | `omdb_key`, `lastfm_key`, `youtube_key`, three stock providers, `steam_key`, two `twitch_*`, `brave_key`, `abuseipdb_key`, `anthropic_api_key` |
+| Weather provider keys | 25 | Includes the four `weatherkit_*` values and the two `meteomatics_*` values |
+| Module API keys | 20 | `omdb_key`, `lastfm_key`, `youtube_key`, three stock providers, `steam_key`, two `twitch_*`, `brave_key`, `abuseipdb_key`, `anthropic_api_key`, eight chatbot provider keys |
 
 Operating rules that are not negotiable. Outbound credentials are stored
 reversibly because the bot must send the literal value on the wire; hashing them

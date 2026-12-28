@@ -134,6 +134,14 @@ migration surface, not a supported place to put a new key.
 | `abuseipdb_key` | `INTERNETS_ABUSEIPDB_KEY` | `[ipintel] abuseipdb_key` |
 | `n2yo_api_key` | `INTERNETS_N2YO_API_KEY` | `[satpass] n2yo_api_key` |
 | `anthropic_api_key` | `INTERNETS_ANTHROPIC_API_KEY` | `[claude] api_key` |
+| `openai_api_key` | `INTERNETS_OPENAI_API_KEY` | `[chatbot] api_key` |
+| `xai_api_key` | `INTERNETS_XAI_API_KEY` | `[chatbot] api_key` |
+| `moonshot_api_key` | `INTERNETS_MOONSHOT_API_KEY` | `[chatbot] api_key` |
+| `deepseek_api_key` | `INTERNETS_DEEPSEEK_API_KEY` | `[chatbot] api_key` |
+| `gemini_api_key` | `INTERNETS_GEMINI_API_KEY` | `[chatbot] api_key` |
+| `mistral_api_key` | `INTERNETS_MISTRAL_API_KEY` | `[chatbot] api_key` |
+| `openrouter_api_key` | `INTERNETS_OPENROUTER_API_KEY` | `[chatbot] api_key` |
+| `chatbot_custom_key` | `INTERNETS_CHATBOT_CUSTOM_KEY` | `[chatbot] api_key` |
 | `nasa_api_key` | `INTERNETS_NASA_API_KEY` | `[apod] api_key` |
 | `weather_user_agent` | `INTERNETS_WEATHER_USER_AGENT` | `[weather] user_agent` |
 
@@ -533,6 +541,11 @@ URL. Everything the module sends and keeps is in
 | chatgpt | `api.openai.com/v1/chat/completions` | `openai_api_key` |
 | grok | `api.x.ai/v1/chat/completions` | `xai_api_key` |
 | kimi | `api.moonshot.ai/v1/chat/completions` | `moonshot_api_key` |
+| deepseek | `api.deepseek.com/chat/completions` | `deepseek_api_key` |
+| gemini | `generativelanguage.googleapis.com/v1beta/openai/chat/completions` | `gemini_api_key` |
+| mistral | `api.mistral.ai/v1/chat/completions` | `mistral_api_key` |
+| openrouter | `openrouter.ai/api/v1/chat/completions` | `openrouter_api_key` |
+| custom | `[chatbot] base_url` + `/chat/completions` | `chatbot_custom_key` (optional) |
 
 ## Privacy: what leaves the machine
 
@@ -550,7 +563,7 @@ sensitivity:
 | Third-party account handles | A Last.fm username, Steam vanity name, Twitch channel, IdleRPG player | `.lastfm`, `.steam`, `.tw`, `.irpg` |
 | Password material | **Only** the first 5 hex characters of a SHA-1 digest | `.pwn` |
 | Conversation | The message, the speaker's nick, saved facts and personas, recent turns; for recaps, chime-ins, `.scheck`, and `.aitell`, up to 100 recent channel lines with other people's nicks | Anthropic, via `claude` |
-| Channel chat | Up to 20 recent lines with nicks, sent with each reply, greeting or remark | Anthropic, OpenAI, xAI or Moonshot AI, via `chatbot` |
+| Channel chat | Up to 20 recent lines with nicks, sent with each reply, greeting or remark | The one configured provider, via `chatbot`; stays local if `custom` points at your own server |
 
 Four things deliberately do **not** leave, one with an exception:
 

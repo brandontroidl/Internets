@@ -13,8 +13,10 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - Documentation and `config.ini.example` comments cover `chatbot` and the link
   changes; module and command counts updated.
 - **Chatbot (`modules/chatbot.py`).** Greets joins, answers when addressed and
-  joins in, using Claude, ChatGPT, Grok or Kimi. Off per channel until enabled.
-  New secrets `openai_api_key`, `xai_api_key`, `moonshot_api_key`. Records
+  joins in, using Claude, ChatGPT, Grok, Kimi, DeepSeek, Gemini, Mistral,
+  OpenRouter or any OpenAI-compatible server (`provider = custom` with
+  `base_url`). Off per channel until enabled. Eight new secrets, one per
+  provider other than Claude. Records
   recent lines in `chatbot.json` and sends them to the chosen provider.
 - Link titles and `.shorten` / `.expand` accept links without `http://`, and
   link titles no longer prefer a site name over the page's own title.

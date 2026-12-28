@@ -6,11 +6,36 @@ call for each provider.
 
 ## Setup
 
-1. Set `[chatbot] provider` to `claude`, `chatgpt`, `grok` or `kimi`.
-2. Put that provider's key in the secret store: `anthropic_api_key`,
-   `openai_api_key`, `xai_api_key` or `moonshot_api_key`.
+1. Set `[chatbot] provider` to a name from the table below.
+2. Put that provider's key in the secret store.
 3. List channels in `[chatbot] channels`, or have an op run `.chatbot on`.
 4. `.load chatbot`, or add it to `autoload`.
+
+## Providers
+
+| `provider` | Default model | Secret |
+|---|---|---|
+| `claude` | `claude-haiku-5-5` | `anthropic_api_key` |
+| `chatgpt` | `gpt-6-luna` | `openai_api_key` |
+| `grok` | `grok-4.7` | `xai_api_key` |
+| `kimi` | `kimi-k3.1-pro` | `moonshot_api_key` |
+| `deepseek` | `deepseek-flash` | `deepseek_api_key` |
+| `gemini` | `gemini-3.8-flash` | `gemini_api_key` |
+| `mistral` | `mistral-small-latest` | `mistral_api_key` |
+| `openrouter` | `openrouter/auto` | `openrouter_api_key` |
+| `custom` | none, set `model` | `chatbot_custom_key`, optional |
+
+`custom` is any server with an OpenAI-style `/chat/completions` endpoint, such
+as Ollama, LM Studio or Groq. Set `base_url` up to `/v1`:
+
+```ini
+[chatbot]
+provider = custom
+base_url = http://127.0.0.1:11434/v1
+model = <model name on that server>
+```
+
+A key sent to an `http://` server is not encrypted. Calls time out after 40 s.
 
 ## Commands
 

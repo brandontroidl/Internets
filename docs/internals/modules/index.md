@@ -91,7 +91,7 @@ the main documentation), whose `--check` mode gates drift.
 
 ## AI
 
-- [chatbot](chatbot.md) - greetings and chat over Claude, ChatGPT, Grok or Kimi
+- [chatbot](chatbot.md) - greetings and chat over Claude, ChatGPT and other providers
 - [claude](claude.md) - Claude chat, memory, personas, recaps, chime-ins, moderation; covers the `_claude_state` and `_claude_intent` helpers
 
 ## Fun

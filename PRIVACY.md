@@ -126,8 +126,9 @@ bot keeps by consent.
 ### Chatbot (`chatbot.json`, module `chatbot`)
 
 In channels where it is switched on, the last 100 lines (48 hours) are kept and
-the last 20 are sent with each call to the configured provider: Anthropic,
-OpenAI, xAI or Moonshot AI. `.optout` stops recording your lines and
+the last 20 are sent with each call to the one provider the operator chose:
+Anthropic, OpenAI, xAI, Moonshot AI, DeepSeek, Google, Mistral, OpenRouter (which
+passes them to another model host), or a server the operator names. `.optout` stops recording your lines and
 `.forgetme` erases them.
 
 ### Claude chat (`claude.json`, module `claude`)
