@@ -13,9 +13,12 @@ def _latest_kp(data) -> float | None:
     """Float Kp from the last entry; prefer estimated_kp, fall back to kp_index."""
     if not isinstance(data, list) or not data:
         return None
-    last = data[-1]
-    if not isinstance(last, dict):
+    rows = [r for r in data if isinstance(r, dict)]
+    if not rows:
         return None
+    # ISO timestamps sort as text; max() keeps the first of equal keys, so
+    # reverse to prefer the last row when the feed has no time_tag.
+    last = max(reversed(rows), key=lambda r: str(r.get("time_tag") or ""))
     val = last.get("estimated_kp")
     if val is None:
         val = last.get("kp_index")
@@ -39,7 +42,9 @@ def _aurora_pct(data, lat, lon) -> float | None:
             continue
         g_lon, g_lat, pct = entry[0], entry[1], entry[2]
         # squared planar distance on the integer grid - fine for nearest-cell
-        dist = (g_lon - target_lon) ** 2 + (g_lat - target_lat) ** 2
+        dlon = abs(g_lon - target_lon)
+        dlon = min(dlon, 360 - dlon)           # the grid wraps at Greenwich
+        dist = dlon ** 2 + (g_lat - target_lat) ** 2
         if best_dist is None or dist < best_dist:
             best_dist, best = dist, pct
     try:

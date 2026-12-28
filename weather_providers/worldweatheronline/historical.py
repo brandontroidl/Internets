@@ -1,8 +1,8 @@
 """World Weather Online - historical weather (past weather API)."""
 from __future__ import annotations
-from datetime import date, timedelta
+from datetime import datetime, timedelta, timezone
 from .._http import get_json, NoData
-from ..base import HistoricalResult
+from ..base import HistoricalResult, solar_date
 # fix: _float was duplicated in every endpoint file - moved to _codes.
 from ._codes import _float
 
@@ -10,7 +10,7 @@ _B = "https://api.worldweatheronline.com/premium/v1"
 
 async def fetch(key: str, lat: float, lon: float, location: str, target_date: str = "") -> HistoricalResult:
     if not target_date:
-        target_date = (date.today() - timedelta(days=1)).isoformat()
+        target_date = (solar_date(datetime.now(timezone.utc), lon) - timedelta(days=1)).isoformat()
     data = await get_json(f"{_B}/past-weather.ashx", params={
         "key": key, "q": f"{lat},{lon}", "format": "json",
         "date": target_date, "enddate": target_date,

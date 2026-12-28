@@ -6,8 +6,6 @@ costs a couple of dicts.  To start the exporter, *someone* must call
 ``registry.expose(host, port)``.  Until then this module imposes zero
 network footprint.
 
-# TODO(internets.py): from metrics import registry; registry.enable(...)
-
 Design choices:
 
   * Pure stdlib.  No prometheus_client dependency.
@@ -27,7 +25,7 @@ import ipaddress
 import logging
 import re
 import threading
-from http.server import BaseHTTPRequestHandler, HTTPServer
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Callable, Iterable
 
 log = logging.getLogger("internets.metrics")
@@ -144,7 +142,7 @@ class MetricsRegistry:
         self._counters: dict[str, Counter] = {}
         self._gauges: dict[str, Gauge] = {}
         self._enabled: bool = False
-        self._server: HTTPServer | None = None
+        self._server: ThreadingHTTPServer | None = None
         self._server_thread: threading.Thread | None = None
         self._collectors: list[Callable[[], None]] = []
         self._register_defaults()
@@ -302,13 +300,16 @@ class MetricsRegistry:
         if _h == "" or (_a is not None and _a.is_unspecified):  # nosec B104
             raise ValueError(
                 f"refusing to bind metrics endpoint to {host!r} - "
-                "this endpoint must remain loopback-only")
+                "it has no authentication, so name one address")
         with self._lock:
             if self._server is not None:
                 log.debug("metrics.expose: already running")
                 return
             registry = self
             class _Handler(BaseHTTPRequestHandler):
+                # Drop a client that connects and then says nothing.
+                timeout = 10
+
                 # Quiet the default access log - uses stderr otherwise.
                 def log_message(self, format: str, *args: object) -> None:
                     log.debug("metrics http: " + format, *args)
@@ -329,7 +330,7 @@ class MetricsRegistry:
                     self.wfile.write(body)
 
             try:
-                server = HTTPServer((host, port), _Handler)
+                server = ThreadingHTTPServer((host, port), _Handler)
             except OSError as e:
                 log.error("metrics.expose: bind failed on %s:%d (%s)",
                           host, port, type(e).__name__)

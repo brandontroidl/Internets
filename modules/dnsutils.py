@@ -302,7 +302,7 @@ def _asn_sync(target: str, ua: str) -> str:
         if handle and handle != name:
             parts.append(f"({handle})")
         if start and end:
-            parts.append(f"{start}–{end}")
+            parts.append(f"{start} - {end}")
         if rdap_type:
             parts.append(rdap_type)
         if country:

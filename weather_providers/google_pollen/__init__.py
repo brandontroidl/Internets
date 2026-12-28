@@ -6,7 +6,7 @@ tree/grass/weed Universal Pollen Index (0-5) for the location.
 """
 from __future__ import annotations
 
-from ..base import PollenResult, pollen_cat_5  # noqa: F401
+from ..base import PollenResult
 from . import pollen
 
 

@@ -7,7 +7,7 @@ dispatcher can fall through to another provider.
 from __future__ import annotations
 
 from .._http import get_json
-from ..base import PollenResult, pollen_cat_5  # noqa: F401
+from ..base import PollenResult
 
 _API = "https://pollen.googleapis.com/v1/forecast:lookup"
 

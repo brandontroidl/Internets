@@ -335,12 +335,7 @@ class TestPasswordPolicy:
         refuses to create such a hash at all, so the operator never ends up
         with an account protected by fewer bytes than they chose.
 
-        DOCUMENTED RESIDUAL: this cannot close the VERIFY side. bcrypt
-        truncates the candidate too, so for an already-stored bcrypt hash any
-        longer string sharing its first 72 bytes still authenticates. Fixing
-        that requires rejecting over-long candidates in verify_password, which
-        would lock out an operator whose existing password is over-long - an
-        auth-posture change, deliberately not made here.
+        The verify side is covered separately: see verify_password().
         """
         base = "a" * 72
         with pytest.raises(ValueError, match="72"):

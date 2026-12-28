@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import os
 import sys
 import threading
 from typing import TYPE_CHECKING
@@ -36,7 +37,7 @@ _CONSOLE_HELP = """\
   shutdown [reason]         graceful shutdown
   quit                      alias for shutdown"""
 
-log = logging.getLogger("internets")
+log = logging.getLogger("internets.console")
 
 
 def should_skip_console() -> bool:
@@ -67,8 +68,8 @@ def _console_dispatch_loop(bot: IRCBot) -> None:
     asyncio loop:
       * ``apply_debug`` / ``apply_loglevel`` - touch logger state
         (RLock-guarded internally by the logging module).
-      * ``_print_status`` - reads bot fields through their dedicated
-        ``threading.Lock``-guarded accessors.
+      * ``_print_status`` - reads single attributes, and takes the bot's own
+        locks for anything it iterates.
       * ``bot.request_shutdown`` - already uses
         ``loop.call_soon_threadsafe`` internally to set the stop event.
 
@@ -123,7 +124,7 @@ async def run_console(bot: IRCBot) -> None:
         "the local console grants admin-equivalent capability "
         "(debug, loglevel, status, shutdown) WITHOUT authentication. "
         "Pass --no-console for daemon deployments.",
-        __import__("os").getpid(),
+        os.getpid(),
     )
     loop = asyncio.get_running_loop()
     done = asyncio.Event()

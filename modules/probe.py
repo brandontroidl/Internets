@@ -5,9 +5,10 @@
     .tcp <host> <port>      TCP connect probe: open / closed / filtered + latency
     .down <host|url>        reachability check (up / down)
 
-SECURITY: every command calls base.resolve_public() first, which refuses
-private / loopback / link-local / reserved addresses, so these can't be
-aimed at internal services (SSRF).  Redirects are NOT followed (.headers /
+SECURITY: .ssl and .tcp check the target with base.resolve_public(); .headers
+and .down connect through _netsafe, which applies the same check and pins the
+address it checked.  Private / loopback / link-local / reserved addresses are
+refused, so these can't be aimed at internal services (SSRF).  Redirects are NOT followed (.headers /
 .down report the Location instead of chasing it into an internal host).
 """
 from __future__ import annotations

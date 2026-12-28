@@ -22,8 +22,8 @@ def _roll(expr: str) -> str:
     count  = int(m.group(1)) if m.group(1) else 1
     sides  = int(m.group(2))
     mod    = int(m.group(3)) if m.group(3) else 0
-    if not 1 <= count <= 100:   return "dice count must be 1–100"
-    if not 2 <= sides <= 10000: return "sides must be 2–10000"
+    if not 1 <= count <= 100:   return "dice count must be 1-100"
+    if not 2 <= sides <= 10000: return "sides must be 2-10000"
     rolls   = [_rng.randint(1, sides) for _ in range(count)]
     total   = sum(rolls) + mod
     maximum = sides * count + mod

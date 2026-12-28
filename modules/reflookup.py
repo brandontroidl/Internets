@@ -11,6 +11,7 @@ size-capped raw requests fetch.
     .rfc <number>            RFC metadata (title/status/date)
     .arxiv <id|query>        arXiv paper (title/authors/date/link) - ATOM XML
     .element <name|sym|Z>    periodic-table entry (offline, no network)
+    .rtfm <command>          Unix command summary from tldr-pages
 """
 from __future__ import annotations
 

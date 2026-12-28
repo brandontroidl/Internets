@@ -465,8 +465,8 @@ def _():
 
 @test("dice: count limits")
 def _():
-    assert "1–100" in _roll("101d6")
-    assert "2–10000" in _roll("1d1")
+    assert "1-100" in _roll("101d6")
+    assert "2-10000" in _roll("1d1")
 
 @test("dice: large count truncates display")
 def _():

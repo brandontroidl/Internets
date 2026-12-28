@@ -1,4 +1,4 @@
-"""Tests for metrics.py - Prometheus text registry + loopback-only HTTP exporter.
+"""Tests for metrics.py - Prometheus text registry + no authentication HTTP exporter.
 
 No fixed/public port is ever bound: server tests use 127.0.0.1 with an
 ephemeral port (port 0) and tear the server down. Most tests construct a
@@ -337,7 +337,7 @@ class TestExposeGuard:
     def test_rejects_all_interfaces(self, host):
         reg = MetricsRegistry()
         reg.enable()
-        with pytest.raises(ValueError, match="loopback-only"):
+        with pytest.raises(ValueError, match="no authentication"):
             reg.expose(host, 0)
         assert reg._server is None
 

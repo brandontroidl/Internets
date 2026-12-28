@@ -9,6 +9,8 @@ Commands:
     .astro / .sun     - sunrise, sunset, moon phase
     .history / .hist  - weather on a past date (YYYY-MM-DD)
     .marine / .sea    - ocean conditions (wave height, swell, water temp)
+    .nowcast / .uv / .pollen / .wildfire / .space / .tides
+    .providers        - which providers are configured and healthy (admin)
 """
 
 from __future__ import annotations
@@ -881,7 +883,7 @@ class WeatherModule(BotModule):
     def help_lines(self, prefix: str) -> list[str]:
         """Compact, grouped help.
 
-        Seven lines + the ``[weather]`` header - small enough to clear the
+        A few lines under a ``[weather]`` header - small enough to clear the
         send queue's 5-message burst near-instantly and stay well within a
         10-msg/3-sec network flood limit (output is token-bucketed in
         sender.py regardless).  Commands are grouped by theme rather than

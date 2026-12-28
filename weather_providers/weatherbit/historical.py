@@ -1,14 +1,14 @@
 """WeatherBit.io - historical weather (daily summary for past dates)."""
 from __future__ import annotations
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta, timezone
 from .._http import get_json, NoData
-from ..base import HistoricalResult, ms_to_kph
+from ..base import HistoricalResult, ms_to_kph, solar_date
 
 _B = "https://api.weatherbit.io/v2.0"
 
 async def fetch(key, lat, lon, location, target_date=""):
     if not target_date:
-        target_date = (date.today() - timedelta(days=1)).isoformat()
+        target_date = (solar_date(datetime.now(timezone.utc), lon) - timedelta(days=1)).isoformat()
     # WeatherBit history needs start_date and end_date
     end = (date.fromisoformat(target_date) + timedelta(days=1)).isoformat()
     data = await get_json(f"{_B}/history/daily", params={

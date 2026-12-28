@@ -17,10 +17,12 @@ _EVENT_TYPES = {
     "VO": "Volcano",
     "WF": "Wildfire",
 }
+# GDACS colours, in the severity words the rest of the bot ranks by.
+_LEVELS = {"green": "minor", "orange": "severe", "red": "extreme"}
 
 
 async def fetch(lat, lon, location) -> AlertsResult:
-    data = await get_json(_BASE, headers={"Accept": "application/json"})
+    data = await get_json(_BASE, headers={"Accept": "application/json"}, max_bytes=4_000_000)
     features = data.get("features") if isinstance(data, dict) else None
     if not isinstance(features, list):
         raise HTTPError("GDACS: unexpected response shape",
@@ -47,12 +49,13 @@ async def fetch(lat, lon, location) -> AlertsResult:
         props = feat.get("properties") or {}
         etype = str(props.get("eventtype") or "").strip()
         name = str(props.get("name") or "").strip()
-        desc = str(props.get("htmldescription") or props.get("description") or "").strip()
+        desc = str(props.get("description") or props.get("htmldescription") or "").strip()
+        level = str(props.get("alertlevel") or "").strip().lower()
         event = _EVENT_TYPES.get(etype) or name or etype or "Disaster"
         headline = name or desc or event
         nearby.append((dist, AlertEntry(
             event=event,
-            severity=str(props.get("alertlevel") or "").strip(),
+            severity=_LEVELS.get(level, level),
             headline=headline,
             start=str(props.get("fromdate") or ""),
             end=str(props.get("todate") or ""),

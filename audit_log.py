@@ -11,7 +11,7 @@ This is intentionally separate from the main ``botlog`` stream.  Goals:
     plain SHA-256 (the pre-3.0.0 scheme) could be recomputed by anyone
     who knew the algorithm, which is in this file.
   * **Append-only on disk**: every ``record()`` opens the file in
-    append-binary mode, writes one JSON line, then ``chmod 0o600`` (the
+    append mode, writes one JSON line, then ``chmod 0o600`` (the
     log may include hostmasks, which are PII).
   * **Bounded**: the log rotates to ``audit.log.<timestamp>`` once it
     exceeds ``_MAX_BYTES``; each rotated segment is independently

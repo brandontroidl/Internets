@@ -1,11 +1,11 @@
 """WeatherAPI.com - historical weather."""
 from __future__ import annotations
-from datetime import date, timedelta
+from datetime import datetime, timedelta, timezone
 from .._http import get_json, NoData
-from ..base import HistoricalResult
+from ..base import HistoricalResult, solar_date
 _B = "https://api.weatherapi.com/v1"
 async def fetch(key, lat, lon, location, target_date=""):
-    if not target_date: target_date = (date.today() - timedelta(days=1)).isoformat()
+    if not target_date: target_date = (solar_date(datetime.now(timezone.utc), lon) - timedelta(days=1)).isoformat()
     data = await get_json(f"{_B}/history.json", params={"key": key, "q": f"{lat},{lon}", "dt": target_date})
     fds = data.get("forecast",{}).get("forecastday",[])
     if not fds: raise NoData("No history data")

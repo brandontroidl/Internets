@@ -6,11 +6,13 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import re
 from urllib.parse import quote
 
 from .base import BotModule, fetch_json, help_row, strip_ctrl, ResponseTooLarge
 
 log = logging.getLogger("internets.ghinfo")
+_NAME_RE = re.compile(r"[A-Za-z0-9._-]{1,100}")
 
 _MAX_INPUT = 120
 
@@ -26,6 +28,8 @@ def _fetch_sync(repo: str, ua: str) -> str:
     if repo.count("/") != 1 or not all(repo.split("/")):
         return "usage: .gh <owner/repo>  e.g. .gh torvalds/linux"
     owner, name = repo.split("/")
+    if not all(_NAME_RE.fullmatch(x) and x.strip(".") for x in (owner, name)):
+        return "usage: .gh <owner/repo>  e.g. .gh torvalds/linux"
     try:
         data = fetch_json(
             f"https://api.github.com/repos/{quote(owner, safe='')}/{quote(name, safe='')}",

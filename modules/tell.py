@@ -149,17 +149,13 @@ class TellModule(BotModule):
             cutoff = int(time.time()) - _TTL_SECONDS
             entries = [e for e in entries if int(e.get("ts", 0)) >= cutoff]
             if not entries:
-                self._tells.pop(key, None)
-                changed = True
                 to_deliver: list[dict] = []
             else:
                 to_deliver = entries
-                self._tells.pop(key, None)
-                changed = True
+            self._tells.pop(key, None)
 
         if not to_deliver:
-            if changed:
-                self._schedule_save()
+            self._schedule_save()
             return
 
         # If the inbound message was a PM to the bot, target == bot's nick;

@@ -31,9 +31,8 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
 
-from .base import strip_ctrl
 
-from .base import BotModule, help_row, quarantine
+from .base import BotModule, help_row, quarantine, strip_ctrl
 
 log = logging.getLogger("internets.remind")
 
@@ -359,8 +358,7 @@ class RemindModule(BotModule):
             self.bot.privmsg(reply_to, f"{nick}: message is empty")
             return
 
-        # Only deliver in channels (privmsg replies have reply_to == nick, which
-        # is fine - but bare DMs are still allowed: we just echo back to nick).
+        # Deliver where the command was given: the channel, or the nick for a PM.
         channel = reply_to
 
         now = _now_ts()

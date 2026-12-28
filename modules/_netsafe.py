@@ -1,7 +1,7 @@
 """Shared SSRF-safe HTTP fetch with DNS-TOCTOU pinning.
 
-Used by any module that fetches a user-influenceable URL (probe.py
-.headers/.down, scinews.py article reader).  The guard:
+Used by any module that fetches a user-influenceable URL, such as probe,
+linktitle, urls and the scinews article reader.  The guard:
 
   * resolves the host and rejects if ANY answer is private / loopback /
     link-local / metadata / ULA / IPv4-mapped (rebinding all-answers check);

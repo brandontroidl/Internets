@@ -171,7 +171,7 @@ _KNOWN_NEW_JD = 2451550.26
 
 
 def _julian_day(dt: datetime) -> float:
-    """Julian Day for a UTC datetime (Fliegel-Van Flandern)."""
+    """Julian Day for a UTC datetime (Meeus, Astronomical Algorithms, ch. 7)."""
     y, m = dt.year, dt.month
     if m <= 2:
         y -= 1
@@ -189,8 +189,6 @@ def moon_phase(dt: datetime) -> str:
     """Mean moon-phase summary for ``dt`` (UTC): name, illumination %, age."""
     jd = _julian_day(dt)
     age = (jd - _KNOWN_NEW_JD) % _SYNODIC
-    if age < 0:
-        age += _SYNODIC
     # Illuminated fraction from phase angle (0 at new, 1 at full).
     frac = (1 - math.cos(2 * math.pi * age / _SYNODIC)) / 2
     idx = int((age / _SYNODIC) * 8 + 0.5) % 8

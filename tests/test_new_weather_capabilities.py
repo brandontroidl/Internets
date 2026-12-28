@@ -216,7 +216,7 @@ class TestGDACS:
         assert isinstance(r, AlertsResult)
         assert len(r.alerts) == 1                    # far one filtered out
         assert r.alerts[0].event == "Earthquake"
-        assert r.alerts[0].severity == "Orange"
+        assert r.alerts[0].severity == "severe"
 
     def test_antipodal_no_math_domain_error(self, monkeypatch):
         # Regression: haversine must clamp sqrt(a) so a near-antipodal event

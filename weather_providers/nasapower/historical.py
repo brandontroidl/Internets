@@ -1,6 +1,6 @@
 """NASA POWER - historical daily weather (global, no key)."""
 from __future__ import annotations
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from .._http import get_json, NoData
 from ..base import HistoricalResult
 
@@ -20,7 +20,7 @@ async def fetch(lat: float, lon: float, location: str, target_date: str = "") ->
         ymd = target_date.replace("-", "")
         used_date = target_date
     else:
-        d = datetime.now() - timedelta(days=7)
+        d = datetime.now(timezone.utc) - timedelta(days=7)
         ymd = d.strftime("%Y%m%d")
         used_date = d.strftime("%Y-%m-%d")
     data = await get_json(_BASE, params={

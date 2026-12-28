@@ -5,8 +5,7 @@ Free, no API key.  US locations only.  Requires User-Agent header.
 """
 from __future__ import annotations
 from ._scope import HEADERS as _HEADERS, OutOfCoverage, nws_json as get_json
-from ..base import WeatherResult, ms_to_kph
-from ._codes import deg_to_card
+from ..base import WeatherResult, deg_to_card, ms_to_kph
 
 
 async def _get_station(lat: float, lon: float) -> str:

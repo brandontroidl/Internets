@@ -13,6 +13,11 @@ AirQualityResult              - AQI index, PM2.5, ozone, pollutants
 AstronomyResult               - sunrise, sunset, moon phase, illumination
 HistoricalResult              - weather on a past date
 MarineResult                  - wave height, swell, water temperature
+NowcastResult                 - precipitation in the next minutes to hours
+UVResult / PollenResult       - UV index; pollen index
+WildfireResult                - active fires nearby
+SpaceWeatherResult            - Kp index, aurora chance
+TideResult                    - next high and low tide
 """
 
 from __future__ import annotations
@@ -612,15 +617,13 @@ def kp_category(kp: float | None) -> str:
 class WeatherProvider(Protocol):
     """Interface every weather provider must implement.
 
-    Required (all providers):
-        get_weather, get_forecast
-
-    Optional (implement if the API supports it).  Method names listed
+    Implement the methods the API supports; no single one is required.
+    Method names listed
     here MUST match the values in ``_dispatch.CAPABILITY_METHODS`` -
     that's what the dispatcher uses with ``hasattr`` to discover which
     capabilities a provider supports:
 
-        get_hourly, get_alerts, get_air_quality, get_astronomy,
+        get_weather, get_forecast, get_hourly, get_alerts, get_air_quality, get_astronomy,
         get_historical, get_marine, get_nowcast, get_uv, get_pollen,
         get_wildfire, get_space_weather, get_tides
 

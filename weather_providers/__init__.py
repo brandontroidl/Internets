@@ -37,6 +37,9 @@ Providers, ranked by scientific accuracy (see _dispatch.DEFAULT_RELIABILITY):
 Air-quality-only providers (not part of the current/forecast ranking):
     AirNow             - key (US EPA official AQI - authoritative, US only)
     PurpleAir          - key (crowdsourced PM2.5 sensors - global, hyper-local)
+
+The other registered providers each cover one or two capabilities (UV, pollen,
+tides, wildfire, sun and moon times, space weather, non-US alerts).
 """
 
 from __future__ import annotations

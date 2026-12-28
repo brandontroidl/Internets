@@ -45,7 +45,7 @@ def _cidr(arg: str) -> str:
         parts.append(f"mask {net.netmask}")
         if net.prefixlen <= 30:
             parts.append(f"hosts {total - 2:,}")
-            parts.append(f"usable {net.network_address + 1}–{net.broadcast_address - 1}")
+            parts.append(f"usable {net.network_address + 1} - {net.broadcast_address - 1}")
         else:
             parts.append(f"hosts {total:,}")
     else:

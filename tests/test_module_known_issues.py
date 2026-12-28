@@ -228,3 +228,59 @@ def test_apple_token_only_goes_to_apple(monkeypatch):
               "https://weatherkit.apple.com.evil.example/", "https://weatherkit.apple.com/ok"):
         asyncio.run(alerts._fetch_detail(u, {"Authorization": "t"}))
     assert urls == ["https://weatherkit.apple.com/ok"]
+
+
+def test_github_names_cannot_climb_the_path(monkeypatch):
+    from modules import ghinfo
+    monkeypatch.setattr(ghinfo, "fetch_json", lambda *a, **k: pytest.fail("fetched"))
+    for bad in ("../x", "x/..", "a b/c", "a/b?c"):
+        assert ghinfo._fetch_sync(bad, "ua").startswith("usage")
+
+
+def test_kp_uses_the_newest_row_and_aurora_wraps_the_grid():
+    from weather_providers.swpc.space_weather import _aurora_pct, _latest_kp
+    rows = [{"time_tag": "2026-12-27T02:00:00", "kp_index": 6},
+            {"time_tag": "2026-12-27T01:00:00", "kp_index": 1}]
+    assert _latest_kp(rows) == 6.0
+    assert _latest_kp([{"kp_index": 1}, {"kp_index": 2}]) == 2.0
+    # 359.6 E rounds to 0; the nearest cell in this sparse grid is 358.
+    assert _aurora_pct({"coordinates": [[5, 60, 1], [358, 60, 9]]}, 60, 0) == 9.0
+
+
+def test_wwo_hours_start_from_now(monkeypatch):
+    from weather_providers.worldweatheronline import hourly
+    day = {"date": "2026-12-27", "hourly": [{"time": str(h * 100), "tempC": str(h)} for h in range(24)]}
+
+    async def fake(*a, **k):
+        return {"data": {"time_zone": [{"localtime": "2026-12-27 14:05"}], "weather": [day]}}
+    monkeypatch.setattr(hourly, "get_json", fake)
+    r = asyncio.run(hourly.fetch("k", 0, 0, "x", hours=3))
+    assert [h.time for h in r.hours] == ["2 PM", "3 PM", "4 PM"]
+
+
+def test_gdacs_colours_rank_with_other_alerts(monkeypatch):
+    from weather_providers.gdacs import alerts
+
+    async def fake(*a, **k):
+        return {"features": [{"geometry": {"coordinates": [0, 0]}, "properties": {
+            "eventtype": "TC", "alertlevel": "Red", "description": "plain",
+            "htmldescription": "<b>x</b>"}}]}
+    monkeypatch.setattr(alerts, "get_json", fake)
+    a = asyncio.run(alerts.fetch(0, 0, "x")).alerts[0]
+    assert (a.severity, a.description) == ("extreme", "plain")
+
+
+def test_a_silent_client_does_not_block_metrics():
+    import socket
+    import urllib.request
+    from metrics import MetricsRegistry
+    r = MetricsRegistry()
+    r.enable()
+    r.expose("127.0.0.1", 0)
+    try:
+        port = r._server.server_address[1]
+        with socket.create_connection(("127.0.0.1", port)):
+            with urllib.request.urlopen(f"http://127.0.0.1:{port}/metrics", timeout=3) as f:
+                assert f.status == 200
+    finally:
+        r.shutdown()

@@ -3,7 +3,7 @@
 https://www.gdacs.org/  (joint UN / European Commission)
 Disaster alerts only (earthquakes, tropical cyclones, floods, droughts,
 volcanoes, wildfires).  No API key.  Worldwide coverage; "no events
-nearby" is valid data (returns an empty AlertsResult, never raises).
+nearby" is valid data (returns an empty AlertsResult).
 """
 from __future__ import annotations
 

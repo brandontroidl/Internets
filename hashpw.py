@@ -282,7 +282,7 @@ def verify_password(password: str, stored: str) -> bool:
     The stored hash carries its own params (cost, salt, etc.) so bumping
     the defaults above never invalidates existing hashes - new hashes get
     the new params on next ``set``, old hashes continue to verify with
-    their embedded params until the user re-sets.  See KEY_ROTATION.md.
+    their embedded params until the user re-sets.
     """
     if not stored:
         raise ValueError("No password hash configured.")
@@ -365,8 +365,8 @@ _NOTES: dict[str, str] = {
 # ── Self-test / benchmark ─────────────────────────────────────────────
 
 # A single hash that takes <50 ms is essentially free for an attacker on
-# a 2026 GPU farm - flag it.  Anything >1 s blocks login latency and we
-# back off automatically (drop memory by 25%, then time_cost by 1).
+# a 2026 GPU farm - flag it.  Anything >1 s makes login slow; ``main()``
+# prints a warning in both cases.
 
 _FAST_HASH_THRESHOLD_S = 0.050
 _SLOW_HASH_THRESHOLD_S = 1.000

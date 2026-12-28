@@ -1,14 +1,14 @@
 """Visual Crossing - historical weather."""
 from __future__ import annotations
-from datetime import date, timedelta
+from datetime import datetime, timedelta, timezone
 from .._http import get_json, NoData
-from ..base import HistoricalResult
+from ..base import HistoricalResult, solar_date
 
 _BASE = "https://weather.visualcrossing.com/VisualCrossingWebServices/rest/services/timeline"
 
 async def fetch(key: str, lat: float, lon: float, location: str, target_date: str = "") -> HistoricalResult:
     if not target_date:
-        target_date = (date.today() - timedelta(days=1)).isoformat()
+        target_date = (solar_date(datetime.now(timezone.utc), lon) - timedelta(days=1)).isoformat()
     data = await get_json(
         f"{_BASE}/{lat},{lon}/{target_date}/{target_date}",
         params={"unitGroup": "metric", "key": key,

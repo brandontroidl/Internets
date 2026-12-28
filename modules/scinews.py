@@ -1,8 +1,7 @@
 """STEM news / journal / paper aggregator + reader - curated keyless feeds.
 
     .sci [topic]    latest science headlines, merged + deduped from RSS/Atom
-                    feeds.  topic = all (default) / physics / cs / math / bio
-                    / astro / space.
+                    feeds.  topic = all (default) or a tag from .sci sources.
     .sci read <N>   open item N from the last list: lead paragraph + link.
     .sci sources    list the feed topics.
 

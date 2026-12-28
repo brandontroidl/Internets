@@ -176,8 +176,6 @@ class ProviderHealth:
 
         # Interpolate from cold default → live score across the warmup
         # window.  total_calls==0 → cold default; ==_MIN_SAMPLES → live.
-        if _MIN_SAMPLES <= 0:
-            return live_score
         t = self.total_calls / _MIN_SAMPLES
         return (1.0 - t) * _COLD_DEFAULT + t * live_score
 

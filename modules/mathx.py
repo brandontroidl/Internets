@@ -420,7 +420,7 @@ def _bignum(arg: str) -> str:
 
 
 def _fib(n: int) -> int:
-    # fast-doubling iterative
+    # fast doubling
     def fd(k: int) -> tuple[int, int]:
         if k == 0:
             return (0, 1)

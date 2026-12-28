@@ -1,4 +1,4 @@
-"""World Weather Online - hourly forecast (3-hourly intervals)."""
+"""World Weather Online - hourly forecast (one-hour steps)."""
 from __future__ import annotations
 from .._http import get_json
 from ..base import HourlyResult, HourlyEntry
@@ -11,13 +11,18 @@ async def fetch(key: str, lat: float, lon: float, location: str, hours: int = 12
     data = await get_json(f"{_B}/weather.ashx", params={
         "key": key, "q": f"{lat},{lon}", "format": "json",
         "num_of_days": "2", "fx": "yes", "fx24": "yes", "tp": "1",
+        "showlocaltime": "yes",
     })
+    # The first day starts at midnight, so drop the hours already past.
+    zone = data.get("data", {}).get("time_zone") or [{}]
+    now = str(zone[0].get("localtime") or "")[:13]     # "2026-12-27 14"
     entries = []
     for day in data.get("data", {}).get("weather", []):
         for h in day.get("hourly", []):
             if len(entries) >= hours: break
             time_str = h.get("time", "0").zfill(4)
             hr = int(time_str[:2]) if time_str.isdigit() else 0
+            if f"{day.get('date', '')} {hr:02d}" < now: continue
             ampm = "AM" if hr < 12 else "PM"
             hr12 = hr % 12 or 12
             desc_list = h.get("weatherDesc", [{}])

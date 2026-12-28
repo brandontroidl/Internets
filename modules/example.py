@@ -112,8 +112,8 @@ class ExampleModule(BotModule):
             p = self.bot.cfg["bot"]["command_prefix"]
             self.bot.privmsg(reply_to, f"{nick}: usage: {p}example <text>")
             return
-        # Rate-limit any command that does real work (network, CPU). Per-nick;
-        # admins bypass the flood gate. The notice is a private reply to nick.
+        # Rate-limit any command that does real work (network, CPU). Per-nick,
+        # admins included. The notice is a private reply to nick.
         if self.bot.rate_limited(nick):
             self.bot.notice(nick, f"{nick}: slow down - try again in a few seconds")
             return

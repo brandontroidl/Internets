@@ -819,10 +819,11 @@ class AdminCommandsMixin:
             elif head == "tail":
                 n = 5
             elif head == "verify":
-                ok, idx = audit.verify()
+                ok, idx = await asyncio.to_thread(audit.verify)
                 if ok:
+                    count = await asyncio.to_thread(audit.count)
                     self.preply(nick, reply_to,
-                        f"audit chain intact ({audit.count()} records).")
+                        f"audit chain intact ({count} records).")
                 else:
                     self.preply(nick, reply_to,
                         f"\x02audit chain BROKEN\x02 at record index {idx}.")
@@ -833,9 +834,11 @@ class AdminCommandsMixin:
                 return
 
         # Read all records (audit log files are small - append-only admin ops).
-        try:
+        def _read() -> list[dict | None]:
             with path.open("r", encoding="utf-8") as f:
-                entries = [_audit_parse(line) for line in f if line.strip()]
+                return [_audit_parse(line) for line in f if line.strip()]
+        try:
+            entries = await asyncio.to_thread(_read)
         except OSError as e:
             self.preply(nick, reply_to, f"audit log read failed: {type(e).__name__}")
             return
@@ -927,7 +930,7 @@ class AdminCommandsMixin:
         lines.append(f"  notes           {notes_n} note(s)")
 
         # Audit log mentions - actor and "args" field
-        mentions = _count_audit_mentions(target)
+        mentions = await asyncio.to_thread(_count_audit_mentions, target)
         lines.append(f"  audit mentions  {mentions['as_actor']} as actor, "
                      f"{mentions['in_args']} in args")
 
