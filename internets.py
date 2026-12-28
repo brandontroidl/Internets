@@ -1714,7 +1714,8 @@ class IRCBot(AdminCommandsMixin):
 
 # ── Entry point ──────────────────────────────────────────────────────
 
-async def _main(lock: ProcessLock | None = None) -> None:
+async def _main(lock: ProcessLock | None = None) -> int:
+    """Run the bot; returns the process exit code."""
     bot = IRCBot()
     # Optional Prometheus exporter - off by default.  Enable with:
     #     [metrics]
@@ -1793,12 +1794,22 @@ async def _main(lock: ProcessLock | None = None) -> None:
             await asyncio.wait_for(task, timeout=3.0)
         except (asyncio.CancelledError, asyncio.TimeoutError, Exception):
             pass
+    code = 0
+    if bot_task.done() and not bot_task.cancelled() and bot_task.exception():
+        # The bot died instead of being stopped: say so to the supervisor, and
+        # save what graceful_shutdown() did not get to.
+        code = 1
+        log.critical("event=bot_crashed", exc_info=bot_task.exception())
+        try:
+            bot._store.stop()
+        except Exception as e:  # noqa: BLE001
+            log.error("event=store_flush_failed err=%s", type(e).__name__)
     # Final logging-handler flush before potential execv().
     for h in logging.getLogger("internets").handlers:
         try: h.flush()
         except Exception: pass  # nosec B110: best-effort cleanup
     if not bot._restart_flag:
-        _leave_stuck_workers(bot, lock)
+        _leave_stuck_workers(bot, lock, code)
     if bot._restart_flag:
         log.info("event=restart_exec argv=%s", sys.argv)
         # Close all logging file handlers before exec to ensure clean log
@@ -1831,9 +1842,10 @@ async def _main(lock: ProcessLock | None = None) -> None:
             # See nosec rationale above (B404/B603): self-relaunch, args are
             # the running interpreter's own executable + argv, not user input.
             os.execv(sys.executable, [sys.executable] + sys.argv)  # nosec B606
+    return code
 
 
-def _leave_stuck_workers(bot: "IRCBot", lock: Any) -> None:
+def _leave_stuck_workers(bot: "IRCBot", lock: Any, code: int = 0) -> None:
     """Exit now if a worker thread is still blocked after a short wait.
 
     asyncio.run() and the interpreter both wait for worker threads, so one
@@ -1855,7 +1867,7 @@ def _leave_stuck_workers(bot: "IRCBot", lock: Any) -> None:
     if lock is not None:
         lock.release()
     logging.shutdown()
-    os._exit(0)
+    os._exit(code)
 
 
 def _entry() -> None:
@@ -1896,12 +1908,14 @@ def _entry() -> None:
     try:
         with ProcessLock(lock_path) as lock:
             try:
-                asyncio.run(_main(lock))
+                code = asyncio.run(_main(lock))
             except KeyboardInterrupt:
                 # Signal handler ran (or we're on Windows).  Exit non-zero so
                 # supervisors notice - but do not print a traceback.
                 log.info("event=keyboard_interrupt")
                 sys.exit(130)  # 128 + SIGINT
+            if code:
+                sys.exit(code)
     except LockHeld as e:
         log.critical(f"Another bot instance is already running: {e}")
         sys.exit(1)

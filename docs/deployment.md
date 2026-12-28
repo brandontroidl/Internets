@@ -272,7 +272,8 @@ Every line above that is not boilerplate is load-bearing:
   `internets.py - IRCBot._on_signal()`, which requests a graceful shutdown.
   `TimeoutStopSec` must exceed the shutdown sequence, whose fixed floor is the
   2 s sender drain in `internets.py - IRCBot.graceful_shutdown()`.
-- `Restart=on-failure` with a non-trivial `RestartSec`. Exit 1 covers both a
+- `Restart=on-failure` with a non-trivial `RestartSec`. If the bot itself fails, it logs
+  `event=bot_crashed`, saves its state and exits 1, so the unit brings it back. Exit 1 covers both a
   held process lock and a rejected config, and both are permanent until a human
   intervenes; a one-second restart interval turns either into a hot loop.
 - `UMask=0077` is a second line of defence. The bot sets 0600 itself on everything it

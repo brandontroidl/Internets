@@ -123,6 +123,7 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- **A crash now exits with code 1**, so systemd restarts the bot, and saves its state first.
 - **`python -m secret_store migrate` can no longer lose `config.ini`** when the disk is full.
 - **Link titles work right after a reboot.** For the first five minutes of uptime every
   link was treated as already posted, and no title was shown.

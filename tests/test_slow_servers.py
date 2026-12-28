@@ -151,7 +151,8 @@ def test_login_works_while_the_worker_pool_is_full(monkeypatch):
     assert authed == {"boss": "u@h"}, said
 
 
-def test_process_exits_with_a_stuck_worker(tmp_path):
+@pytest.mark.parametrize("crash", [False, True])
+def test_process_exits_with_a_stuck_worker(tmp_path, crash):
     """Shutdown may not wait for a thread that never returns."""
     root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     code = textwrap.dedent("""
@@ -165,9 +166,12 @@ def test_process_exits_with_a_stuck_worker(tmp_path):
             loop.set_default_executor(self._executor)
             loop.run_in_executor(None, time.sleep, 60)
             await asyncio.sleep(0.2)
+            self._store.loc_set("erin", "90210")
+            if CRASH:
+                raise RuntimeError("boom")
         internets.IRCBot.run = run
         internets._entry()
-    """)
+    """).replace("CRASH", str(crash))
     env = dict(os.environ, PYTHONPATH=root, INTERNETS_ALLOW_ROOT="1")
     with open(os.path.join(root, "config.ini.example"), encoding="utf-8") as f:
         (tmp_path / "config.ini").write_text(f.read(), encoding="utf-8")
@@ -175,5 +179,27 @@ def test_process_exits_with_a_stuck_worker(tmp_path):
     p = subprocess.run([sys.executable, "-c", code], cwd=tmp_path, env=env,
                        timeout=40, capture_output=True, text=True)
     assert time.monotonic() - t < 25, p.stderr[-500:]
-    assert p.returncode == 0, p.stderr[-500:]
+    # A supervisor restarts the bot only if a crash looks like one.
+    assert p.returncode == (1 if crash else 0), p.stderr[-500:]
+    assert (tmp_path / "locations.json").exists() is crash   # the stub run() saves nothing
+    assert not (tmp_path / "internets.pid").exists()
+
+
+def test_a_crash_exits_1_without_stuck_workers(tmp_path):
+    root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    code = textwrap.dedent("""
+        import sys
+        sys.argv = ["internets.py", "--no-console"]
+        import internets
+        async def run(self):
+            raise RuntimeError("boom")
+        internets.IRCBot.run = run
+        internets._entry()
+    """)
+    with open(os.path.join(root, "config.ini.example"), encoding="utf-8") as f:
+        (tmp_path / "config.ini").write_text(f.read(), encoding="utf-8")
+    p = subprocess.run([sys.executable, "-c", code], cwd=tmp_path, timeout=40,
+                       env=dict(os.environ, PYTHONPATH=root, INTERNETS_ALLOW_ROOT="1"),
+                       capture_output=True, text=True)
+    assert p.returncode == 1 and "bot_crashed" in p.stdout + p.stderr
     assert not (tmp_path / "internets.pid").exists()
