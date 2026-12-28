@@ -1,6 +1,6 @@
 # Command Reference
 
-Every command the bot can dispatch: 173 primary module commands across 71 modules,
+Every command the bot can dispatch: 175 primary module commands across 72 modules,
 4 public core commands, and 23 admin core commands, as of 2026-09-29.
 
 The inventory below is **generated**, not hand-listed. `scripts/gen-command-reference.py`
@@ -11,7 +11,7 @@ and reports the real `COMMANDS` registrations plus
 ```console
 $ python scripts/gen-command-reference.py
 ...
-Primary module commands: 173. Core public: 4. Core admin: 23.
+Primary module commands: 175. Core public: 4. Core admin: 23.
 ```
 
 Drift is gated. The check mode exits non-zero if any registered command name is

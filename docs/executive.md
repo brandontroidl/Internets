@@ -39,8 +39,8 @@ an optional, unauthenticated Prometheus metrics exporter that is off by default.
 
 | Dimension | Count |
 |---|---|
-| Command modules | 71 loadable, 70 registering at least one command |
-| Primary module commands | 173 (plus aliases) |
+| Command modules | 72 loadable, 71 registering at least one command |
+| Primary module commands | 175 (plus aliases) |
 | Core commands | 4 public, 23 admin |
 | Weather providers | 32 (20 key-gated, 12 keyless) |
 | Weather capabilities | 14 dispatchable, 13 result types |
@@ -49,11 +49,11 @@ an optional, unauthenticated Prometheus metrics exporter that is off by default.
 
 Notes on those numbers, because two of them are easy to misread:
 
-- `modules/` holds 78 `.py` files. Seven register no commands: `__init__`, `base`,
+- `modules/` holds 80 `.py` files. Seven register no commands: `__init__`, `base`,
   `geocode`, `units`, `_netsafe`, `_claude_intent`, and `_claude_state` are the
-  module API and shared helpers. Of the 71 loadable modules, `linktitle` registers
+  module API and shared helpers. Of the 72 loadable modules, `linktitle` registers
   zero commands and runs entirely from the raw-line fanout, which is why the
-  command-registering count is 70.
+  command-registering count is 71.
   `scripts/gen-command-reference.py --check` regenerates and drift-checks the
   inventory; treat it as the source of truth over any prose count.
 - Coverage is measured **core-only**. `pyproject.toml` `[tool.coverage.run]`
@@ -187,7 +187,7 @@ PING response, eventual disconnect.
 
 **4. Erasure does not cover the application log.**
 `config.ini.example` autoloads `seen`, `tell`, `linktitle`, `notes`, `remind`,
-`steam`, and `location`, all of which record user-derived data. It previously
+`steam`, `location`, `claude`, and `chatbot`, all of which record user-derived data. It previously
 omitted `privacy`, so a verbatim copy tracked users with no `.forgetme`,
 `.optout`, `.optin`, or `.privacy` command; `privacy` and `health` are now in
 the template, and an existing deployment keeps its own `config.ini` until an

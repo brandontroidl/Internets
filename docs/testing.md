@@ -30,7 +30,7 @@ testing. Never commit a populated `config.ini`.
 ## Running the suites
 
 Both runners must be run. Neither is a superset of the other. The pytest suite
-is 45 files (`tests/test_*.py`, discovered via
+is 47 files (`tests/test_*.py`, discovered via
 `pyproject.toml [tool.pytest.ini_options] testpaths = ["tests"]`); the
 standalone runner is one 2705-line file.
 
@@ -468,15 +468,15 @@ Findings sections of the docs under `docs/internals/`.
   coverage gate, the gap is invisible to the coverage number by construction.
 - **`console.py` is untested.** The stdin admin console has no test file at
   all. See [internals/console.md](internals/console.md).
-- **44 modules have no behavioral tests** in either runner, out of the 78 files
+- **43 modules have no behavioral tests** in either runner, out of the 80 files
   under `modules/`:
   advice, apod, bofh, bored, catfact, chuck, cocktail, cowsay, dadjoke,
   devutils, dictionary, dnd, example, fact, fml, fx, games, health, hn,
-  httpcode, idlerpg, imdb, ipinfo, iss, lastfm, linktitle, mtg, netcalc, notes,
+  httpcode, idlerpg, imdb, ipinfo, iss, lastfm, mtg, netcalc, notes,
   poke, privacy, qr, recipe, reddit, remind, search, seen, spacex, steam, tell,
   twitch, urls, xkcd, youtube. Most are thin fetch-and-format wrappers, but the
   list includes stateful modules (notes, remind, tell, seen, idlerpg) and
-  input-handling ones with a security surface (ipinfo, linktitle, urls).
+  input-handling ones with a security surface (ipinfo, urls).
   `search`, `seen`, `tell`, and `remind` do appear in `run_tests.py`, but only
   in the source-grep sanitizer gate, which checks that a call site exists, not
   that behavior is correct.

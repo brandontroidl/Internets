@@ -3,7 +3,8 @@
 ## Purpose
 
 `LinkTitleModule` registers NO commands (`COMMANDS = {}`); it watches every
-channel PRIVMSG via `on_raw`, extracts up to 3 http(s) URLs, and announces the
+channel PRIVMSG via `on_raw`, extracts up to 3 links (the scheme is
+optional, see `base.find_urls()`), and announces the
 page title (`Link <title>`), with a richer YouTube path. Because it fetches
 URLs chosen by arbitrary channel users, SSRF defense is the module's central
 security property. Base contract: [base](base.md); SSRF machinery:
@@ -40,17 +41,21 @@ reach `on_raw` (fanout skip in `internets.py - _process()`).
      (`https://www.youtube.com/oembed`) for title + channel
      (`_fetch_yt_oembed()`);
    - if both fail, falls through to the generic title fetch.
-2. Generic (`_fetch_title_sync()`): `_netsafe.safe_open("GET", url,
+2. New York Times links try `https://www.nytimes.com/svc/oembed/json/` first
+   (`_fetch_nyt_oembed()`), because NYT serves bots a stub page.
+3. Generic (`_fetch_title_sync()`): `_netsafe.safe_open("GET", url,
    follow_redirects=True, timeout=8)` - scheme allowlist, metadata-host block,
    public-IP validation, and DNS pinning at EVERY redirect hop, so a
    user-posted URL (or a redirect chain it starts) can never reach an internal
    address. Content-type must contain `text/html` or `application/xhtml`;
    body read is capped at 768 KiB (`_TITLE_MAX_BYTES`) via
    `resp.raw.read(cap, decode_content=True)`; `_TitleParser` (an
-   `html.parser.HTMLParser`) prefers `og:title` over `<title>`, collapses
-   whitespace, unescapes entities.
+   `html.parser.HTMLParser`) takes the first of `<title>`, `og:title` and
+   `twitter:title` that is more than the site's own name, collapses whitespace
+   and unescapes entities. Status 400 and above, and a page below the root
+   titled with only its domain, announce nothing.
 
-All three workers run via `asyncio.to_thread`; every emitted string passes
+All workers run via `asyncio.to_thread`; every emitted string passes
 `base.strip_ctrl` (title 300 chars, channel 80), so a hostile page title
 cannot inject IRC formatting or control bytes into the bot-attributed
 announcement.
@@ -64,7 +69,8 @@ announcement.
 | Gating | none - the module has no `is_configured` override and works keyless |
 
 Privacy of outbound traffic: the posted URL is fetched with the bot's UA; for
-YouTube, the video id (and the operator's API key) go to Google. No nick or
+YouTube, the video id (and the operator's API key) go to Google; for New York
+Times links, the URL goes to NYT's oEmbed endpoint. No nick or
 channel information leaves the host.
 
 ## State
@@ -89,7 +95,6 @@ logged at debug; task exceptions surface via `_task_done` at warning.
 - questionable | linktitle.py - _fetch_title_sync() | the 768 KiB cap bounds
   memory but a `<title>` past the cap in a huge document is silently lost;
   acceptable trade-off, noted for completeness.
-- test-gap | linktitle.py - LinkTitleModule | no `tests/test_linktitle*`
-  exists; URL extraction, dedup/cooldown, the YouTube fallback chain, and the
-  title parser are untested (`tests/test_netsafe.py` covers only the SSRF
-  layer).
+- test-gap | linktitle.py - LinkTitleModule | `tests/test_links.py` covers link
+  detection and title choice; dedup/cooldown and the YouTube and NYT fetch
+  paths are untested.

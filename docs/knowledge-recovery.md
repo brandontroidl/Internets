@@ -89,8 +89,8 @@ are the ones the current numbers came from, with the answers as of 2026-08-15.
 Module files, and the module and command counts:
 
 ```
-ls modules/*.py | wc -l                      # 78
-scripts/gen-command-reference.py | tail -1   # 173 / 4 / 23
+ls modules/*.py | wc -l                      # 80
+scripts/gen-command-reference.py | tail -1   # 175 / 4 / 23
 ```
 
 Weather providers, three independent ways, which is why the number is trusted:
@@ -237,10 +237,10 @@ that get confused with each other.
 
 | Population | How to get it | Count |
 | --- | --- | --- |
-| Files under `modules/` | `ls modules/*.py` | 78 |
-| Loadable modules | instantiate `BotModule` subclasses | 71 |
-| Modules registering commands | non-empty `COMMANDS` | 70 |
-| Modules in the shipped autoload | `[bot] autoload` in the template | 69 |
+| Files under `modules/` | `ls modules/*.py` | 80 |
+| Loadable modules | instantiate `BotModule` subclasses | 72 |
+| Modules registering commands | non-empty `COMMANDS` | 71 |
+| Modules in the shipped autoload | `[bot] autoload` in the template | 71 |
 
 The gaps between them are all meaningful. `base.py`, `geocode.py`, `units.py`,
 `_netsafe.py`, and `__init__.py` are infrastructure and define no module.

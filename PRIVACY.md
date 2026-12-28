@@ -27,8 +27,9 @@ verification steps, is [docs/data-retention.md](docs/data-retention.md).
 
 ## Read this first if you are installing the bot
 
-The shipped `config.ini.example` autoloads 70 modules. Six of them keep their
-own store of user data: `seen`, `tell`, `notes`, `remind`, `steam`, `claude`. `location`
+The shipped `config.ini.example` autoloads 71 modules. Seven of them keep their
+own store of user data: `seen`, `tell`, `notes`, `remind`, `steam`, `claude`,
+`chatbot`. `location`
 keeps no file of its own but writes your saved location through the core store
 and logs it. `linktitle` persists nothing, and writes every URL it announces
 into the application log. The `privacy` module is in that list, so the erasure
@@ -298,7 +299,8 @@ Specifics worth stating plainly:
   archive and document extensions are skipped outright. Messages that start
   with the command prefix are ignored. What is left is fetched without asking.
   For YouTube links it additionally queries YouTube's oembed endpoint, or the
-  YouTube Data API if the operator configured a key.
+  YouTube Data API if the operator configured a key. For New York Times links
+  it sends the URL to NYT's oEmbed endpoint.
 - **Network lookups.** `.ip`, `.rep`, `.dns`, `.whois`, `.asn`, `.headers`,
   `.ssl`, `.tcp`, `.down`, `.ipinfo` genuinely contact the target you name. The
   bot's own IP appears in that target's logs. `.ipinfo` and three other
@@ -440,7 +442,8 @@ Modules that implement erasure: `seen` (your entry), `tell` (both messages
 queued **for** you and messages **you sent** to others), `notes` (all of them),
 `remind` (all pending, and their timers are cancelled), `steam` (your
 registration), `claude` (your facts, preferences, personas set for you, your
-lines in every channel backlog, and your in-memory conversations). Every other module returns 0 because it stores nothing about
+lines in every channel backlog, and your in-memory conversations), `chatbot`
+(your lines in every channel backlog). Every other module returns 0 because it stores nothing about
 you.
 
 ### What `.forgetme` does not reach
@@ -495,9 +498,9 @@ responsibility are yours.
 What you have to decide, at minimum:
 
 1. **Whether to load the collecting modules at all.** `seen`, `tell`, `notes`,
-   `remind`, and `steam` each keep their own file; `location` writes through
+   `remind`, `steam`, `claude`, and `chatbot` each keep their own file; `location` writes through
    the core store; `linktitle` keeps no file but logs the URLs it saw. All
-   seven are opt-in per deployment. A bot with none of them loaded still tracks
+   nine are opt-in per deployment. A bot with none of them loaded still tracks
    channel presence in `users.json`, which is core behaviour you cannot switch
    off from config.
 2. **Whether to load `privacy`.** Add it to `[bot] autoload`. Without it your

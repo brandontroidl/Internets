@@ -265,15 +265,15 @@ suite-level view.
   to the coverage number by construction.
 - **No console tests.** `console.py` (the stdin admin console) has no test
   file at all; `docs/internals/console.md` records the detailed gaps.
-- **44 of the 78 files under `modules/` have no behavioral tests anywhere** (neither a
+- **43 of the 80 files under `modules/` have no behavioral tests anywhere** (neither a
   `tests/test_*.py` file nor a `run_tests.py` section): advice, apod, bofh,
   bored, catfact, chuck, cocktail, cowsay, dadjoke, devutils, dictionary,
   dnd, example, fact, fml, fx, games, health, hn, httpcode, idlerpg, imdb,
-  ipinfo, iss, lastfm, linktitle, mtg, netcalc, notes, poke, privacy, qr,
+  ipinfo, iss, lastfm, mtg, netcalc, notes, poke, privacy, qr,
   recipe, reddit, remind, search, seen, spacex, steam, tell, twitch, urls,
   xkcd, youtube. Most are thin fetch-and-format wrappers, but the list
   includes stateful modules (notes, remind, tell, seen, idlerpg) and
-  security-relevant ones (ipinfo, linktitle, urls - all URL/input handling).
+  security-relevant ones (ipinfo, urls - all URL/input handling).
   Note: search, seen, tell, and remind do appear in `run_tests.py`, but only
   in the source-grep sanitizer gate (asserting the module text references
   `strip_ctrl`), which checks presence of a call site, not behavior.
@@ -298,7 +298,7 @@ suite-level view.
   the raw-line -> handler -> reply path is wired by no test, and both entry
   points are omitted from the coverage gate, so the number cannot reveal it.
 - test-gap | console.py | No test file references the console at all.
-- test-gap | 44 modules listed above | No behavioral tests; four of them are
+- test-gap | 43 modules listed above | No behavioral tests; four of them are
   covered only by a source-text grep in `run_tests.py`.
 - questionable | pyproject.toml - `[tool.pytest.ini_options]` vs test
   docstrings | `asyncio_mode = "auto"` and the `pytest-asyncio>=0.23` dev

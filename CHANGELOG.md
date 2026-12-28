@@ -10,6 +10,8 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 - Link titles: New York Times links use its oEmbed API, and error or bot-block
   pages are no longer announced as titles.
+- Documentation and `config.ini.example` comments cover `chatbot` and the link
+  changes; module and command counts updated.
 - **Chatbot (`modules/chatbot.py`).** Greets joins, answers when addressed and
   joins in, using Claude, ChatGPT, Grok or Kimi. Off per channel until enabled.
   New secrets `openai_api_key`, `xai_api_key`, `moonshot_api_key`. Records

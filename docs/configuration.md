@@ -266,7 +266,7 @@ falls back to `us` inside `geocode()` rather than failing.
 `user_agent` is **not** the supported location for the User-Agent. It exists only
 as the `cred()` legacy fallback for `weather_user_agent`; the template defines no
 `[weather] user_agent`. Its effect is larger than the section name suggests: 49
-of 78 module files read `weather_user_agent` as the bot-wide HTTP User-Agent, and
+of 80 module files read `weather_user_agent` as the bot-wide HTTP User-Agent, and
 `geocode._ua_has_contact()` **fail-closes** geocoding entirely if the UA contains
 neither an `@domain` nor an `http(s)://` prefix. An unset or contact-free UA
 therefore disables `.w`, `.regloc`, and `.myloc` with only a log warning to
@@ -388,6 +388,16 @@ same value as the in-code default, so templating them changed no behavior.
 | `[claude]` | `intent_check` | `heuristic` | yes |
 | `[claude]` | `web_search` | `true` | yes |
 | `[claude]` | `file` | `claude.json` | yes |
+| `[chatbot]` | `provider` | `claude` | yes |
+| `[chatbot]` | `model` | empty | yes |
+| `[chatbot]` | `channels` | empty | yes |
+| `[chatbot]` | `greet` | `true` | yes |
+| `[chatbot]` | `chime_chance` | `0.05` | yes |
+| `[chatbot]` | `chime_cooldown` | `200` | yes |
+| `[chatbot]` | `max_calls_per_hour` | `60` | yes |
+| `[chatbot]` | `system_prompt` | empty | yes |
+| `[chatbot]` | `ignored_nicks` | empty | yes |
+| `[chatbot]` | `file` | `chatbot.json` | yes |
 
 `[claude]` is read with `cfg.get(..., fallback=...)` rather than an `in` test,
 to the same effect. The three nick and channel lists are comma- or
@@ -402,6 +412,9 @@ them once in `on_load()`; the *contents* of `doctrine_file` are the exception,
 re-read whenever the file's mtime changes. The SDK honours `ANTHROPIC_BASE_URL` from the
 process environment, which would send the API key to that host instead of
 `api.anthropic.com`; leave it unset unless you mean to use a proxy.
+
+`[chatbot]` is read in `on_load()`, so changes need `.reload chatbot`. See
+[chatbot](internals/modules/chatbot.md) for what each key does.
 
 `[seen] max_age_days` is `int()`-cast inside a `try`; a non-numeric value falls
 back to 180 rather than raising. Zero disables pruning.

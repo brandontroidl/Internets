@@ -32,7 +32,7 @@ gets missed - **only two of them apply to every reply.**
 The last two are the ones to be careful with. `_MAX_ARG_LEN` bounds what a user
 may send *in*; it constrains reply length only indirectly, by limiting one
 possible source of it. And `strip_ctrl()` is a function a module chooses to
-call, not a filter the send path applies: 67 of the 78 files in `modules/`
+call, not a filter the send path applies: 68 of the 80 files in `modules/`
 reference it, and the rest emit whatever they assembled.
 
 Most of the nine are harmless - `units.py` emits nothing, `dice.py` and
@@ -239,7 +239,7 @@ Note the second: the command prefix is read from config
 
 **Help lines go through one helper.** `modules.base.help_row()` prepends the
 live prefix, pads the usage column to 24 characters, and emits the two leading
-spaces the `.help` renderer expects. 70 of the 71 modules that define
+spaces the `.help` renderer expects. 71 of the 72 modules that define
 `help_lines()` use it; `modules/weather.py` is the one exception and uses a
 local `row()` helper because it renders a category grid rather than a flat list.
 

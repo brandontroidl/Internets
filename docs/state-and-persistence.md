@@ -50,6 +50,7 @@ deployment root, or set absolute paths in `config.ini`. See
 | `reminders.json` | `modules/remind.py` | `[remind] file` | scheduled reminders |
 | `steamids.json` | `modules/steam.py` | `[steam] steamids_file` | nick to SteamID64 registry |
 | `claude.json` | `modules/_claude_state.py` | `[claude] file` | channel backlog, saved facts, preferences, personas (PII) |
+| `chatbot.json` | `modules/_claude_state.py` | `[chatbot] file` | channel backlog and on/off switches (PII) |
 | `audit.log` | `audit_log.py` | (fixed `./audit.log`) | privileged-action records (PII) |
 | `audit.log.key` | `audit_log.py` | (derived) | 32-byte HMAC key, hex |
 | `internets.pid` | `process_lock.py` | (fixed, set by `_entry()`) | `pid\|start_time\|hostname` |
@@ -109,7 +110,7 @@ current canonical shape plus one explicitly handled legacy shape.
 ### Pattern B: bare JSON with an atomic write (everything else)
 
 `shadow_bans.json`, `seen.json`, `tells.json`, `notes.json`,
-`reminders.json`, `steamids.json`, and `claude.json` are written as plain JSON with no
+`reminders.json`, `steamids.json`, `claude.json`, and `chatbot.json` are written as plain JSON with no
 envelope and no checksum. Each writer implements the same sequence inline:
 `tempfile.mkstemp` in the target directory, write, `chmod 0o600`,
 `os.replace`, unlink the temp file on any error. Corruption in these files is
@@ -157,6 +158,7 @@ survives a power loss.
 | `reminders.json` | set, cancel, fire, and `forget` | `RemindModule._lock` |
 | `steamids.json` | `.regsteam` and `forget`, via `to_thread` | `SteamModule._lock` |
 | `claude.json` | dirty flag, module task every 60 s (pruning first), `forget`, and `on_unload` | `ClaudeState._lock` |
+| `chatbot.json` | module task every 60 s, `.chatbot on/off`, `forget`, and `on_unload` | `ClaudeState._lock` |
 | `audit.log` | synchronously on every privileged action | `AuditLog._lock` |
 | `internets.pid` | once at `acquire()`; removed at `release()` | none |
 | `internets.log` | continuously, per log record | stdlib handler lock |
@@ -213,6 +215,7 @@ lockfile carrying `pid|start_time|hostname`, with liveness probing so a
 | `reminders.json` | `RemindModule._load()`, one task per pending | warn, start empty |
 | `steamids.json` | `SteamModule.on_load()` | warn, start empty |
 | `claude.json` | `ClaudeState.load()`, pruned as it loads | warn, start empty |
+| `chatbot.json` | `ClaudeState.load()`, pruned as it loads | warn, start empty |
 | `audit.log` | tip hash only, lazily on first `record()` | genesis tip |
 | `internets.pid` | stale-detection probe | see failure table above |
 
@@ -232,7 +235,7 @@ It is not a process restart: nothing outside that module is touched.
 | State | Survives `.reload` | Survives restart |
 | --- | --- | --- |
 | Store datasets (locations, channels, users) | yes, untouched | yes, from disk |
-| Module stores (seen, tells, notes, reminders, steamids, claude) | yes, via `on_unload` flush then reload | yes, from disk |
+| Module stores (seen, tells, notes, reminders, steamids, claude, chatbot) | yes, via `on_unload` flush then reload | yes, from disk |
 | Shadow-ban set | yes, untouched | yes, from disk |
 | Audit chain | yes | yes, tip re-read from the live file |
 | Authenticated admin sessions | yes (held by core, not a module) | no |
@@ -319,6 +322,7 @@ replaced with an empty queue on the next save.
 | `notes.json` | none; notes live until the owner deletes them | - |
 | `steamids.json` | none | - |
 | `claude.json` | backlog: 100 lines per channel and 48 h; facts, preferences, personas: none | `ClaudeState.prune()` at load and every flush |
+| `chatbot.json` | backlog: 100 lines per channel and 48 h | `ClaudeState.prune()` at load and every flush |
 | `audit.log` | size rotation at 5 MiB; segments kept forever | `_rotate_if_oversize()` |
 | `internets.log` | size rotation at `max_bytes` (5 MB), `backup_count` (3) kept | `RotatingFileHandler` |
 
@@ -343,6 +347,8 @@ These artifacts hold personal data:
 - **`audit.log`** - actor nick and hostmask for every privileged action.
 - **`steamids.json`** - links an IRC nick to a Steam identity, which is PII
   by correlation across two namespaces.
+- **`chatbot.json`** - recent lines from every channel with the chatbot on
+  (nick, text, timestamp).
 - **`claude.json`** - the last 100 lines of every channel with AI chat on
   (nick, text, timestamp, recorded passively from everyone not opted out),
   plus facts people asked the bot to remember and their timezone.
@@ -374,7 +380,7 @@ location, clears opt-out bookkeeping, hard-deletes every `users.json` row for
 the nick (`Store.user_purge()`, deliberately not `user_quit`, which would
 refresh `last_seen` instead of erasing it), then fans out to every loaded
 module's `BotModule.forget(nick)`. `seen`, `tell`, `notes`, and `remind`
-override it; `steam` and `claude` also implement it.
+override it; `steam`, `claude`, and `chatbot` also implement it.
 
 What it cannot reach:
 
@@ -433,7 +439,7 @@ useless apart:
 1. `config.ini` (holds `[secrets]`; treat as a credential store).
 2. The state JSON files: `locations.json`, `channels.json`, `users.json`,
    `shadow_bans.json`, `seen.json`, `tells.json`, `notes.json`,
-   `reminders.json`, `steamids.json`, `claude.json`.
+   `reminders.json`, `steamids.json`, `claude.json`, `chatbot.json`.
 3. `audit.log`, `audit.log.key`, and every rotated `audit.log.<stamp>`
    segment.
 

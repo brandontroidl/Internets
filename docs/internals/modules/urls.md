@@ -13,8 +13,8 @@ following redirects under the shared SSRF guard. Base contract:
 | `.shorten` | `modules/urls.py - UrlsModule.cmd_shorten()` | `.shorten <url>` -> `Short URL https://is.gd/xxxx` |
 | `.expand` / `.unshorten` | `UrlsModule.cmd_expand()` | `.expand <url>` -> `Long URL <final url>` or `URL does not redirect` |
 
-Both require an `http://`/`https://` prefix, take only the first
-whitespace-separated token, and are rate-limited.
+Both accept a link with or without `http://` (`base.find_urls()`), take only the
+first whitespace-separated token, and are rate-limited.
 
 ## Integration
 

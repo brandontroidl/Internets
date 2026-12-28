@@ -47,6 +47,7 @@ table overflows the PDF build.
 | Claude fact | `modules/_claude_state.py - ClaudeState.add_fact()` | `claude.json` |
 | Claude preference | `modules/_claude_state.py - ClaudeState.set_pref()` | `claude.json` |
 | Claude persona | `modules/_claude_state.py - ClaudeState.set_persona()` | `claude.json` |
+| Chatbot backlog line | `modules/_claude_state.py - ClaudeState.log_line()` | `chatbot.json` |
 | Shadow-ban entry | `internets.py - _save_shadow_bans()` | `shadow_bans.json` |
 | Audit record | `audit_log.py - AuditLog.record()` | `audit.log` |
 | Application log line | `botlog.py - _setup_logging()` | `internets.log` |
@@ -110,6 +111,7 @@ Contents per datum:
 | Claude preference | Unbounded | Overwrite or `.forgetme` |
 | Claude persona | Unbounded | `reset personality`, `.forgetme` |
 | Claude conversation | 30 idle minutes, 12 messages | Expiry, `.claudereset`, restart |
+| Chatbot backlog line | `modules/_claude_state.py - ClaudeState.log_line()` | `chatbot.json` |
 | Shadow-ban entry | Unbounded | `.shadow-unban` only |
 | Audit record | Unbounded | Never deleted; rotates at 5 MiB |
 | Application log line | 4 files x 5 MB | Size rollover discards the oldest |
@@ -156,6 +158,7 @@ detail cap, and every per-user count cap in Table A.
 | Steam registration | Yes, `SteamModule.forget()` | Read `steamids.json` |
 | Claude backlog, facts, preferences, personas | Yes, `ClaudeModule.forget()` | Read `claude.json`, written at once |
 | Claude conversation | Yes, `ClaudeModule.forget()` | Not inspectable at runtime |
+| Chatbot backlog line | `modules/_claude_state.py - ClaudeState.log_line()` | `chatbot.json` |
 | Shadow-ban entry | **No** | `.shadow-list`, or read the file |
 | Audit record | **No**, append-only by design | `.audit`, or read `audit.log` |
 | Application log line | **No** | Search `internets.log` for the nick |

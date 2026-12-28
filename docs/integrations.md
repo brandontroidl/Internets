@@ -153,7 +153,7 @@ name to both tuples is the fix; `CONTRIBUTING.md` already states the rule.
 ### The weather_user_agent naming drift
 
 `weather_user_agent` is not a weather setting. It is the bot's **global
-outbound User-Agent contact identifier**, read by 49 of the 78 files under
+outbound User-Agent contact identifier**, read by 49 of the 80 files under
 `modules/` (`grep -l weather_user_agent modules/*.py`) and spliced into the `User-Agent`
 header of essentially every outbound request the modules layer makes, from
 `.catfact` to `.rdns`.
@@ -525,6 +525,15 @@ Not SSRF-relevant: the host is fixed by the SDK and no user input reaches the
 URL. Everything the module sends and keeps is in
 [internals/modules/claude.md](internals/modules/claude.md).
 
+`chatbot` calls one provider, chosen by `[chatbot] provider`:
+
+| Provider | Endpoint | Secret |
+| --- | --- | --- |
+| claude | `api.anthropic.com/v1/messages` | `anthropic_api_key` |
+| chatgpt | `api.openai.com/v1/chat/completions` | `openai_api_key` |
+| grok | `api.x.ai/v1/chat/completions` | `xai_api_key` |
+| kimi | `api.moonshot.ai/v1/chat/completions` | `moonshot_api_key` |
+
 ## Privacy: what leaves the machine
 
 The bot is a relay between an IRC channel and the services above. Everything a
@@ -541,6 +550,7 @@ sensitivity:
 | Third-party account handles | A Last.fm username, Steam vanity name, Twitch channel, IdleRPG player | `.lastfm`, `.steam`, `.tw`, `.irpg` |
 | Password material | **Only** the first 5 hex characters of a SHA-1 digest | `.pwn` |
 | Conversation | The message, the speaker's nick, saved facts and personas, recent turns; for recaps, chime-ins, `.scheck`, and `.aitell`, up to 100 recent channel lines with other people's nicks | Anthropic, via `claude` |
+| Channel chat | Up to 20 recent lines with nicks, sent with each reply, greeting or remark | Anthropic, OpenAI, xAI or Moonshot AI, via `chatbot` |
 
 Four things deliberately do **not** leave, one with an exception:
 

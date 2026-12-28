@@ -705,7 +705,7 @@ Not defects, but the reason several of the above went unnoticed.
   (`internets.py`, `console.py`) are also excluded from the coverage gate, so the
   coverage number cannot reveal the hole.
 - `console.py` has no test file at all.
-- 44 of the 78 files under `modules/` have no behavioral test, including every
+- 43 of the 80 files under `modules/` have no behavioral test, including every
   module in the social and utility group, where the two privacy defects live.
 - `tests/test_physcalc.py - TestRc.test_five_band` asserts the output of a
   miscalculated 5-band resistor decode, locking the defect in as expected

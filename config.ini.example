@@ -91,9 +91,9 @@ services_nick  = ChanServ
 ; A loaded module that's missing its API key shows no commands in
 ; `.help` until the key is added to [secrets] below.
 ;
-; `privacy` is listed deliberately.  Eight of the modules here record
+; `privacy` is listed deliberately.  Nine of the modules here record
 ; user-derived data (seen, tell, notes, remind, steam, location, claude,
-; and linktitle's URL log), and `privacy` is what ships .forgetme, .optout,
+; chatbot, and linktitle's URL log), and `privacy` is what ships .forgetme, .optout,
 ; .optin and .privacy.  Drop the collectors or keep privacy loaded; do
 ; not run collection with no erasure command.  It does not reach the bot
 ; log, which records announced URLs and nick-to-location pairs at INFO
