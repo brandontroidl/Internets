@@ -53,12 +53,19 @@ class SSRFBlocked(Exception):
 
 
 def ip_is_blocked(ip: ipaddress._BaseAddress) -> bool:
-    """True for any address we refuse to connect to (RFC1918/loopback/link-local/
-    multicast/reserved/unspecified/ULA + IPv4-mapped-IPv6 unwrap)."""
-    if isinstance(ip, ipaddress.IPv6Address) and ip.ipv4_mapped is not None:
-        ip = ip.ipv4_mapped
+    """True for any address that is not an ordinary public one.
+
+    That includes 100.64.0.0/10, which carriers and Tailscale use internally
+    and one cloud serves its metadata on.  An IPv6 address that carries an
+    IPv4 one (mapped, or 6to4) is judged by the IPv4 one as well.
+    """
+    if isinstance(ip, ipaddress.IPv6Address):
+        inner = ip.ipv4_mapped or ip.sixtofour
+        if inner is not None:
+            return ip_is_blocked(inner)
     return (
-        ip.is_private
+        not ip.is_global
+        or ip.is_private
         or ip.is_loopback
         or ip.is_link_local
         or ip.is_multicast

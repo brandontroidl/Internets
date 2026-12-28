@@ -133,10 +133,7 @@ machinery serving a handful of modules.
 **Constraints.** Do not simplify to an IP-literal adapter without first verifying
 SNI propagation in the pinned `requests`/`urllib3` versions. The all-answers rule
 matters: a DNS reply mixing one public and one internal address must fail as a
-whole. Note that the two SSRF guards currently disagree on IPv6 site-local
-`fec0::/10`: `_netsafe.ip_is_blocked()` blocks it, `modules/base.py -
-resolve_public()` does not (see
-[internals/modules/base](internals/modules/base.md#findings)).
+whole.
 
 ---
 

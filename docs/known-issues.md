@@ -93,3 +93,4 @@ Regression tests for the December entries are in `tests/test_known_issue_fixes.p
 | - | Any channel founder could make the bot leave another channel by naming it in their own channel's description | 2026-12-28 |
 | - | A few people asking for `.help` could hold up everybody else's replies for minutes, and a full queue could drop a kick | 2026-12-28 |
 | - | A long reply could be split so that someone else's text started a new line, such as `!op eve`; a split could also break an emoji | 2026-12-28 |
+| - | Links to `100.64.0.0/10` were allowed. Tailscale, carriers and one cloud's metadata service use it | 2026-12-28 |

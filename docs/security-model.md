@@ -389,8 +389,9 @@ connect to a validated address rather than re-resolving.
 `modules/_netsafe.py` is the fuller guard, used wherever a user-influenceable
 URL is fetched (`probe`, `scinews`):
 
-- `ip_is_blocked()` rejects the same set plus IPv6 site-local (`fec0::/10`), and
-  unwraps IPv4-mapped IPv6 addresses before testing.
+- `ip_is_blocked()` accepts only ordinary public addresses, and judges an IPv6 address
+  that carries an IPv4 one by that. `resolve_public()` uses the same function. Tailscale
+  and carrier addresses (`100.64.0.0/10`) are refused, so links to them get no title.
 - `METADATA_HOSTS` blocks `169.254.169.254`, `fd00:ec2::254`, and
   `metadata.google.internal` by name as well as by address.
 - `resolve_safe_ip()` requires **every** answer to pass, then returns one, so a
@@ -657,15 +658,6 @@ calls every loaded module's `forget()`. It does not touch `internets.log` and it
 rotated copies, `*.json.bak`, `*.corrupt.*` files, or audit segments. The log is 0600
 and leaves out message text, saved locations and links, but keeps nicks, hosts and
 most command arguments.
-
-### The two SSRF guards disagree on `fec0::/10`
-
-`modules/_netsafe.py - ip_is_blocked()` rejects IPv6 site-local addresses;
-`modules/base.py - resolve_public()` does not test `is_site_local` and lets them
-through. The network probers use the permissive one. Verified on a live
-interpreter. `fec0::/10` is deprecated (RFC 3879) and rarely routed, which
-bounds the practical impact, but the divergence means the two guards cannot be
-reasoned about as one control.
 
 ### Concurrency gaps on shared mutable state
 

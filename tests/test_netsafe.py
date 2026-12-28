@@ -19,11 +19,13 @@ class TestIpBlocked:
     @pytest.mark.parametrize("ip", [
         "127.0.0.1", "10.0.0.1", "192.168.1.1", "172.16.0.1", "169.254.169.254",
         "::1", "fe80::1", "fc00::1", "::ffff:10.0.0.1", "224.0.0.1", "0.0.0.0",
+        "100.64.0.1", "100.100.100.200", "::ffff:100.64.0.1", "2002:7f00:1::", "198.18.0.1",
     ])
     def test_blocked(self, ip):
         assert ns.ip_is_blocked(ipaddress.ip_address(ip))
 
-    @pytest.mark.parametrize("ip", ["8.8.8.8", "1.1.1.1", "93.184.216.34", "2606:4700:4700::1111"])
+    @pytest.mark.parametrize("ip", ["8.8.8.8", "1.1.1.1", "93.184.216.34", "2606:4700:4700::1111",
+                                    "100.63.255.255", "100.128.0.1", "2002:808:808::"])
     def test_allowed(self, ip):
         assert not ns.ip_is_blocked(ipaddress.ip_address(ip))
 

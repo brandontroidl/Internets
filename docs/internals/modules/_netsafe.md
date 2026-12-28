@@ -122,9 +122,10 @@ is a `@contextmanager`. Per hop (at most `max_redirects + 1` iterations):
 
 ### ip_is_blocked()
 
-Classification used everywhere: unwraps IPv4-mapped IPv6 (`::ffff:10.0.0.1` is
+Classification used everywhere: unwraps IPv4-mapped and 6to4 IPv6 (`::ffff:10.0.0.1` is
 judged as `10.0.0.1` - interpreter-version-independent, unlike relying on
-`is_private` semantics), then blocks `is_private` (RFC1918 + ULA `fc00::/7`),
+`is_private` semantics), then blocks anything that is not `is_global` (which covers
+`100.64.0.0/10`, used by carriers, Tailscale and one cloud's metadata service), `is_private` (RFC1918 + ULA `fc00::/7`),
 `is_loopback`, `is_link_local` (includes 169.254.0.0/16, hence all AWS-style
 metadata IPs), `is_multicast`, `is_reserved` (includes NAT64 `64:ff9b::/96`,
 verified locally), `is_unspecified` (`0.0.0.0`, `::`), and IPv6 site-local

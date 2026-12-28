@@ -200,6 +200,8 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Security
 
+- **Links to Tailscale and carrier-internal addresses (`100.64.0.0/10`) are refused**, like
+  other internal addresses.
 - **Nobody can hold up the bot's replies for everyone else.** Channels and people take turns,
   kicks and replies to admins go first, and the "slow down" notice comes once a minute.
 - **Long replies: every line after the first starts with `… `.** Before, someone could
