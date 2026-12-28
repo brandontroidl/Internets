@@ -96,3 +96,4 @@ Regression tests for the December entries are in `tests/test_known_issue_fixes.p
 | - | Links to `100.64.0.0/10` were allowed. Tailscale, carriers and one cloud's metadata service use it | 2026-12-28 |
 | - | `secret_store migrate` rewrote `config.ini` in place, so a full disk could destroy it | 2026-12-28 |
 | - | A crash of the main task exited with code 0, so `Restart=on-failure` left the bot down | 2026-12-28 |
+| - | The Claude module had no limit on paid calls: many nicks together could run up any bill | 2026-12-28 |

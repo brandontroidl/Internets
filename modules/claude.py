@@ -18,7 +18,7 @@ import logging
 import random
 import re
 import time
-from collections import OrderedDict
+from collections import OrderedDict, deque
 from pathlib import Path
 from typing import Any
 
@@ -50,6 +50,7 @@ _MAX_REPLY = 1200          # three IRC lines at the 400-byte split
 _LINE_BYTES = 396          # where privmsg splits: IRCBot._MAX_BODY less its mark
 _CHANNEL_LINES = 2         # default [claude] max_channel_lines
 _CHANNEL_LINES_MAX = 10
+_HOURLY_CALLS = 120        # default [claude] max_calls_per_hour: calls cost money
 
 _FALLBACK_BETA = "server-side-fallback-2026-07-01"
 _SEARCH_TOOL = {"type": "web_search_20260209", "name": "web_search", "max_uses": 3}
@@ -247,7 +248,10 @@ class ClaudeModule(BotModule):
         self._intent_mode = "off" if get("intent_check").lower() == "off" else "heuristic"
         self._search = get("web_search", "true").lower() not in ("false", "no", "off", "0")
         self._channel_lines = self._bounded_int(
-            get("max_channel_lines"), _CHANNEL_LINES, 1, _CHANNEL_LINES_MAX)
+            "max_channel_lines", get("max_channel_lines"), _CHANNEL_LINES, 1, _CHANNEL_LINES_MAX)
+        self._hourly = self._bounded_int(
+            "max_calls_per_hour", get("max_calls_per_hour"), _HOURLY_CALLS, 1, 10000)
+        self._calls: deque[float] = deque()
         self._blocked = self._set(get("blocked_channels"))
         self._banned = self._set(get("banned_nicks"))
         self._ignored = self._set(get("ignored_nicks"))
@@ -308,7 +312,7 @@ class ClaudeModule(BotModule):
             await asyncio.to_thread(self.state.save)
 
     @staticmethod
-    def _bounded_int(raw: str, default: int, lo: int, hi: int) -> int:
+    def _bounded_int(key: str, raw: str, default: int, lo: int, hi: int) -> int:
         if not raw:
             return default
         try:
@@ -316,7 +320,7 @@ class ClaudeModule(BotModule):
         except ValueError:
             value = None
         if value is None or not lo <= value <= hi:
-            log.warning("claude: max_channel_lines must be %d-%d, using %d", lo, hi, default)
+            log.warning("claude: %s must be %d-%d, using %d", key, lo, hi, default)
             return default
         return value
 
@@ -440,6 +444,13 @@ class ClaudeModule(BotModule):
             ]
         if self._waiting >= _MAX_WAITING:
             return None, [], "busy - try again in a moment"
+        now = time.monotonic()
+        while self._calls and now - self._calls[0] >= 3600:
+            self._calls.popleft()
+        if len(self._calls) >= self._hourly:
+            log.warning("claude: max_calls_per_hour (%d) reached", self._hourly)
+            return None, [], "hourly limit reached - try again later"
+        self._calls.append(now)
         self._waiting += 1
         try:
             async with self._sem:

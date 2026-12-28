@@ -179,7 +179,8 @@ anything is sent, so neither can carry a second command.
 
 Budget: one attempt of 40 s (`max_retries=0`) plus at most 4 s of typing delay
 stays under the 55 s task bound and the 60 s command timeout; a test asserts
-the sum. At most 3 calls run at once and 6 wait; the next one is told the bot
+the sum. At most `[claude] max_calls_per_hour` calls (default 120) are made in any hour, everybody
+together, because each one costs money. At most 3 calls run at once and 6 wait; the next one is told the bot
 is busy rather than queued.
 
 | Failure | Reply |

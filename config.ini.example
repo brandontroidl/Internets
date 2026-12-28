@@ -207,6 +207,8 @@ doctrine_file =
 ; each, counting the "nick: " prefix) is sent to the asker by PM instead.
 ; 1-10; anything else means the default.
 max_channel_lines = 2
+; Spending cap: Claude requests per hour, everybody together.
+max_calls_per_hour = 120
 ; Channels where the module neither answers nor records the backlog.
 blocked_channels =
 ; Nicks the module never answers but still records in the backlog.

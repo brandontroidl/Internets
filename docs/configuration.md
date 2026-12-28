@@ -372,6 +372,7 @@ same value as the in-code default, so templating them changed no behavior.
 | `[claude]` | `system_prompt` | empty | yes |
 | `[claude]` | `doctrine_file` | empty | yes |
 | `[claude]` | `max_channel_lines` | `2` | yes |
+| `[claude]` | `max_calls_per_hour` | `120` | yes |
 | `[claude]` | `blocked_channels` | empty | yes |
 | `[claude]` | `ignored_nicks` | empty | yes |
 | `[claude]` | `banned_nicks` | empty | yes |

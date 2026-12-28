@@ -202,6 +202,8 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Security
 
+- **`[claude] max_calls_per_hour` limits what the Claude module can spend.** The default is
+  120 requests an hour, for everybody together. Raise it if your channels need more.
 - **Links to Tailscale and carrier-internal addresses (`100.64.0.0/10`) are refused**, like
   other internal addresses.
 - **Nobody can hold up the bot's replies for everyone else.** Channels and people take turns,

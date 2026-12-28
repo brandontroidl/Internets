@@ -846,3 +846,17 @@ def test_someone_using_your_nick_does_not_get_your_facts(mod):
         sent, calls = _ask(mod, "erin", "erin", text)
         assert sent and "anxiety" not in repr(sent) + repr(calls)
     assert mod.state.get_facts("erin") == ["I take meds for anxiety"]
+
+
+def test_paid_calls_have_an_hourly_limit(mod, monkeypatch):
+    clock = [1000.0]
+    monkeypatch.setattr(claude, "time", SimpleNamespace(
+        monotonic=lambda: clock[0], time=__import__("time").time))
+    mod._hourly = 5
+    for i in range(20):
+        asyncio.run(mod._converse(f"nick{i}", f"nick{i}", "how are you?", typing=False))
+    assert len(mod._client.calls) == 5
+    assert "hourly limit" in mod.bot.sent[-1][2]
+    clock[0] += 3601
+    asyncio.run(mod._converse("later", "later", "how are you?", typing=False))
+    assert len(mod._client.calls) == 6
