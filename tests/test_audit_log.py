@@ -243,6 +243,8 @@ class TestVerify:
         }
         log_path.write_text(json.dumps(entry, separators=(",", ":")) + "\n")
         a = AuditLog(log_path)
+        assert a.verify() == (False, 0)   # anyone could have written it
+        assert a.seal() == 1
         assert a.verify() == (True, -1)
 
     def test_legacy_then_v2_mixed_chain(self, log_path):
@@ -258,6 +260,8 @@ class TestVerify:
         log_path.write_text(json.dumps(entry, separators=(",", ":")) + "\n")
         # Append a v2 record continuing the chain.
         a.record("new", "h", "act2")
+        assert a.verify() == (False, 0)
+        a.seal()
         assert a.verify() == (True, -1)
 
 

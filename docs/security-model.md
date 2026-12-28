@@ -558,15 +558,13 @@ first broken record. `.audit verify` surfaces this to an admin.
 These are properties of the current implementation, confirmed against source.
 
 **Legacy records.** Records written before 3.0.0 carry no `v` and are checked with
-keyless SHA-256. They are accepted only before the first keyed record, so a keyed log
-cannot be rewritten as a keyless one.
+keyless SHA-256, so anyone who can write the file can make them. They count only before
+the first keyed record, and only after the operator vouched for them once with
+`python audit_log.py seal`. The seal is an HMAC under the audit key, in `audit.log.seal`.
 
-**Rotated segments are never verified.** `_rotate_if_oversize()` renames the log
-to `audit.log.<UTC timestamp>` once it exceeds 5 MB and starts a fresh chain
-from genesis. Neither `verify()` nor `count()` nor the `.audit` command ever
-opens a rotated segment. The rotation stamp has one-second granularity and the
-rename overwrites silently, so two rotations inside the same second destroy a
-segment.
+**Rotated segments.** The log is renamed to `audit.log.<UTC timestamp>` once it exceeds
+5 MB, and a fresh chain starts. `verify_rotated()` checks each segment. A segment that was
+deleted outright is not noticed.
 
 **Durability.** `record()` syncs each record to disk before it returns.
 

@@ -27,8 +27,9 @@ reordering, or deleting any non-tail record IS caught: it breaks the
 ``prev_hash`` link and the HMAC.
 
 Backward compatibility: records written before 3.0.0 have no ``v`` field
-and were hashed with plain SHA-256.  ``verify()`` still accepts them
-(legacy mode); every new record is HMAC-chained (``v: 2``).
+and were hashed with plain SHA-256, so anyone can make them.  ``verify()``
+accepts them only at the start of a file, and only after the operator has
+vouched for them once with ``python audit_log.py seal``.
 
 Wire-up:
     Already integrated.  Every privileged handler in ``admin_cmds.py``
@@ -121,6 +122,7 @@ class AuditLog:
     def __init__(self, path: str | Path = "./audit.log") -> None:
         self.path: Path = Path(path).resolve()
         self._key_path: Path = self.path.with_name(self.path.name + ".key")
+        self._seal_path: Path = self.path.with_name(self.path.name + ".seal")
         self._lock = threading.Lock()
         # Cached tail hash + HMAC key - both initialised lazily.
         self._tip: str | None = None
@@ -173,6 +175,37 @@ class AuditLog:
                       "will not survive restart", type(e).__name__)
         self._key = key
         return key
+
+    def _seal_of(self, legacy_tip: str) -> str:
+        return hmac.new(self._load_key(), b"legacy\x00" + legacy_tip.encode("ascii"),
+                        hashlib.sha256).hexdigest()
+
+    def _sealed(self, legacy_tip: str) -> bool:
+        """True if the operator vouched for the unkeyed records ending here."""
+        try:
+            seals = self._seal_path.read_text(encoding="ascii").split()
+        except (OSError, UnicodeDecodeError):
+            return False
+        return any(hmac.compare_digest(s, self._seal_of(legacy_tip)) for s in seals)
+
+    def seal(self) -> int:
+        """Vouch for the unkeyed records that start the live log and any rotated
+        one.  Returns how many files needed it.  Raises ValueError if a chain
+        is broken for another reason."""
+        with self._lock:
+            new = []
+            for p in [*sorted(self.path.parent.glob(f"{self.path.name}.2*")), self.path]:
+                if not p.exists():
+                    continue
+                ok, idx, _ = self._walk(p, legacy_tips=new)
+                if not ok:
+                    raise ValueError(f"{p.name} is broken at record {idx}")
+            if new:
+                fd = os.open(str(self._seal_path),
+                             os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o600)
+                with os.fdopen(fd, "a", encoding="ascii") as f:
+                    f.writelines(self._seal_of(t) + "\n" for t in new)
+            return len(new)
 
     def _load_tip(self) -> str:
         """Return the last record's ``this_hash``, or the genesis hash."""
@@ -311,11 +344,11 @@ class AuditLog:
     def verify(self) -> tuple[bool, int]:
         """Re-walk the chain.
 
-        v2 records are verified with HMAC under the audit key; legacy
-        records (no ``v`` field) fall back to plain SHA-256 so a log that
-        predates 3.0.0 still verifies - but only before the first v2 record.
-        Accepting them later would let anyone who can write the file replace
-        the keyed tail with unkeyed records.
+        v2 records are verified with HMAC under the audit key.  Legacy
+        records (no ``v`` field) use plain SHA-256 and prove nothing alone,
+        so they count only before the first v2 record and only once sealed
+        (see ``seal()``).  Otherwise anyone who can write the file could
+        replace the whole log with unkeyed records.
 
         If this process has written a record, the chain must also end at that
         record, which catches a truncated or wholesale-rewritten file.
@@ -349,11 +382,20 @@ class AuditLog:
                 out.append((seg.name, ok, -1 if ok else idx))
             return out
 
-    def _walk(self, path: Path) -> tuple[bool, int, str]:
+    def _walk(self, path: Path, legacy_tips: list[str] | None = None
+              ) -> tuple[bool, int, str]:
         """Check one file's chain; return (intact, index, last hash).
 
-        Caller must hold ``self._lock``.
+        Unsealed legacy records fail at index 0, unless *legacy_tips* is given:
+        then their last hash is added to it.  Caller must hold ``self._lock``.
         """
+        def vouched(tip: str) -> bool:
+            if self._sealed(tip):
+                return True
+            if legacy_tips is not None:
+                legacy_tips.append(tip)
+            return legacy_tips is not None
+
         key = self._load_key()
         prev = _GENESIS_HASH
         idx = 0
@@ -379,6 +421,8 @@ class AuditLog:
                     action   = obj.get("action", "")
                     args_str = _stable_args_str(obj.get("args"))
                     if obj.get("v") == _RECORD_VERSION:
+                        if idx and not keyed and not vouched(prev):
+                            return False, 0, prev
                         keyed = True
                         expected = _hmac_record(key, prev, ts, actor,
                                                 host, action, args_str)
@@ -395,6 +439,8 @@ class AuditLog:
             log.warning("audit_log: verify read failed: %s",
                         type(e).__name__)
             return False, idx, prev
+        if idx and not keyed and not vouched(prev):
+            return False, 0, prev
         return True, idx, prev
 
     def count(self) -> int:
@@ -436,3 +482,15 @@ def default() -> AuditLog:
         if _default_instance is None:
             _default_instance = AuditLog("./audit.log")
     return _default_instance
+
+
+if __name__ == "__main__":
+    import sys
+    if sys.argv[1:] != ["seal"]:
+        raise SystemExit("usage: python audit_log.py seal\n"
+                         "Vouches for records written before 3.0.0. Read them first: "
+                         "anyone who can write the file could have made them.")
+    try:
+        print(f"sealed {default().seal()} file(s)")
+    except ValueError as err:
+        raise SystemExit(f"not sealed: {err}") from None

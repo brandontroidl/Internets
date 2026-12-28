@@ -834,7 +834,9 @@ class AdminCommandsMixin:
                         f"audit chain intact ({count} records).")
                 else:
                     self.preply(nick, reply_to,
-                        f"\x02audit chain BROKEN\x02 at record index {idx}.")
+                        f"\x02audit chain BROKEN\x02 at record index {idx}."
+                        + (" If the log is from before 3.0.0, read it and run "
+                           "`python audit_log.py seal` on the host." if idx == 0 else ""))
                 return
             else:
                 self.preply(nick, reply_to,

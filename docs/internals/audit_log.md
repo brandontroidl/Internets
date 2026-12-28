@@ -265,9 +265,15 @@ otherwise (legacy pre-3.0.0 records) - and compare to `this_hash`. Blank
 lines are tolerated and do not advance `idx`. Returns `(True, -1)` for an
 intact or absent file. Callers: `cmd_audit()` (the `verify` subcommand),
 `modules/health.py`. A legacy record after the first
-keyed one fails. While the process that wrote the log is running, the chain must also
+keyed one fails, and so do legacy records that `seal()` never vouched for (index 0). While the process that wrote the log is running, the chain must also
 end at the last record it wrote. `verify_rotated()` runs the same check on every
 rotated segment.
+
+### AuditLog.seal() -> int
+
+Vouches for the legacy records that start the live log and any rotated one, by appending
+an HMAC of their last hash to `audit.log.seal`. Run by hand: `python audit_log.py seal`.
+It never runs by itself, because a deleted key would then be enough to approve a forgery.
 
 ### AuditLog.count() -> int
 

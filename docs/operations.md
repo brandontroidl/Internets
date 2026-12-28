@@ -294,6 +294,7 @@ bounded, 0600 (records carry hostmasks, which are PII), and tamper-evident.
 |---|---|---|
 | `audit.log` | 0600 | live chain, JSON lines |
 | `audit.log.key` | 0600 | 32-byte HMAC key, generated on first use |
+| `audit.log.seal` | 0600 | operator's approval of records from before 3.0.0 |
 | `audit.log.<UTC stamp>` | 0600 | rotated segments, 5 MiB threshold |
 | `audit.log.key.bad` | 0600 | a malformed key moved aside, never truncated |
 

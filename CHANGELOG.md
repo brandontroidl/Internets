@@ -200,6 +200,9 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Security
 
+- **A forged audit log no longer verifies after a restart.** If your log has records from
+  before 3.0.0, `.audit verify` now reports it broken at record 0. Read those records,
+  then run `python audit_log.py seal` once on the host.
 - **`python scripts/upgrade.py` replaces `git pull` for upgrades.** It takes only a commit
   whose tests passed, installs the hash-pinned packages, and remembers each version so
   `--back` can return to the one before. New installs use `requirements.lock` too.

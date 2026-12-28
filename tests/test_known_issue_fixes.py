@@ -56,12 +56,39 @@ def test_audit_legacy_prefix_verifies_but_a_downgraded_tail_does_not(tmp_path):
     path.write_text("\n".join(_legacy_chain(audit_log._GENESIS_HASH, 2)) + "\n")
     log = audit_log.AuditLog(path)
     log.record("a", "h", "real")
+    log.seal()
     assert log.verify() == (True, -1)
 
     lines = path.read_text().splitlines()
     tip = json.loads(lines[-1])["this_hash"]
     path.write_text("\n".join(lines + _legacy_chain(tip, 1)) + "\n")
     assert audit_log.AuditLog(path).verify() == (False, 3)
+
+
+def test_a_forged_log_fails_after_a_restart_without_the_key(tmp_path):
+    path = tmp_path / "audit.log"
+    audit_log.AuditLog(path).record("mallory", "h", "raw", "OPER x y")
+    forged = "\n".join(_legacy_chain(audit_log._GENESIS_HASH, 2)) + "\n"
+    path.write_text(forged)
+    assert audit_log.AuditLog(path).verify() == (False, 0)
+    # Deleting the key does not make a new one vouch for it.
+    path.with_name("audit.log.key").unlink()
+    assert audit_log.AuditLog(path).verify() == (False, 0)
+
+
+def test_a_seal_covers_only_what_it_was_made_for(tmp_path):
+    path = tmp_path / "audit.log"
+    path.write_text("\n".join(_legacy_chain(audit_log._GENESIS_HASH, 2)) + "\n")
+    rotated = tmp_path / "audit.log.20200101T000000Z"
+    rotated.write_text("\n".join(_legacy_chain(audit_log._GENESIS_HASH, 3)) + "\n")
+    log = audit_log.AuditLog(path)
+    assert log.seal() == 2 and log.seal() == 0
+    assert log.verify() == (True, -1) and log.verify_rotated() == [(rotated.name, True, -1)]
+    path.write_text("\n".join(_legacy_chain(audit_log._GENESIS_HASH, 4)) + "\n")
+    assert audit_log.AuditLog(path).verify() == (False, 0)
+    path.write_text(path.read_text().replace('"actor": "a"', '"actor": "b"'))
+    with pytest.raises(ValueError):
+        audit_log.AuditLog(path).seal()
 
 
 def test_audit_running_process_notices_truncation_and_rewrite(tmp_path):
