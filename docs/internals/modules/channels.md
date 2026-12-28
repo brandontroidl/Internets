@@ -40,12 +40,10 @@ account, founder, whois_done, info_failed), keyed by lowercased channel in
    - numeric 330 (`is logged in as`) fills `p.account` for any pending entry
      matching the WHOIS'd nick;
    - numeric 318 (end of WHOIS) sets `whois_done` and calls `_try_complete`;
-   - NOTICEs from the configured services nick are scanned: any `#channel`
-     token matching a pending entry stamps a recency context in
-     `self._svc_ctx`; a `Founder:`/`Owner:` line (`_FOUNDER_RE`) is attributed
-     to the most recent context channel (`_ctx_by_recency()`); a
-     `not registered` match (`_NOT_REG_RE`) sets `info_failed`, preferring a
-     channel named in the same line, else the recency context.
+   - NOTICEs from the configured services nick are read with formatting removed.
+     Only a line that opens an INFO reply (`_HEADER_RE`) sets which channel the
+     following `Founder:`/`Owner:` line is about. `not registered` or
+     `isn't registered` refuses the pending channel named in that line.
 3. `ChannelsModule._try_complete()` resolves when it can: not-registered ->
    deny; WHOIS done with no account -> deny ("identify with NickServ");
    account and founder both known -> case-insensitive compare -> approve or
@@ -53,8 +51,7 @@ account, founder, whois_done, info_failed), keyed by lowercased channel in
    (`_resolve()`).
 4. `ChannelsModule._cleanup_loop()` (asyncio task started in `on_load`,
    cancelled in `on_unload`) expires entries older than 15 s
-   (`_VERIFY_TIMEOUT`) with a timeout message, and prunes stale `_svc_ctx`
-   stamps.
+   (`_VERIFY_TIMEOUT`) with a timeout message.
 
 The founder-attribution step is a correlation heuristic: services INFO output
 is free-form text, so the module has no protocol-level way to bind a
@@ -71,7 +68,7 @@ no secrets. Services nick configurable: `[bot] services_nick` (default
 
 ## State and concurrency
 
-All state is in-memory and transient (`_pending`, `_svc_ctx`); nothing is
+All state is in-memory and transient (`_pending`, `_info_for`); nothing is
 persisted. `self._lock` (threading.Lock) guards both dicts; `on_raw` runs
 synchronously on the event-loop thread, command handlers and the cleanup task
 also run on the loop, so the lock is defensive. `bot.privmsg`/`send` are
@@ -100,15 +97,9 @@ the task never dies silently.
 
 ## Findings
 
-- questionable | channels.py - ChannelsModule.on_raw() | founder/not-registered
-  attribution by `_svc_ctx` recency can misattribute a `Founder:` line when
-  two verifications overlap within the 15 s window and the INFO output does
-  not repeat the channel name on the founder line; worst case one channel's
-  founder answer resolves the other pending request.
 - questionable | channels.py - ChannelsModule._resolve() | `privmsg`/`send`
   are invoked while `self._lock` is held (also in `_cleanup_loop`); harmless
   with the current queueing sender, but the lock scope is wider than the
   state it protects.
-- test-gap | channels.py - ChannelsModule | no `tests/test_channels*` exists;
-  the verification state machine (330/318/NOTICE ordering, timeout,
-  concurrent verifications) is untested.
+- Founder check tests: `tests/test_channel_authority.py`. Services that word the opening
+  line of INFO in another way time out, and only an admin can move the bot there.

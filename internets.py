@@ -1275,8 +1275,14 @@ class IRCBot(AdminCommandsMixin):
         m = self._RE_MODE.match(line)
         if m and m.group(1).startswith(("#", "&", "+", "!")):
             op_modes = {"o", "a", "q"} & self._prefix_modes
+            args = m.group(3).split()
+            # The last parameter may start with ":", which is not part of it.
+            for i, a in enumerate(args):
+                if a.startswith(":"):
+                    args[i] = a[1:]
+                    break
             changes = parse_mode_changes(
-                m.group(2), m.group(3).strip().split() if m.group(3).strip() else [],
+                m.group(2), args,
                 self._prefix_modes, self._chanmode_types
             )
             with self._chanops_lock:

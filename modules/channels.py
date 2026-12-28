@@ -4,14 +4,18 @@ import asyncio
 import re
 import time
 import logging
-from .base import BotModule, help_row
+from .base import BotModule, help_row, strip_ctrl
 
 log = logging.getLogger("internets.channels")
 
 _CHAN_RE = re.compile(r"^[#&+!][^\s,\x07]{1,49}$")
 
 _FOUNDER_RE = re.compile(r"^\s*(?:Founder|Owner)\s*:\s*(\S+)", re.IGNORECASE)
-_NOT_REG_RE = re.compile(r"not\s+registered", re.IGNORECASE)
+_NOT_REG_RE = re.compile(r"(?:not|isn't)\s+registered", re.IGNORECASE)
+# "Information for channel #x:" (Anope), "Information on #x:" (Atheme), "#x Information:"
+_HEADER_RE = re.compile(
+    r"(?:Information\s+(?:for|on|about)\s+(?:channel\s+)?([#&+!]\S+)$"
+    r"|([#&+!]\S+)\s+Information:?$)", re.IGNORECASE)
 _VERIFY_TIMEOUT = 15
 
 
@@ -51,7 +55,8 @@ class ChannelsModule(BotModule):
         """Initialize verification state and start cleanup task."""
         self._services: str = self.bot.cfg["bot"].get("services_nick", "ChanServ").strip()
         self._pending: dict[str, _PendingJoin] = {}
-        self._svc_ctx: dict[str, float] = {}
+        self._info_for = ""     # channel the services reply being read is about
+        self._info_at = 0.0
         # Lock is a threading.Lock because on_raw() is called from the event
         # loop thread synchronously, while command handlers may run concurrently.
         import threading
@@ -85,8 +90,6 @@ class ChannelsModule(BotModule):
                                 f"{p.nick}: ownership verification timed out for {p.channel} "
                                 f"- try /INVITE or ask a bot admin.")
                             log.info(f"Verify timeout: {p.nick} -> {p.channel}")
-                        self._svc_ctx = {k: v for k, v in self._svc_ctx.items()
-                                         if now - v < _VERIFY_TIMEOUT}
                 except Exception as e:
                     log.warning(f"Verify cleanup error: {e}")
         except asyncio.CancelledError:
@@ -175,6 +178,13 @@ class ChannelsModule(BotModule):
     def _start_verify(self, nick: str, channel: str, reply_to: str,
                       action: str = "join") -> None:
         key = channel.lower()
+        if channel[-1] in ":.":
+            # Services end a name with the same characters, so "#x:" could
+            # answer for "#x".
+            self.bot.privmsg(reply_to,
+                f"{nick}: cannot verify a name ending in '{channel[-1]}' "
+                "- try /INVITE or ask a bot admin.")
+            return
 
         with self._lock:
             if key in self._pending:
@@ -224,48 +234,36 @@ class ChannelsModule(BotModule):
             return
         if m.group(1).lower() != self._services.lower():
             return
-        text = m.group(2)
+        text = strip_ctrl(m.group(2), 400).strip()
 
         with self._lock:
-            for ch_match in re.finditer(r"(#[^\s,\x07]+)", text):
-                ch = ch_match.group(1).rstrip(":.")
-                if ch.lower() in self._pending:
-                    self._svc_ctx[ch.lower()] = time.time()
-                    break
+            # Only the line that opens an INFO reply says which channel the
+            # lines after it are about.  Anything else can carry text that
+            # another channel's founder chose, such as a description.
+            hm = _HEADER_RE.match(text)
+            if hm:
+                self._info_for = (hm.group(1) or hm.group(2)).removesuffix(":").lower()
+                self._info_at = time.time()
+                return
 
             fm = _FOUNDER_RE.search(text)
             if fm:
-                founder = fm.group(1)
-                for ch in self._ctx_by_recency():
-                    if ch in self._pending:
-                        self._pending[ch].founder = founder
-                        log.debug(f"Services founder for {ch}: {founder}")
-                        self._try_complete(self._pending[ch])
-                        self._svc_ctx.pop(ch, None)
-                        break
+                p = self._pending.get(self._info_for)
+                if p is not None and time.time() - self._info_at < _VERIFY_TIMEOUT:
+                    p.founder = fm.group(1)
+                    log.debug(f"Services founder for {p.channel}: {p.founder}")
+                    self._try_complete(p)
+                self._info_for = ""
                 return
 
             if _NOT_REG_RE.search(text):
-                target_ch: str | None = None
-                for ch_match in re.finditer(r"(#[^\s,\x07]+)", text):
-                    ch = ch_match.group(1).rstrip(":.")
-                    if ch.lower() in self._pending:
-                        target_ch = ch.lower()
+                # A wrong guess here can only refuse a request.
+                for word in text.split():
+                    p = self._pending.get(word.rstrip(":.").lower())
+                    if p is not None:
+                        p.info_failed = True
+                        self._try_complete(p)
                         break
-                if target_ch is None:
-                    for ch in self._ctx_by_recency():
-                        if ch in self._pending:
-                            target_ch = ch
-                            break
-                if target_ch and target_ch in self._pending:
-                    self._pending[target_ch].info_failed = True
-                    self._try_complete(self._pending[target_ch])
-                    self._svc_ctx.pop(target_ch, None)
-                return
-
-    def _ctx_by_recency(self) -> list[str]:
-        return [k for k, _ in sorted(self._svc_ctx.items(),
-                                     key=lambda x: x[1], reverse=True)]
 
     def _try_complete(self, p: _PendingJoin) -> None:
         if p.info_failed:

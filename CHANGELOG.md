@@ -200,6 +200,11 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Security
 
+- **`.part` and `.join` can no longer be steered by another channel's description or
+  name.** Only the line that opens the services reply names the channel. The check now also
+  works when services send the name in bold. A name ending in `:` or `.` needs an admin.
+- **A removed op loses op commands at once**, also when the server writes the nick as the
+  last parameter (`MODE #a -o :nick`).
 - **A forged audit log no longer verifies after a restart.** If your log has records from
   before 3.0.0, `.audit verify` now reports it broken at record 0. Read those records,
   then run `python audit_log.py seal` once on the host.

@@ -89,3 +89,5 @@ Regression tests for the December entries are in `tests/test_known_issue_fixes.p
 | - | CI passed when `requirements.lock` was older than a security floor in `requirements.txt` | 2026-12-28 |
 | - | The only version to roll back to was `v5.0.0`, whose packages have known vulnerabilities | 2026-12-28 |
 | - | Someone who could write `audit.log` could replace all of it with unkeyed records, and it verified after a restart (item 5 was only half fixed) | 2026-12-28 |
+| - | A removed op kept `.skick`, `.skban` and `.ai` when the server sent the nick as `:nick` | 2026-12-28 |
+| - | Any channel founder could make the bot leave another channel by naming it in their own channel's description | 2026-12-28 |
