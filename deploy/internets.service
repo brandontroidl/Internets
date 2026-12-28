@@ -1,0 +1,64 @@
+# Internets IRC bot.  Code in /opt/internets, owned by root, which the bot
+# cannot change.  Settings and state in /var/lib/internets, owned by the bot.
+# Setting it up, and moving an existing install: docs/deployment.md.
+
+[Unit]
+Description=Internets IRC bot
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=internets
+Group=internets
+WorkingDirectory=/var/lib/internets
+StateDirectory=internets
+StateDirectoryMode=0700
+UMask=0077
+ExecStart=/opt/internets/venv/bin/python -B /opt/internets/internets.py --no-console
+ExecReload=/bin/kill -HUP $MAINPID
+Restart=on-failure
+RestartSec=15
+TimeoutStopSec=30
+# Restarts a bot that is connected but no longer does anything.
+WatchdogSec=180
+
+# What a compromised bot could reach.
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+PrivateDevices=true
+PrivateUsers=true
+ProtectProc=invisible
+ProcSubset=pid
+ProtectClock=true
+ProtectControlGroups=true
+ProtectHostname=true
+ProtectKernelLogs=true
+ProtectKernelModules=true
+ProtectKernelTunables=true
+RemoveIPC=true
+
+# What it could do.
+NoNewPrivileges=true
+CapabilityBoundingSet=
+AmbientCapabilities=
+LockPersonality=true
+MemoryDenyWriteExecute=true
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+RestrictNamespaces=true
+RestrictRealtime=true
+RestrictSUIDSGID=true
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallFilter=~@privileged @resources
+SystemCallErrorNumber=EPERM
+MemoryMax=1G
+TasksMax=128
+
+# If the IRC server, DNS and everything else it needs are on the internet, this
+# also keeps it off your own network:
+# IPAddressDeny=10.0.0.0/8 172.16.0.0/12 192.168.0.0/16 100.64.0.0/10 169.254.0.0/16 fc00::/7 fe80::/10
+
+[Install]
+WantedBy=multi-user.target

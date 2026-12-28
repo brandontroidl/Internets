@@ -26,6 +26,7 @@ import os
 import random
 import secrets
 import signal
+import socket
 import threading
 import logging
 import importlib
@@ -1714,6 +1715,33 @@ class IRCBot(AdminCommandsMixin):
 
 # ── Entry point ──────────────────────────────────────────────────────
 
+async def _watchdog() -> None:
+    """Tell systemd the bot still works (``WatchdogSec=`` in the unit).
+
+    A PONG only proves the loop reads its socket.  This also needs a worker
+    thread to take a job: every lookup, login and save runs on one, so with all
+    of them stuck the bot looks connected and does nothing.  Without
+    ``WatchdogSec=`` this returns at once.
+    """
+    addr = os.environ.get("NOTIFY_SOCKET", "")
+    try:
+        interval = int(os.environ.get("WATCHDOG_USEC", "")) / 1e6 / 3
+    except ValueError:
+        return
+    if not addr or interval <= 0 or os.environ.get("WATCHDOG_PID") not in (None, str(os.getpid())):
+        return
+    if addr.startswith("@"):
+        addr = "\0" + addr[1:]
+    with socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM) as s:
+        while True:
+            await asyncio.to_thread(int)
+            try:
+                s.sendto(b"WATCHDOG=1", addr)
+            except OSError as e:
+                log.warning("event=watchdog_send_failed err=%s", type(e).__name__)
+            await asyncio.sleep(interval)
+
+
 async def _main(lock: ProcessLock | None = None) -> int:
     """Run the bot; returns the process exit code."""
     bot = IRCBot()
@@ -1750,6 +1778,7 @@ async def _main(lock: ProcessLock | None = None) -> int:
         log.info("Console skipped: stdin is not a TTY (likely daemon/systemd)")
     bot_task = asyncio.create_task(bot.run(), name="bot")
     tasks.append(bot_task)
+    watchdog = asyncio.create_task(_watchdog(), name="watchdog")
     done, pending = await asyncio.wait(tasks, return_when=asyncio.FIRST_COMPLETED)
     # If the bot task is still running (e.g. the console exited first), ask
     # it to shut down cleanly so the sender drains and the store flushes.
@@ -1794,6 +1823,7 @@ async def _main(lock: ProcessLock | None = None) -> int:
             await asyncio.wait_for(task, timeout=3.0)
         except (asyncio.CancelledError, asyncio.TimeoutError, Exception):
             pass
+    watchdog.cancel()
     code = 0
     if bot_task.done() and not bot_task.cancelled() and bot_task.exception():
         # The bot died instead of being stopped: say so to the supervisor, and

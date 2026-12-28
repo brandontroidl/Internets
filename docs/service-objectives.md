@@ -303,21 +303,17 @@ That makes **absence of metrics the strongest health signal this system
 produces**. It is stronger than any individual series, because it cannot be
 faked by an unwired counter or by a subsystem that fails silently.
 
-**Nothing currently watches for it.** There is no external heartbeat, no
-watchdog, no push to a dead-man's-switch service, and no systemd `WatchdogSec`
-integration. If the bot exits at 02:00, the first indication is a user asking
-why it left the channel.
+**Under systemd, the shipped unit watches for it.** With `WatchdogSec=180` it restarts a
+bot that stops reporting (`internets.py - _watchdog()`), and `Restart=on-failure` one that
+crashes. Nothing tells a human, and without systemd nothing watches.
 
-Closing this needs one of three things, in increasing order of cost:
+Two things go further:
 
 1. **Prometheus `up == 0`,** which is free once the exporter is enabled and a
    scrape target exists. This is the rule in [3.1](#31-availability). It
    requires a Prometheus that is itself monitored, otherwise the watcher's
    death is as silent as the bot's.
-2. **A systemd watchdog.** `Type=notify` with `WatchdogSec` makes the
-   supervisor the observer, which removes the dependency on a scrape stack.
-   The bot does not currently call `sd_notify`, so this needs code.
-3. **An external heartbeat push** to a hosted dead-man's-switch. This is the
+2. **An external heartbeat push** to a hosted dead-man's-switch. This is the
    only option that survives losing the whole host, and the only one that
    detects a network partition between the bot and its watcher.
 

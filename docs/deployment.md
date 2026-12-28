@@ -222,35 +222,46 @@ container environment, or better, add a `USER` line to the image.
 
 ### systemd
 
-```ini
-[Unit]
-Description=Internets IRC bot
-After=network-online.target
-Wants=network-online.target
+Use [`deploy/internets.service`](https://github.com/brandontroidl/Internets/blob/main/deploy/internets.service).
+The bot cannot change its own code there, and a compromised bot can reach little else.
+`systemd-analyze security` rates it 1.1; the unit this page used to show scored 8.3.
 
-[Service]
-Type=simple
-User=internets
-Group=internets
-WorkingDirectory=/srv/internets
-UMask=0077
-ExecStart=/srv/internets/venv/bin/python internets.py --no-console
-ExecReload=/bin/kill -HUP $MAINPID
-Restart=on-failure
-RestartSec=15
-TimeoutStopSec=30
-KillSignal=SIGTERM
-NoNewPrivileges=true
-PrivateTmp=true
-ProtectSystem=strict
-ProtectHome=true
-ReadWritePaths=/srv/internets
+| Folder | Owner | Holds |
+|---|---|---|
+| `/opt/internets` | root | the checkout and its `venv` |
+| `/var/lib/internets` | `internets`, 0700 | `config.ini`, all state files and logs |
 
-[Install]
-WantedBy=multi-user.target
+New install, as root:
+
+```bash
+useradd --system --home-dir /var/lib/internets --shell /usr/sbin/nologin internets
+git clone https://github.com/brandontroidl/Internets /opt/internets
+python3 -m venv /opt/internets/venv
+/opt/internets/venv/bin/pip install --require-hashes -r /opt/internets/requirements.lock
+install -d -o internets -g internets -m 0700 /var/lib/internets
+install -o internets -g internets -m 0600 /opt/internets/config.ini.example /var/lib/internets/config.ini
+cp /opt/internets/deploy/internets.service /etc/systemd/system/
+systemctl daemon-reload
 ```
 
-Every line above that is not boilerplate is load-bearing:
+Edit `/var/lib/internets/config.ini`, then `systemctl enable --now internets`.
+
+To move an existing install, stop the bot and move `config.ini`, `config.local.ini`,
+`*.json*`, `audit.log*` and `internets.log*` into `/var/lib/internets`, then
+`chown -R internets: /var/lib/internets`. Leave `internets.pid` behind. If `modules_dir` is a
+relative path other than `modules`, make it absolute.
+
+- **Upgrades need root:** `sudo /opt/internets/venv/bin/python /opt/internets/scripts/upgrade.py`,
+  then `systemctl restart internets`.
+- **Command-line tools run in the state folder**, as the bot's user. For example:
+  `cd /var/lib/internets && sudo -u internets /opt/internets/venv/bin/python /opt/internets/secret_store.py list`
+- **`WatchdogSec=180`** restarts a bot that is connected but stuck. `internets.py - _watchdog()`
+  reports in only while the event loop runs and a worker thread takes a job.
+- **The tests do not start it under a real systemd.** They check the score, the watchdog and
+  the read-only layout. If a start fails with
+  `Operation not permitted`, comment out the two `SystemCallFilter=` lines first.
+
+What the less obvious lines do:
 
 - `WorkingDirectory` is mandatory, per
   [The deployment directory](#deploy-workdir).
@@ -459,6 +470,7 @@ confirm it reaches the channel list you expect, at least once per quarter.
 - [ ] `config.ini` mode 0600.
 - [ ] `modules_dir` absolute and correct for the install shape.
 - [ ] `autoload` includes `privacy` and `health`.
+- [ ] Code owned by root, state folder owned by the bot's user (`deploy/internets.service`).
 - [ ] Service unit passes `--no-console`, sets `UMask=0077`, and has a
       `RestartSec` that will not hot-loop.
 - [ ] `python -m secret_store status` run *from the deployment directory* reports

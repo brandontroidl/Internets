@@ -202,6 +202,9 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Security
 
+- **A hardened systemd unit ships in `deploy/internets.service`.** The bot cannot change its
+  own code there, and is restarted if it stops working while still connected. It needs the
+  code and the state in separate folders; `docs/deployment.md` says how to move.
 - **`.forgetme` tells you when it could not finish.** It names what could not be written to
   disk, and modules that are not loaded but still have records of you. It answers once the
   files are written, and a save already in progress can no longer bring the data back.

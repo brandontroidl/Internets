@@ -318,6 +318,8 @@ touch `_`-prefixed state.
   behavior are behaviorally tested ("admin nick matching is case-insensitive",
   "hostmask-change revokes admin session" in `tests/run_tests.py`).
 - `is_chanop(channel, nick)`: locked set lookup.
+- `_watchdog()` (module level): sends `WATCHDOG=1` to systemd while the loop and a worker
+  thread both respond. Does nothing without `WatchdogSec=`.
 - `owns_nick(nick, claim=False)`: whether the person using `nick` now owns the data saved
   under it, from the account and host of their last message (`_identity`).
 - `flood_limited(nick)`: `RateLimiter.flood_check` with admin bypass;

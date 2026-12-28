@@ -1,2 +1,3 @@
 # `python -m secret_store init` copies this template.
 include config.ini.example
+recursive-include deploy *.service

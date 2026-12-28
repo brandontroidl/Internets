@@ -101,3 +101,5 @@ Regression tests for the December entries are in `tests/test_known_issue_fixes.p
 | - | A `users.json` over 10 MB was thrown out at the next start, with every opt-out in it | 2026-12-28 |
 | - | `.forgetme` said "deleted" when the disk write had failed, and "no stored records" when the module holding them was not loaded | 2026-12-28 |
 | - | An older save still in progress could bring back erased data in `seen`, `tell`, `claude` and `chatbot` (item 12 was only half fixed) | 2026-12-28 |
+| - | The documented systemd unit let the bot change its own code and reach most of the system | 2026-12-28 |
+| - | Nothing noticed a bot that stayed connected but had stopped working | 2026-12-28 |

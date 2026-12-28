@@ -452,21 +452,21 @@ do: `seen`, `tell`, `notes`, `remind`, and `steam`.
 
 ### The write pattern
 
-Every module store uses the same sequence: `tempfile.mkstemp` in the target
-directory, write, `chmod 0o600`, `os.replace`. `mkstemp` creates at 0600 with
-no collision risk, the explicit `chmod` covers the case where you write through
-a path that did not inherit it, and `os.replace` is atomic on POSIX so a reader
-never sees a torn file.
+Every module store writes through `JsonFile` in `modules/base.py`, so a reader never sees a
+torn file, nobody else can read it, and an older save never replaces a newer one.
 
 ```python
-import json, os, tempfile, threading
+import json, threading
 from pathlib import Path
+
+from .base import BotModule, JsonFile
 
 
 class MyModule(BotModule):
     def on_load(self) -> None:
         self._file = Path(self.bot.cfg.get("mymod", "file",
                                            fallback="mymod.json"))
+        self._disk = JsonFile(self._file)
         self._lock = threading.Lock()
         self._data: dict[str, object] = {}
         self._dirty = False
@@ -762,7 +762,7 @@ Conventions the suite enforces or expects:
   invariant unguarded.
 
 ```console
-$ pytest tests/                   # main suite, 58 files
+$ pytest tests/                   # main suite, 59 files
 $ python tests/run_tests.py       # standalone regression suite
 $ pytest tests/test_mymod.py -v
 ```
