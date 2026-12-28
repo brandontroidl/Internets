@@ -401,6 +401,9 @@ It does **not** stop core channel tracking. Rows keep accruing in `users.json`
 with the flag riding on them. Opt-out limits disclosure; it does not stop
 collection. `.forgetme` is the collection remedy.
 
+If you change nick, the opt-out covers both names. `.optin` applies to the name
+you use it under, so use it under each name if you want to undo both.
+
 If you have never been tracked, `.optout` **creates** a record for you: a
 sentinel row in a synthetic `"*"` channel so the preference survives a restart.
 That row is prune-immune, so it persists until you run `.forgetme`.

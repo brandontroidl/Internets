@@ -409,14 +409,20 @@ class Store:
         return removed
 
     def user_rename(self, old: str, new: str, hostmask: str) -> None:
-        """Re-key a user entry when they change nicks."""
+        """Re-key a user entry when they change nicks.
+
+        An opt-out stays on the old nick as well as moving to the new one: the
+        person's saved location and past activity are still under the old one.
+        """
         now      = _utcnow()
         old_key  = old.lower()
         new_key  = new.lower()
+        opted_out = False
         with self._user_lock:
             for ch in self._users.values():
                 if old_key in ch:
                     entry = ch.pop(old_key)
+                    opted_out = opted_out or bool(entry.get("opted_out"))
                     entry.update({"nick": new, "hostmask": hostmask, "last_seen": now})
                     # The new nick may have a record of its own; keep what must
                     # not be lost, above all an opt-out.
@@ -428,6 +434,8 @@ class Store:
                             prev.get("first_seen") or now, entry.get("first_seen") or now)
                     ch[new_key] = entry
                     self._dirty_users = True
+            if opted_out and old_key != new_key:
+                self._opt_out_row(old, now)
 
     def channel_users(self, channel: str) -> dict[str, dict[str, str]]:
         """Return a snapshot of tracked user data for *channel*."""
@@ -439,6 +447,14 @@ class Store:
     # The privacy module exposes a user-facing command that calls these
     # to flip the flag.  We set it on every channel record that tracks
     # the nick so checks anywhere in the bot see a consistent answer.
+
+    def _opt_out_row(self, nick: str, now: str) -> None:
+        """Record only that *nick* opted out.  Caller holds _user_lock."""
+        self._users.setdefault("*", {})[nick.lower()] = {
+            "nick": nick, "hostmask": "",
+            "first_seen": now, "last_seen": now,
+            "opted_out": True,
+        }
 
     def set_opt_out(self, nick: str, value: bool) -> None:
         """Set the opt-out flag for *nick* across all tracked channels.
@@ -460,12 +476,7 @@ class Store:
             if not seen:
                 # No tracked record - create a sentinel one so the
                 # preference survives a restart.
-                ch = self._users.setdefault("*", {})
-                ch[key] = {
-                    "nick": nick, "hostmask": "",
-                    "first_seen": now, "last_seen": now,
-                    "opted_out": bool(value),
-                }
+                self._opt_out_row(nick, now)
             self._dirty_users = True
 
     def is_opted_out(self, nick: str) -> bool:

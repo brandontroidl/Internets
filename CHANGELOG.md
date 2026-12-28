@@ -134,8 +134,8 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
     `.qr` never sends a link that has been cut.
   - Notes, reminders, tells, Steam names and shadow bans survive a power cut and a
     save that overlaps a change. A damaged file is kept as `<name>.corrupt.<time>`.
-  - `.forgetme` no longer reports a record that did not exist, and a nick change no
-    longer loses an opt-out.
+  - `.forgetme` no longer reports a record that did not exist, and taking a nick that
+    had opted out no longer loses that opt-out.
   - `.health` shows every value, and `.fingerprint` is audited.
   - Two bots started together over a stale lockfile cannot both run.
   - A client that connects to the metrics port and sends nothing no longer blocks it.
@@ -198,6 +198,9 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Security
 
+- **Changing nick no longer drops your opt-out from the old name.** `.w -n` showed the
+  saved location again, and `.seen` answered. Anyone who opted out and has changed nick
+  since should run `.optout` once more under each name.
 - **An admin login ends when you leave the last channel you share with the bot.** If you
   share none, it ends after 10 minutes without a command. Stay in a channel with the
   bot and nothing changes.

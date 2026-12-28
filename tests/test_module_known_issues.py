@@ -304,3 +304,66 @@ def test_geocode_needs_no_contact(monkeypatch, given, sent):
 def test_default_name_is_the_same_everywhere():
     from weather_providers.nws._scope import HEADERS
     assert HEADERS["User-Agent"] == geocode.DEFAULT_UA
+
+
+@pytest.fixture
+def user_store(tmp_path):
+    made = []
+
+    def make():
+        s = Store(str(tmp_path / "l.json"), str(tmp_path / "c.json"), str(tmp_path / "u.json"))
+        made.append(s)
+        return s
+    yield make
+    for s in made:
+        s.stop()
+
+
+def test_a_nick_change_keeps_the_opt_out_on_both_names(user_store):
+    s = user_store()
+    s.user_join("#a", "alice", "a@h")
+    s.user_join("#b", "alice", "a@h")
+    s.set_opt_out("alice", True)
+    s.user_rename("alice", "alice_away", "a@h")
+    assert s.is_opted_out("alice") and s.is_opted_out("alice_away")
+    s.user_rename("alice_away", "alice", "a@h")          # and back again
+    assert s.is_opted_out("alice") and s.is_opted_out("alice_away")
+    s.flush()
+    again = user_store()                                  # after a restart
+    assert again.is_opted_out("alice") and again.is_opted_out("alice_away")
+    # The old name keeps the choice and nothing else about the person.
+    assert again._users["*"]["alice_away"]["hostmask"] == ""
+
+
+def test_opt_out_survives_a_rename_when_the_bot_never_saw_the_nick(user_store):
+    s = user_store()
+    s.set_opt_out("ghost", True)
+    s.user_rename("ghost", "ghost2", "g@h")
+    assert s.is_opted_out("ghost") and s.is_opted_out("ghost2")
+
+
+def test_a_rename_without_an_opt_out_leaves_nothing_behind(user_store):
+    s = user_store()
+    s.user_join("#a", "bob", "b@h")
+    s.user_rename("bob", "bob2", "b@h")
+    s.user_rename("bob2", "bob2", "b@h")                  # an account event
+    assert "*" not in s._users and set(s._users["#a"]) == {"bob2"}
+    assert not s.is_opted_out("bob") and not s.is_opted_out("bob2")
+
+
+def test_optin_after_a_rename_applies_to_the_name_it_is_used_on(user_store):
+    s = user_store()
+    s.set_opt_out("alice", True)
+    s.user_rename("alice", "al", "a@h")
+    s.set_opt_out("al", False)
+    assert not s.is_opted_out("al") and s.is_opted_out("alice")
+
+
+def test_location_stays_hidden_after_a_nick_change(user_store):
+    s = user_store()
+    s.user_join("#a", "alice", "a@h")
+    s.set_opt_out("alice", True)
+    s.user_rename("alice", "alice_away", "a@h")
+    mod = WeatherModule.__new__(WeatherModule)
+    mod.bot = SimpleNamespace(_store=s, loc_get=lambda n: "90210", cfg={"bot": {"command_prefix": "."}})
+    assert mod._resolve("mallory", "-n alice") == (None, "alice has opted out of location sharing.")

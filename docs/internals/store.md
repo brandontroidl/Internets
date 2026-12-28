@@ -337,8 +337,8 @@ Module-level helpers:
   tracks `old`, updating display nick, hostmask, `last_seen`. Also used as an
   in-place metadata refresh via `user_rename(n, n, hm)` on CHGHOST and
   account-change events (`internets.py - IRCBot._handle_membership()`). If
-  `new` was already tracked in a channel, its record is overwritten (see
-  Findings).
+  `new` was already tracked in a channel, the earlier `first_seen` and an opt-out are
+  kept. If `old` had opted out, a row holding only that choice stays under `old`.
 - `channel_users(channel)` - deep-enough copy (per-entry `dict()`) of one
   channel's records. Callers: `.users`
   (`modules/channels.py - ChannelsModule.cmd_users()`), `.privacy` and
