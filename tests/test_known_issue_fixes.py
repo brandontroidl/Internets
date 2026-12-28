@@ -335,3 +335,63 @@ def test_qr_link_is_whole_or_refused():
     asyncio.run(mod.cmd_qr("al", "#c", "hello world"))
     asyncio.run(mod.cmd_qr("al", "#c", "é" * 200))
     assert bot.sent[0].endswith("data=hello%20world") and "too long" in bot.sent[1]
+
+
+# ── process lock, protocol, startup ──────────────────────────────────
+
+def test_stale_lock_race_has_one_winner(tmp_path, monkeypatch):
+    """B judged the old file stale, but A has already replaced it."""
+    import socket
+    from process_lock import LockHeld, ProcessLock
+    p = tmp_path / "x.pid"
+    p.write_text(f"999999999|1.0|{socket.gethostname()}\n")
+    a, b = ProcessLock(p), ProcessLock(p)
+    real = b._remove_stale
+
+    def late(judged):
+        a.acquire()
+        real(judged)
+    monkeypatch.setattr(b, "_remove_stale", late)
+    with pytest.raises(LockHeld):
+        b.acquire()
+    assert p.read_text().startswith(f"{os.getpid()}|")
+    a.release()
+    assert list(tmp_path.iterdir()) == []
+
+
+def test_a_lock_still_being_written_is_not_removed(tmp_path):
+    from process_lock import LockHeld, ProcessLock
+    p = tmp_path / "x.pid"
+    p.touch()
+    with pytest.raises(LockHeld):
+        ProcessLock(p).acquire()
+    os.utime(p, (1, 1))
+    lock = ProcessLock(p)
+    lock.acquire()
+    lock.release()
+
+
+def test_names_uses_the_servers_own_prefix_symbols():
+    from protocol import parse_names_entry
+    assert parse_names_entry("!boss", {"!": "a", "@": "o", "+": "v"}) == ("boss", True)
+    assert parse_names_entry("&x", {"&": "v", "@": "o"}) == ("x", False)
+    assert parse_names_entry("@x", {}) == ("@x", False)
+
+
+def test_help_text_cannot_add_lines():
+    from metrics import MetricsRegistry
+    r = MetricsRegistry()
+    r.counter("t_total", "a\nb\\c")
+    assert "# HELP t_total a\\nb\\\\c\n" in r.render()
+
+
+def test_loglevel_clears_subsystem_debug():
+    import botlog
+    f = botlog.log_filter
+    before = f.base_level
+    try:
+        botlog.apply_debug(["weather"], lambda *_: None)
+        botlog.apply_loglevel(["WARNING"], lambda *_: None)
+        assert not f.active_subsystems()
+    finally:
+        f.set_base_level(before)

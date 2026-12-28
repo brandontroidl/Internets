@@ -57,6 +57,11 @@ def _normalize_labels(labels: dict[str, str] | None) -> tuple[tuple[str, str], .
     return tuple(out)
 
 
+def _escape_help(text: str) -> str:
+    """HELP text allows no raw newline or backslash."""
+    return text.replace("\\", "\\\\").replace("\n", "\\n")
+
+
 def _format_labels(pairs: tuple[tuple[str, str], ...]) -> str:
     if not pairs:
         return ""
@@ -256,7 +261,7 @@ class MetricsRegistry:
             names = sorted(self._metrics)
         for name in names:
             m = self._metrics[name]
-            out.append(f"# HELP {m.name} {m.help_text}")
+            out.append(f"# HELP {m.name} {_escape_help(m.help_text)}")
             out.append(f"# TYPE {m.name} {m.kind}")
             samples = m.samples()
             if not samples:

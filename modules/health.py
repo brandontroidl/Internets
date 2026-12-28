@@ -135,12 +135,12 @@ class HealthModule(BotModule):
         except Exception:  # noqa: BLE001
             pass  # nosec B110: best-effort cleanup
 
-        # 6. Authed admins ─────────────────────────────────────────
+        # 7. Authed admins ─────────────────────────────────────────
         authed = _safe(lambda: len(self.bot._authed), None)
         send(f"[health] authed admins: "
              f"{authed if authed is not None else 'n/a'}")
 
-        # 7. Audit log integrity ───────────────────────────────────
+        # 8. Audit log integrity ───────────────────────────────────
         intact, broken_idx = _safe(self._verify_audit, (None, -1))
         if intact is True:
             send("[health] audit log: intact")
@@ -153,7 +153,7 @@ class HealthModule(BotModule):
             if not ok:
                 send(f"[health] rotated {name}: BROKEN at record index {idx}")
 
-        # 8. Bot counters (if exposed) ─────────────────────────────
+        # 9. Bot counters (if exposed) ─────────────────────────────
         m = getattr(self.bot, "_metrics", None)
         if isinstance(m, dict) and m:
             counters = ", ".join(f"{k}={v}" for k, v in sorted(m.items()))

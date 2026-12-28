@@ -106,16 +106,23 @@ def parse_mode_changes(
     return changes
 
 
-def parse_names_entry(entry: str) -> tuple[str, bool]:
+_DEFAULT_PREFIX_SYMBOLS = {"~": "q", "&": "a", "@": "o", "%": "h", "+": "v"}
+
+
+def parse_names_entry(entry: str,
+                      symbols: dict[str, str] | None = None) -> tuple[str, bool]:
     """Parse a single NAMES entry like ``~@nick`` into (nick, is_op).
 
-    Prefixes ~(owner), &(admin), @(op) count as chanop.
+    *symbols* is the server's {symbol: mode} map from PREFIX.  Owner (q),
+    admin (a) and op (o) count as chanop, the same three MODE lines use.
     """
-    nick = entry.lstrip("~&@%+")
+    if symbols is None:
+        symbols = _DEFAULT_PREFIX_SYMBOLS
+    nick = entry.lstrip("".join(symbols)) if symbols else entry
     if not nick:
         return entry, False
     prefix = entry[: len(entry) - len(nick)]
-    is_op = bool(set(prefix) & {"~", "&", "@"})
+    is_op = any(symbols[ch] in "qao" for ch in prefix)
     return nick, is_op
 
 

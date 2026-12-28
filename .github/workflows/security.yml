@@ -49,17 +49,16 @@ jobs:
             -ll \
             --exit-zero
 
-      # Gating step - fail CI on any HIGH-severity finding (HIGH severity
-      # AND HIGH confidence).  Lower-tier findings still appear in the
-      # Security tab via SARIF but don't block merges.  Adjust thresholds
-      # via -i (severity) and -c (confidence) if you ever need to tighten.
-      - name: Fail on HIGH-severity bandit findings
+      # Gating step - fail CI on any finding of MEDIUM or HIGH severity (-ll)
+      # that bandit has HIGH confidence in (-iii).  Lower-tier findings still
+      # appear in the Security tab via SARIF but don't block merges.
+      - name: Fail on MEDIUM+ severity, HIGH confidence bandit findings
         run: |
           bandit -r . \
             --exclude ./tests,./.venv,./build,./dist,./.git,./__pycache__ \
             -iii -ll
 
-      # SARIF upload - always run, even if the HIGH gate above failed
+      # SARIF upload - always run, even if the gate above failed
       # (we still want the findings in the Security tab so they can be
       # triaged / acknowledged).  `|| true` so the SARIF generation
       # itself never blocks the upload.

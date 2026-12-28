@@ -1,6 +1,6 @@
 """ECCC - weather alerts (Environment and Climate Change Canada)."""
 from __future__ import annotations
-from .._http import get_json
+from .._http import NoData, get_json
 from ..base import AlertsResult, AlertEntry
 
 # OGC API Features collection for active weather alerts (GeoJSON).
@@ -17,6 +17,8 @@ _SEVERITY = {
 
 
 async def fetch(lat, lon, location):
+    if not (41 <= float(lat) <= 84 and -142 <= float(lon) <= -52):
+        raise NoData("ECCC: Canada only", provider_hint="eccc")
     # ~0.5deg box around the point (bbox order is W,S,E,N per OGC/GeoJSON).
     d = 0.5
     bbox = f"{lon - d},{lat - d},{lon + d},{lat + d}"

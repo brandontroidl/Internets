@@ -264,6 +264,7 @@ class IRCBot(AdminCommandsMixin):
         self._services_nick = cfg["bot"].get("services_nick", "ChanServ").strip()
         self._chanmode_types: dict[str, str] = dict(_DEFAULT_CHANMODE_TYPES)
         self._prefix_modes: set[str] = set(_DEFAULT_PREFIX_MODES)
+        self._prefix_symbols: dict[str, str] | None = None   # None: the usual ~&@%+
         self._store = Store(
             cfg["bot"].get("locations_file", "locations.json"),
             cfg["bot"].get("channels_file",  "channels.json"),
@@ -954,6 +955,7 @@ class IRCBot(AdminCommandsMixin):
         # would misalign MODE parameters until a new 005 arrives.
         self._chanmode_types = dict(_DEFAULT_CHANMODE_TYPES)
         self._prefix_modes = set(_DEFAULT_PREFIX_MODES)
+        self._prefix_symbols = None
         if self._sender: await self._sender.stop()
         self._sender = Sender(self._loop, on_drop=self._bump_dropped_metric)
         self._sender.start(self._writer)
@@ -1170,7 +1172,7 @@ class IRCBot(AdminCommandsMixin):
                     log.warning("event=isupport_malformed token=PREFIX "
                                 "value=%r - keeping current table", pm.group(1))
                 else:
-                    self._prefix_modes, _ = parsed
+                    self._prefix_modes, self._prefix_symbols = parsed
             return True
         m = self._RE_473.match(line)
         if m:
@@ -1204,7 +1206,7 @@ class IRCBot(AdminCommandsMixin):
             with self._chanops_lock:
                 ops = self._chanops.setdefault(chan, set())
                 for entry in names_str.split():
-                    nc, is_op = parse_names_entry(entry)
+                    nc, is_op = parse_names_entry(entry, self._prefix_symbols)
                     if nc and is_op: ops.add(nc.lower())
             return True
         m = self._RE_MODE.match(line)
@@ -1378,6 +1380,8 @@ class IRCBot(AdminCommandsMixin):
     async def run(self) -> None:
         self._loop = asyncio.get_running_loop()
         self._stop = asyncio.Event()
+        if self._shutdown_initiated:      # asked to stop before the loop existed
+            self._stop.set()
         # ── Signal handlers (POSIX only; Windows has no add_signal_handler) ─
         # SIGINT, SIGTERM → graceful shutdown
         # SIGHUP          → rehash (reload config) without dropping the link

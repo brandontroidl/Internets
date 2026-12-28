@@ -134,7 +134,8 @@ def _setup_logging() -> DebugFilter:
     root.handlers.clear()
 
     fmt  = _SafeFormatter(LOG_FMT)
-    filt = DebugFilter(getattr(logging, LOG_LEVEL, logging.INFO))
+    level = getattr(logging, LOG_LEVEL, None)
+    filt = DebugFilter(level if isinstance(level, int) else logging.INFO)
 
     fh = _PrivateRotatingFileHandler(
         LOG_FILE, maxBytes=LOG_MAX, backupCount=LOG_BACKUPS, encoding="utf-8")
@@ -148,6 +149,8 @@ def _setup_logging() -> DebugFilter:
     ch.setFormatter(fmt)
     ch.addFilter(filt)
     root.addHandler(ch)
+    if not isinstance(level, int):
+        root.warning("[logging] level = %s is not a log level; using INFO", LOG_LEVEL)
 
     if LOG_DEBUG:
         dh = _PrivateRotatingFileHandler(
@@ -295,6 +298,7 @@ def apply_loglevel(args: list[str], reply: Any = print) -> str | None:
             return f"Invalid level - use: {', '.join(VALID_LEVELS)}"
         log_filter.set_base_level(getattr(logging, level))
         log_filter.global_debug = False
+        log_filter.clear_subsystems()
         reply(f"Base level set to {level}")
         return None
 

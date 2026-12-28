@@ -37,7 +37,7 @@ async def fetch(lat, lon, location):
         "spatialRel": "esriSpatialRelIntersects",
         "distance": _RADIUS_MI,
         "units": "esriSRUnit_StatuteMile",
-        "outFields": "IncidentName,IncidentSize",
+        "outFields": "IncidentName,IncidentSize,IncidentTypeCategory",
         "returnGeometry": "true",
         "f": "json",
     })
@@ -46,7 +46,9 @@ async def fetch(lat, lon, location):
         raise HTTPError(f"NIFC: {msg}", status=None, provider_hint="nifc")
     features = data.get("features") if isinstance(data, dict) else None
     if isinstance(features, list):
-        features = [f for f in features if isinstance(f, dict)]
+        # RX is a prescribed burn, not a wildfire.
+        features = [f for f in features if isinstance(f, dict)
+                    and (f.get("attributes") or {}).get("IncidentTypeCategory") != "RX"]
     if not features and not _maybe_us(lat, lon):
         raise NoData("NIFC: US incidents only", provider_hint="nifc")
     if not features:

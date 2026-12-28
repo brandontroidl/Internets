@@ -96,6 +96,10 @@ def _pid_is_alive(pid: int) -> Optional[bool]:
         return None
 
 
+# A lockfile younger than this with no contents yet may still be being written.
+_NEW_FILE_S = 2.0
+
+
 class ProcessLock:
     """Single-instance PID lockfile with stale detection.
 
@@ -151,6 +155,7 @@ class ProcessLock:
 
         # If an existing file is present, decide whether it's stale.
         if self._path.exists():
+            raw = self._raw()
             existing = self._read_existing()
             if existing is not None:
                 other_pid, other_start, other_host = existing
@@ -174,7 +179,7 @@ class ProcessLock:
                         "(pid=%d host=%r appears dead)",
                         self._path, other_pid, other_host,
                     )
-                    self._safe_unlink(self._path)
+                    self._remove_stale(raw)
                 else:
                     # Fail-open: psutil unavailable on Windows.  Log
                     # and take the lock - better to risk a benign
@@ -183,14 +188,18 @@ class ProcessLock:
                         "process_lock: cannot verify pid=%d liveness; "
                         "proceeding (fail-open).", other_pid,
                     )
-                    self._safe_unlink(self._path)
+                    self._remove_stale(raw)
             else:
+                # Another instance creates the file and then fills it in, so an
+                # empty one that is seconds old may be about to be valid.
+                if not raw.strip() and self._age() < _NEW_FILE_S:
+                    raise LockHeld(f"lockfile {self._path} is being created")
                 # Corrupt / unreadable lockfile - remove and continue.
                 log.warning(
                     "process_lock: lockfile %s is unreadable - removing.",
                     self._path,
                 )
-                self._safe_unlink(self._path)
+                self._remove_stale(raw)
 
         # Create the lockfile atomically (O_EXCL).
         try:
@@ -242,6 +251,51 @@ class ProcessLock:
         self._owned = False
 
     # ── internals ──────────────────────────────────────────────────────
+
+    def _raw(self) -> bytes:
+        try:
+            return self._path.read_bytes() if self._path else b""
+        except OSError:
+            return b""
+
+    def _age(self) -> float:
+        try:
+            return time.time() - self._path.stat().st_mtime if self._path else 0.0
+        except OSError:
+            return float("inf")
+
+    def _remove_stale(self, judged: bytes) -> None:
+        """Remove the lockfile whose contents were *judged* stale.
+
+        Two instances can judge the same stale file at once, and the slower
+        one must not delete the lock the faster one has just created.  Moving
+        the file aside is atomic, so look at what was actually moved and put
+        it back if it is not the file that was judged.
+        """
+        path = self._path
+        if path is None:
+            return
+        aside = path.with_name(f"{path.name}.{os.getpid()}.stale")
+        try:
+            os.replace(path, aside)
+        except FileNotFoundError:
+            return
+        except OSError as e:
+            log.warning("process_lock: could not move %s: %r", path, e)
+            return
+        try:
+            moved = aside.read_bytes()
+        except OSError:
+            moved = judged
+        if moved == judged:
+            self._safe_unlink(aside)
+            return
+        try:
+            os.link(aside, path)      # fails if someone made a new one
+        except OSError as e:
+            log.warning("process_lock: could not restore %s: %r", path, e)
+        self._safe_unlink(aside)
+        raise LockHeld(f"lockfile {path} was taken by another instance")
 
     @staticmethod
     def _safe_unlink(p: Path) -> None:

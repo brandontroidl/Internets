@@ -246,6 +246,7 @@ class TestCorruptLockfile:
     def test_empty_lockfile_is_reclaimed(self, tmp_path):
         p = tmp_path / "internets.pid"
         p.write_text("", encoding="utf-8")
+        os.utime(p, (1, 1))   # a new empty file may still be being written
         lock = ProcessLock(p)
         lock.acquire()
         assert lock.owned is True
