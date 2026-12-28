@@ -29,9 +29,9 @@ def send_all(*messages, queue=200, settle=0.3):
     async def go():
         s = Sender(asyncio.get_running_loop())
         s.MAX_QUEUE = queue
+        s.CAPACITY = 10_000   # no waiting, whatever the clock's resolution
         w = Wire()
         s.start(w)
-        s.REFILL = 1e-9
         for text, pri in messages:
             s.enqueue(text, pri)
         await asyncio.sleep(settle)
