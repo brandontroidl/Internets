@@ -1,8 +1,8 @@
 # Internets IRC bot - full runtime dependencies.
 #
-# Install everything the bot needs for full functionality:
+# To install the bot, use the hash-pinned versions CI tested:
 #
-#     pip install -r requirements.txt
+#     pip install --require-hashes -r requirements.lock
 #
 # Each package is documented inline below.  Dev/test/CI deps (pytest,
 # coverage, bandit, pip-audit, build, etc.) live in pyproject.toml

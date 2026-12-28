@@ -200,6 +200,9 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Security
 
+- **`python scripts/upgrade.py` replaces `git pull` for upgrades.** It takes only a commit
+  whose tests passed, installs the hash-pinned packages, and remembers each version so
+  `--back` can return to the one before. New installs use `requirements.lock` too.
 - **Saved data now belongs to a person, not a nick.** Notes, location, tells, reminders,
   Steam ID, saved facts, `.forgetme` and `.optout` are tied to your services account, or to
   your host if you are not logged in. The first person to use a nick after this update

@@ -29,10 +29,11 @@ unprivileged user for it.
 ```
 git clone https://github.com/brandontroidl/Internets
 cd Internets
-pip install -r requirements.txt
+pip install --require-hashes -r requirements.lock
 ```
 
-`requirements.txt` is the full runtime stack: `requests`, `aiohttp`,
+The lock pins the full runtime stack by hash, at the versions CI tested. It is resolved
+from `requirements.txt`: `requests`, `aiohttp`,
 `argon2-cffi`, `bcrypt`, `PyJWT`, `cryptography`, `defusedxml`. Every lower
 bound in it is a security floor, documented inline against the advisory it
 closes.

@@ -131,8 +131,11 @@ supply-chain policy is [docs/dependencies.md](docs/dependencies.md).
 ```
 git clone https://github.com/brandontroidl/Internets
 cd Internets
-pip install -r requirements.txt
+pip install --require-hashes -r requirements.lock
 ```
+
+The lock pins every package by hash, so you get the versions the tests ran with. To
+upgrade later, run `python scripts/upgrade.py` and restart the bot.
 
 `pip install -e ".[dev]"` adds the test and lint tooling on top of an editable
 install. Per-feature extras (`async`, `bcrypt`, `argon2`, `weatherkit`, `xml`,

@@ -155,6 +155,8 @@ ephemeral pip-tools venv, and runs `pip-compile --generate-hashes
   rtd-theme + copybutton + design + graphviz, and TeX Live with xelatex +
   makeindex for the PDF, which is produced by explicit xelatex passes rather
   than latexmk. Usage: `scripts/build-docs.sh [html|pdf]`.
+- **upgrade.py** - moves a deployed checkout to a commit that passed CI, installs the
+  lock, and tags it `deployed/<time>`; `--back` undoes that. Tests: `tests/test_upgrade.py`.
 - **sbom.sh** - generates a CycloneDX 1.x JSON SBOM (`sbom.cdx.json`, or
   `OUT=...`) via `pip-audit --format cyclonedx-json` against the
   **currently-installed environment**, deliberately, so the SBOM reflects

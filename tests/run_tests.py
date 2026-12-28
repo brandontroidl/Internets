@@ -2611,6 +2611,31 @@ def _():
     assert bot._prefix_modes == {"o", "v"}
     assert bot._chanmode_types["l"] == "C"
 
+@test("DEPS: requirements.lock satisfies every floor in requirements.txt")
+def _():
+    """Operators install the lock.  A floor raised for an advisory protects
+    nobody until the lock is regenerated, and CI installs the old pin happily."""
+    import re
+    from pathlib import Path
+
+    root = Path(__file__).resolve().parent.parent
+
+    def vt(v):
+        return tuple(int(x) for x in re.findall(r"\d+", v))
+
+    def name(n):
+        return re.sub(r"[-_.]+", "-", n).lower()
+
+    lock = {name(m[1]): m[2] for m in re.finditer(
+        r"^([A-Za-z0-9_.\-]+)==([^\s\\]+)", (root / "requirements.lock").read_text(), re.M)}
+    wrong = []
+    for line in (root / "requirements.txt").read_text().splitlines():
+        m = re.match(r"^([A-Za-z0-9_.\-]+)\s*>=\s*([0-9][^\s,;#]*)", line)
+        if m and vt(lock.get(name(m[1]), "0")) < vt(m[2]):
+            wrong.append(f"{m[1]}: needs {m[2]}, locked {lock.get(name(m[1]), 'nothing')}")
+    assert len(lock) > 10 and not wrong, wrong
+
+
 @test("DEPS: pyproject extras never sit below the requirements.txt security floors")
 def _():
     """requirements.txt carries the security-floor policy; the extras are what

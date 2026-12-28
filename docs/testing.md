@@ -30,7 +30,7 @@ testing. Never commit a populated `config.ini`.
 ## Running the suites
 
 Both runners must be run. Neither is a superset of the other. The pytest suite
-is 54 files (`tests/test_*.py`, discovered via
+is 55 files (`tests/test_*.py`, discovered via
 `pyproject.toml [tool.pytest.ini_options] testpaths = ["tests"]`); the
 standalone runner is one 2705-line file.
 
@@ -45,7 +45,7 @@ Measured on this checkout (2026-08-15, Python 3.14, Fedora 43):
 | Runner | Result | Wall time |
 | --- | --- | --- |
 | `python -m pytest tests/ -q` | 1738 passed, 3 skipped, 1 warning | ~15 s |
-| `python tests/run_tests.py` | 213 passed, 0 failed | ~2 s |
+| `python tests/run_tests.py` | 214 passed, 0 failed | ~2 s |
 
 The 3 skips come from `tests/test_help.py`, which walks every file under
 `modules/` and skips those defining no `BotModule` subclass. The 1 local

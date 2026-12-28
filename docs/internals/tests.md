@@ -8,7 +8,7 @@ audit-log key handling, config floors), formatting contracts for IRC output, and
 regression tests written against specific observed incidents (each usually
 carries the incident in its docstring). Two harnesses coexist deliberately:
 
-- `tests/test_*.py` - the pytest suite. 54 files, discovered by
+- `tests/test_*.py` - the pytest suite. 55 files, discovered by
   `pyproject.toml [tool.pytest.ini_options] testpaths = ["tests"]`.
 - `tests/run_tests.py` - a standalone, zero-dependency runner
   (`python tests/run_tests.py`). It needs nothing but the standard library
@@ -227,7 +227,7 @@ Measured on this checkout (2026-08-15, Python 3.14, Fedora):
 
 ```text
 python -m pytest tests/ -q  ->  1738 passed, 3 skipped in ~15s
-python tests/run_tests.py   ->  Results: 213 passed, 0 failed
+python tests/run_tests.py   ->  Results: 214 passed, 0 failed
 ```
 
 The 3 skips are `test_help.py` skipping module files that define no

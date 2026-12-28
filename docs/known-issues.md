@@ -85,3 +85,6 @@ Regression tests for the December entries are in `tests/test_known_issue_fixes.p
 | - | Anyone could list the facts Claude had saved about someone else | 2026-12-27 |
 | - | Link titles were skipped for the first five minutes after the machine booted | 2026-12-27 |
 | - | Anyone using a nick could read, change or erase what its owner had saved under it | 2026-12-28 |
+| - | Nothing checked an upgrade: a plain `git pull` took any commit, tested or not, and the documented install used unpinned packages | 2026-12-28 |
+| - | CI passed when `requirements.lock` was older than a security floor in `requirements.txt` | 2026-12-28 |
+| - | The only version to roll back to was `v5.0.0`, whose packages have known vulnerabilities | 2026-12-28 |

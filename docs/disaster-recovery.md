@@ -121,7 +121,7 @@ authenticate to IRC because the unit's `Environment=` lines are gone.
 | Artifact | How to rebuild |
 |---|---|
 | The code | `git clone`, then check out the tag you were running |
-| The virtualenv | `pip install -r requirements.txt` |
+| The virtualenv | `pip install --require-hashes -r requirements.lock` |
 | `__pycache__/`, `.coverage`, `dist/`, `sbom.cdx.json` | Build artifacts |
 | `internets.pid` | Created at startup |
 
@@ -948,7 +948,7 @@ plausibly roll back to already verifies it.
 
 - [ ] Graceful stop; `internets.pid` gone.
 - [ ] Whole deployment directory copied aside, modes preserved.
-- [ ] Target version's `requirements.txt` installed, not the current one's.
+- [ ] Target version's `requirements.lock` installed, not the current one's.
 - [ ] Started, then the log checked for `Store: <path> unusable` **before**
       assuming state survived.
 - [ ] `.audit verify` intact and the record count continuous.

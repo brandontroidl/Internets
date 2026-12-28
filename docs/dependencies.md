@@ -13,8 +13,8 @@ and are the larger uncontrolled surface.
 
 | File | Contains | Consumed by |
 |---|---|---|
-| `requirements.txt` | Human-maintained security **floors**, each annotated with the CVE or advisory that set it | Operators installing a deployment |
-| `requirements.lock` | Machine-generated exact pins with `--hash=sha256:` for every package and transitive | CI, with `--require-hashes` |
+| `requirements.txt` | Human-maintained security **floors**, each annotated with the CVE or advisory that set it | `scripts/regen-lockfile.sh` |
+| `requirements.lock` | Machine-generated exact pins with `--hash=sha256:` for every package and transitive | Operators and CI, with `--require-hashes` |
 | `pyproject.toml` extras | Per-feature floors that must match `requirements.txt` | `pip install internets-irc[...]` |
 
 The stated version policy, identical in both `requirements.txt` and

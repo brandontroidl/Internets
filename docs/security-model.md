@@ -615,6 +615,11 @@ instances from sharing the state files.
 
 ## 11. Dependency security
 
+- `scripts/upgrade.py` is the check between GitHub and a running bot. It deploys only a
+  commit whose tests passed, only forward, and only with the pinned packages. With
+  `--tag` it also requires a valid signature. A plain `git pull` skips all of that.
+- `main` should have a ruleset that blocks force-push and deletion, so its history
+  cannot be replaced. It does not stop anyone who can push from adding a commit.
 - `requirements.lock` is a `pip-compile --generate-hashes` lockfile; CI installs
   with `--require-hashes`, so a tampered artifact fails the install rather than
   being executed.

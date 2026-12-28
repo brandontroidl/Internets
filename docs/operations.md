@@ -441,10 +441,12 @@ Operational constraints to plan around:
 2. Stop the bot gracefully (`.shutdown`, or `kill -INT`). Confirm `internets.pid` is
    gone.
 3. Back up per [What to back up](#what-to-back-up) before touching anything.
-4. `git pull`.
-5. If `requirements.txt` or `pyproject.toml` changed, refresh the environment
-   (`pip install -r requirements.txt`, or `pip install -e ".[dev]"` for dev extras).
-   Review the lockfile diff before trusting it.
+4. `python scripts/upgrade.py`, run with the bot's own Python. It refuses a commit whose
+   tests failed on GitHub or have not passed yet for this Python version, moves `main`
+   forward only, and installs exactly what `requirements.lock` pins. It also tags each
+   version you run as `deployed/<time>`, locally.
+5. If you use the `claude` module: `pip install -U "anthropic>=1.9.0"` when its floor in
+   `pyproject.toml` moved. The lock does not cover it.
 6. If `config.ini.example` gained keys you need, merge them into `config.ini` by
    hand. Never copy real values into the example. Keep `config.ini` at 0600.
 7. Smoke-test: `python tests/run_tests.py`, then the pytest suite.

@@ -41,7 +41,7 @@ Two shapes are supported, and they differ in more than convenience.
 ```bash
 git clone https://github.com/brandontroidl/Internets
 cd Internets
-pip install -r requirements.txt
+pip install --require-hashes -r requirements.lock
 python internets.py
 ```
 
@@ -49,7 +49,8 @@ The checkout is both the code and the deployment directory. `modules/`,
 `weather_providers/`, and `config.ini.example` are all present at the paths the
 code expects, so nothing needs pointing at anything.
 
-`requirements.txt` installs the full runtime stack and carries the security
+`requirements.lock` installs the full runtime stack, pinned by hash at the versions CI
+tested. `requirements.txt` is what it is resolved from, and carries the security
 floors, each annotated with the advisory it closes. `pyproject.toml` splits the
 same set: `requests` alone is unconditional under `[project] dependencies`,
 while `aiohttp`, `bcrypt`, `argon2-cffi`, `PyJWT`, `cryptography`, and
@@ -365,7 +366,7 @@ The procedure itself, step by step with its verification points, is
   5.0.0 began rejecting a bcrypt password longer than 72 UTF-8 bytes, and the
   only symptom is `.auth` answering `wrong password.`
 - Upgrade the deployment directory, not around it. A checkout deployment upgrades
-  with `git pull` in place; a package deployment installs the new wheel into the
+  with `python scripts/upgrade.py` in place; a package deployment installs the new wheel into the
   venv and leaves the directory untouched, but then must re-point
   `[bot] modules_dir` if the Python version in the venv path changed.
 - `config.ini.example` gaining keys is not automatic. Merge new keys into your
@@ -405,10 +406,11 @@ are what to think about.
 1. Stop gracefully and confirm `internets.pid` is gone.
 2. Copy the whole deployment directory aside before touching anything. This is
    the rollback's only recovery path, and it is cheap.
-3. Restore the previous code: `git checkout <previous-tag>` for a checkout, or
-   reinstall the previous wheel into the venv for a package install. Reinstall
-   dependencies if `requirements.txt` moved between the two versions - a
-   downgrade that leaves newer libraries in place is not the version you tested.
+3. Restore the previous code. For a checkout, `python scripts/upgrade.py --back` returns
+   to the version you ran before, with its own pinned packages; run it again to go
+   further back. For a package install, reinstall the previous wheel and its
+   `requirements.lock`. Do not go back to `v5.0.0`: its packages have known
+   vulnerabilities.
 4. Start, and check the log for `Store: <path> unusable` lines before assuming
    the state survived.
 
