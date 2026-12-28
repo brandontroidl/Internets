@@ -301,7 +301,8 @@ Specifics worth stating plainly:
   with the command prefix are ignored. What is left is fetched without asking.
   For YouTube links it additionally queries YouTube's oembed endpoint, or the
   YouTube Data API if the operator configured a key. For New York Times links
-  it sends the URL to NYT's oEmbed endpoint.
+  it sends the URL to NYT's oEmbed endpoint. For AbuseIPDB user links it
+  requests that user's public badge.
 - **Network lookups.** `.ip`, `.rep`, `.dns`, `.whois`, `.asn`, `.headers`,
   `.ssl`, `.tcp`, `.down`, `.ipinfo` genuinely contact the target you name. The
   bot's own IP appears in that target's logs. `.ipinfo` and three other

@@ -8,6 +8,8 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- Link titles: AbuseIPDB user links show the contributor's report count, read
+  from its public badge.
 - Link titles: New York Times links use its oEmbed API, and error or bot-block
   pages are no longer announced as titles.
 - Documentation and `config.ini.example` comments cover `chatbot` and the link

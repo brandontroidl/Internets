@@ -30,7 +30,12 @@ _RE_YT = re.compile(
     r"([A-Za-z0-9_-]{11})",
 )
 
+_RE_ABUSEIPDB_USER = re.compile(
+    r"^https?://(?:www\.)?abuseipdb\.com/user/(\d{1,12})(?:[/?#]|$)", re.IGNORECASE)
+_RE_BADGE_COUNT = re.compile(r">\s*([\d,]+)\s+IPs?\s+Reported\s*<")
+
 _TITLE_MAX_BYTES = 768 * 1024
+_BADGE_MAX_BYTES = 64 * 1024
 _FETCH_TIMEOUT = 8
 _COOLDOWN = 3.0
 _DEDUP_TTL = 300.0
@@ -187,6 +192,24 @@ def _fetch_nyt_oembed(url: str, ua: str) -> str | None:
         return None
 
 
+def _fetch_abuseipdb_user(user_id: str, ua: str) -> str | None:
+    """Profiles sit behind a Cloudflare challenge; the public badge does not."""
+    try:
+        with safe_open("GET", f"https://www.abuseipdb.com/contributor/{user_id}.svg",
+                       ua, timeout=_FETCH_TIMEOUT) as resp:
+            if resp.status_code != 200:
+                log.info("linktitle: abuseipdb badge HTTP %d", resp.status_code)
+                return None
+            raw = resp.raw.read(_BADGE_MAX_BYTES, decode_content=True)
+    except (SSRFBlocked, requests.RequestException) as e:
+        log.info("linktitle: abuseipdb badge: %s", type(e).__name__)
+        return None
+    m = _RE_BADGE_COUNT.search(raw.decode("utf-8", errors="replace"))
+    if not m:
+        return None
+    return f"AbuseIPDB contributor #{user_id} - {m.group(1)} IPs reported"
+
+
 def _is_domain_stub(title: str, url: str) -> bool:
     """True when a page below the root is "titled" with just its domain."""
     from urllib.parse import urlparse
@@ -335,6 +358,10 @@ class LinkTitleModule(BotModule):
         title = None
         if host == "nytimes.com" or host.endswith(".nytimes.com"):
             title = await asyncio.to_thread(_fetch_nyt_oembed, url, self._ua)
+        abuse_user = _RE_ABUSEIPDB_USER.match(url)
+        if abuse_user:
+            title = await asyncio.to_thread(
+                _fetch_abuseipdb_user, abuse_user.group(1), self._ua)
         if not title:
             title = await asyncio.to_thread(_fetch_title_sync, url, self._ua)
         if title:

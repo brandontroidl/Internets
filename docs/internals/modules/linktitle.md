@@ -43,7 +43,10 @@ reach `on_raw` (fanout skip in `internets.py - _process()`).
    - if both fail, falls through to the generic title fetch.
 2. New York Times links try `https://www.nytimes.com/svc/oembed/json/` first
    (`_fetch_nyt_oembed()`), because NYT serves bots a stub page.
-3. Generic (`_fetch_title_sync()`): `_netsafe.safe_open("GET", url,
+3. AbuseIPDB `/user/<id>` links read the public contributor badge
+   (`_fetch_abuseipdb_user()`) and announce the id and report count. The profile
+   page itself answers with a Cloudflare challenge.
+4. Generic (`_fetch_title_sync()`): `_netsafe.safe_open("GET", url,
    follow_redirects=True, timeout=8)` - scheme allowlist, metadata-host block,
    public-IP validation, and DNS pinning at EVERY redirect hop, so a
    user-posted URL (or a redirect chain it starts) can never reach an internal

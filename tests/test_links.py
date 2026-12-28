@@ -2,6 +2,7 @@
 
 import pytest
 
+from modules import linktitle
 from modules.base import find_urls
 from modules.linktitle import _TitleParser, _is_domain_stub
 
@@ -42,3 +43,28 @@ def test_best_title(page, host, title):
 ])
 def test_domain_stub(title, url, stub):
     assert _is_domain_stub(title, url) is stub
+
+
+@pytest.mark.parametrize("url,user", [
+    ("https://www.abuseipdb.com/user/185881", "185881"),
+    ("http://abuseipdb.com/user/185881?x=1", "185881"),
+    ("https://www.abuseipdb.com/user/abc", None),
+    ("https://www.abuseipdb.com/check/192.0.2.1", None),
+    ("https://evil.example/https://www.abuseipdb.com/user/1", None)])
+def test_abuseipdb_user_links(url, user):
+    m = linktitle._RE_ABUSEIPDB_USER.match(url)
+    assert (m.group(1) if m else None) == user
+
+
+@pytest.mark.parametrize("status,svg,want", [
+    (200, b"<text>10,251           IPs\n         Reported</text>",
+     "AbuseIPDB contributor #7 - 10,251 IPs reported"),
+    (200, b"<text>AbuseIPDB</text>", None),
+    (404, b"<text>1 IPs Reported</text>", None)])
+def test_abuseipdb_badge(monkeypatch, status, svg, want):
+    from contextlib import nullcontext
+    from types import SimpleNamespace
+    resp = SimpleNamespace(status_code=status,
+                           raw=SimpleNamespace(read=lambda *a, **k: svg))
+    monkeypatch.setattr(linktitle, "safe_open", lambda *a, **k: nullcontext(resp))
+    assert linktitle._fetch_abuseipdb_user("7", "ua") == want
