@@ -266,11 +266,9 @@ falls back to `us` inside `geocode()` rather than failing.
 `user_agent` is **not** the supported location for the User-Agent. It exists only
 as the `cred()` legacy fallback for `weather_user_agent`; the template defines no
 `[weather] user_agent`. Its effect is larger than the section name suggests: 49
-of 80 module files read `weather_user_agent` as the bot-wide HTTP User-Agent, and
-`geocode._ua_has_contact()` **fail-closes** geocoding entirely if the UA contains
-neither an `@domain` nor an `http(s)://` prefix. An unset or contact-free UA
-therefore disables `.w`, `.regloc`, and `.myloc` with only a log warning to
-explain it.
+of 80 module files read `weather_user_agent` as the bot-wide HTTP User-Agent. It is
+optional and can be any name: when it is blank, `modules/geocode.py - geocode()` sends
+`DEFAULT_UA`, the bot's own name.
 
 `units = us` is shipped in the template and documented there as the default unit
 system. **No code reads it.** Verified across the tree: every `units` reference is

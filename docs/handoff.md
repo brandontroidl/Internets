@@ -158,8 +158,7 @@ marker-gated backports that older legs need.
 The upstream service dependencies are a different surface: 32 weather providers
 plus roughly forty module APIs. [integrations](integrations.md) enumerates them
 with what unlocks each and what user-derived data leaves the machine. The ones
-worth knowing on day one: Nominatim (all geocoding, and it requires a real
-contact identifier in the User-Agent or the bot disables geocoding entirely),
+worth knowing on day one: Nominatim (all geocoding),
 NWS (rank 1 for US weather), and Open-Meteo (the keyless global fallback under
 most capabilities).
 
@@ -192,10 +191,7 @@ Three gaps to be aware of:
   through `INTERNETS_NASA_API_KEY`, but `secret_store list` cannot see it and
   `migrate` will not relocate it.
 - `weather_user_agent` is read by 49 of the 80 module files as the global
-  User-Agent and is a fail-closed gate: `modules/geocode.py - _ua_has_contact()`
-  disables all Nominatim geocoding unless it contains an `@domain` or an
-  `http(s)://` URL. A deployment that leaves it blank gets weather and location
-  commands failing with no obvious cause.
+  User-Agent. It is optional: location lookups use the bot's own name when it is blank.
 
 ## Deployment assumptions
 

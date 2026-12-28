@@ -103,17 +103,9 @@ def geocode_cache_stats() -> dict[str, int]:
 # ---------------------------------------------------------------------------
 # Security / abuse-control constants
 # ---------------------------------------------------------------------------
-# Nominatim's usage policy requires a unique, contactable User-Agent.  We
-# refuse to call out if the configured UA looks like the default template
-# placeholder - sending generic UAs gets the bot's IP banned (and is also
-# a poor neighbour move).  The check below is intentionally permissive:
-# any "@" or "http" inside the UA is treated as a contact identifier.
-def _ua_has_contact(ua: str) -> bool:
-    """Return True if the UA appears to embed an email or URL."""
-    if not ua:
-        return False
-    lower = ua.lower()
-    return ("@" in ua and "." in ua.split("@", 1)[1]) or "http://" in lower or "https://" in lower
+# Nominatim refuses stock library User-Agents, so a caller that has none
+# configured identifies itself as this bot.
+DEFAULT_UA = "Internets IRC Bot (https://github.com/brandontroidl/Internets)"
 
 
 # Cap the JSON we read from Nominatim - normal responses are <10 KB; this
@@ -884,21 +876,12 @@ async def geocode(query: str, user_agent: str, *,
     # the home bias or inject junk into countrycodes - fall back to "us".
     default_country = _normalize_cc(default_country)
 
-    # Nominatim usage policy: require an identifiable User-Agent that
-    # includes a contact (email or URL).  If the operator hasn't
-    # configured one we refuse to call out - better to fail the geocode
-    # than get the bot's IP banned for the whole channel.
-    if not _ua_has_contact(user_agent):
-        log.warning(
-            "Nominatim UA missing contact info - set [weather] user_agent to "
-            "include an email or URL.  Geocode disabled."
-        )
-        return None
+    user_agent = (user_agent or "").strip() or DEFAULT_UA
     hdrs: dict[str, str] = {"User-Agent": user_agent}
 
     # ---- TTL cache lookup ------------------------------------------------
     # We only reach this point with a non-empty, length-capped query and a
-    # validated UA - both are part of the cache key.  ``found`` differentiates
+    # UA - both are part of the cache key.  ``found`` differentiates
     # a cached negative result (None) from a miss.
     cache_key = _cache_key(query, user_agent, default_country)
     found, cached = _cache_get(cache_key)

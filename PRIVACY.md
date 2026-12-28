@@ -291,10 +291,9 @@ Specifics worth stating plainly:
   path.
 - **The operator's contact identifier.** The `weather_user_agent` value is
   spliced into the `User-Agent` header of most outbound module requests. It
-  identifies the operator, not the user. Only the geocoder checks it:
-  `modules/geocode.py - _ua_has_contact()` refuses to call Nominatim unless the
-  string contains an `@` with a dot after it, or `http://`, or `https://`. Every
-  other module sends whatever is configured, unchecked.
+  identifies the operator, not the user. It can be any
+  name and need not contain an address; blank, location lookups send the bot's own
+  name.
 - **`.pwn` sends almost nothing.** `modules/secinfo.py - _pwn_sync()` hashes the
   password locally and sends only the **first five hex characters** of the SHA-1
   digest, so the password and the full hash never reach the breach service. The

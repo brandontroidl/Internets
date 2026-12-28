@@ -104,9 +104,8 @@ password_hash =
 
 [weather]
 ; Default unit system: "us" (°F, mph, inHg) or "metric" (°C, km/h, hPa).
-; The geocoder / weather-API User-Agent contact identifier is NOT set
-; here - it lives in [secrets].weather_user_agent at the bottom of this
-; file (Nominatim and several weather APIs require a real URL or email).
+; The User-Agent sent with web requests is NOT set here - it is
+; [secrets].weather_user_agent at the bottom of this file.
 units = us
 
 ; Home country (ISO 3166-1 alpha-2) for resolving BARE numeric postal codes
@@ -319,9 +318,9 @@ oper_password =
 
 
 ; ── PII / contact identifier ────────────────────────────────────────
-; Nominatim and several weather APIs require a real contact in the
-; User-Agent.  Prefer a URL over an email when possible, e.g.
-; "Internets/5.0.0 (https://github.com/youruser/yourrepo)".
+; Optional.  The User-Agent sent with most web requests.  Any name works;
+; no email or URL is needed.  Leave blank and location lookups use the
+; bot's own name.  Don't copy a browser's: Nominatim may block it.
 
 weather_user_agent =
 

@@ -558,9 +558,6 @@ class WeatherModule(BotModule):
         # (it lives in [secrets]), so the old hard subscript crashed weather out
         # of .help on a fresh install when the secret was blank.
         self._ua = cred(self.bot.cfg, "weather_user_agent", "weather", "user_agent")
-        if not self._ua:
-            log.warning("weather: no weather_user_agent configured - geocoding is "
-                        "disabled until [secrets].weather_user_agent is set")
         self._cooldown = max(1, int(self.bot.cfg["bot"]["api_cooldown"]))
         # Home country for resolving bare, cross-country postal codes
         # (geocode() validates/normalizes; a bad value falls back to "us").

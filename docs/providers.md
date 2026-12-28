@@ -509,14 +509,8 @@ weather provider. Note that WAQI's is `waqi_token`, not `waqi_key`. Full list in
 `secret_store.py - KNOWN_SECRETS` and `secret_store.py - CONFIG_LOCATIONS`;
 `python -m secret_store list` shows which are set and from where.
 
-`pollendotcom` is keyless but is constructed with the configured
-`weather_user_agent`, because it reverse-geocodes lat/lon to a US ZIP through
-Nominatim first. Note that the factory reads it from
-`[weather_providers] weather_user_agent` while `modules/weather.py` reads
-`[weather] user_agent`; the two ini locations diverge. In practice
-`pollendotcom` fails open with a hardcoded non-identifying User-Agent, whereas
-`modules/weather.py` fails closed and disables geocoding entirely without a
-contactable UA.
+`pollendotcom` is keyless. It turns coordinates into a US ZIP through Nominatim first and
+sends `weather_user_agent` with that request, or the bot's own name when it is blank.
 
 ### Checking what is active
 

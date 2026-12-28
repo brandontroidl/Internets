@@ -446,9 +446,8 @@ def _f_pollendotcom(cfg):
     ua = (_cred(cfg, "weather_user_agent", "weather_user_agent")
           or cfg.get("weather", "user_agent", fallback="").strip())
     if not ua:
-        # Nominatim requires an identifying User-Agent; geocode.py refuses too.
-        log.info("pollendotcom: skipped (no weather_user_agent)")
-        return None
+        from .nws._scope import HEADERS
+        ua = HEADERS["User-Agent"]
     from .pollendotcom import PollenDotComProvider
     return PollenDotComProvider(ua)
 

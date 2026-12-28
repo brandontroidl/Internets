@@ -43,12 +43,9 @@ SSRF surface and no `_netsafe` involvement):
 
 Auth: none. The Nominatim usage policy is the governing contract instead:
 
-- Identifiable User-Agent with contact info - enforced by
-  `geocode.py - _ua_has_contact()`; a UA without an `@domain` or `http(s)://`
-  makes `geocode()` refuse to call out at all (fail closed, log warning),
-  because generic UAs get the bot's IP banned for the whole channel. The UA
-  comes from the caller (secret `weather_user_agent`, env override
-  `INTERNETS_WEATHER_USER_AGENT`, fallback `[weather] user_agent`).
+- A User-Agent that is not a library's stock one. The caller passes the secret
+  `weather_user_agent` (env override `INTERNETS_WEATHER_USER_AGENT`, fallback
+  `[weather] user_agent`); any value is accepted, and a blank one becomes `DEFAULT_UA`.
 - Result caching required - the 24h TTL cache below.
 - 1 req/s - approached by bounding per-query request counts (`_MAX_DROPS`
   caps the word-drop loop; the `stop` flag aborts retries on transport
@@ -77,7 +74,7 @@ the next unless stated:
    operator-supplied `default_country` to a real two-letter code, falling
    back to `us` so a typo cannot disable the home bias or inject junk into
    `countrycodes`.
-2. **UA gate** - `_ua_has_contact()` as above; fail closed.
+2. **User-Agent** - a blank one becomes `DEFAULT_UA`.
 3. **Cache lookup** - key `(query.lower(), user_agent, default_country)`
    (`_cache_key()`); `default_country` is in the key because the same bare
    numeric code legitimately resolves differently per home country.
@@ -269,7 +266,6 @@ query/code but no secrets.
 | `us_state_code()` | whole-query US state matcher (alert widening) |
 | `geocode_cache_stats()` | cache metrics snapshot |
 | `_cache_key()` / `_cache_get()` / `_cache_put()` | TTL-LRU plumbing |
-| `_ua_has_contact()` | Nominatim UA policy gate |
 | `_strip_ctrl()` | OSM-string sanitizer (160-char default) |
 | `_looks_like_us()` / `_country_code_for()` | country pinning |
 | `_normalize_cc()` | operator home-country validation |
@@ -285,7 +281,7 @@ query/code but no secrets.
 - Lines 1-16: imports, logger.
 - Lines 18-99: TTL cache (state management; design comment explains the key
   choice and the thread-safety requirement).
-- Lines 101-137: policy/abuse constants and `_ua_has_contact()`,
+- Lines 101-137: policy/abuse constants and `DEFAULT_UA`,
   `_strip_ctrl()` (security enforcement).
 - Lines 139-258: US state tables, ZIP/coordinate/postal regexes,
   `_looks_like_us()`, `us_state_code()` (classification data + validation).

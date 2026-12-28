@@ -88,6 +88,8 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- **Location lookups no longer need an email or URL in `weather_user_agent`.** Any name
+  works, and a blank one sends the bot's own name. `.pollen` works without it too.
 - **`.stats <numbers>` is now `.stat`.** The core `.stats` always answered instead, so
   the old name never worked. The `health` module's `.uptime`, which never ran for the
   same reason, is removed; the admin `.uptime` stays.

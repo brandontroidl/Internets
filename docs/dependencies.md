@@ -384,14 +384,9 @@ inventory does not cover.
 
 ### Attribution and contact requirements
 
-**Exactly one provider's usage policy is enforced in code.** Nominatim requires
-a unique, contactable User-Agent, and `modules/geocode.py - _ua_has_contact()`
-refuses to make the call at all when the configured UA carries neither an `@`
-with a domain after it nor an `http://` / `https://` prefix. The failure is a
-logged warning and a `None` result, chosen deliberately: a banned source IP would
-break geocoding for the whole channel, so failing the one lookup is cheaper. Its
-sibling control is the 24-hour TTL cache in `modules/geocode.py`, whose comment
-cites the same policy - Nominatim's terms require clients to cache.
+**Nominatim's terms shape two things in the code.** Requests never carry a library's
+stock User-Agent (`modules/geocode.py - DEFAULT_UA`), and results are cached for 24
+hours, because the terms require clients to cache.
 
 That UA value is `[secrets] weather_user_agent`, and it is threaded through the
 module HTTP layer as the `ua` argument, so the operator's real email or URL is

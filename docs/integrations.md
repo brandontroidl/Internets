@@ -167,20 +167,14 @@ header of essentially every outbound request the modules layer makes, from
 `.catfact` to `.rdns`.
 
 The name is a historical artifact of where the requirement came from: Nominatim
-and several weather APIs demand a real contact URL or email in the User-Agent
-and reject generic ones. It is classified in `secret_store.KNOWN_SECRETS` under
-"PII / contact identifier sent in HTTP User-Agent" precisely because its value
-is a real address that reaches every third party in this document.
+and some weather APIs reject the stock name of an HTTP library. It is in
+`secret_store.KNOWN_SECRETS` because its value may hold an address, which then reaches
+every third party in this document.
 
 Two consequences worth knowing before changing it:
 
-1. **It is a policy gate, not just a label.** `modules/geocode.py -
-   _ua_has_contact()` requires the configured value to embed an `@domain` or an
-   `http(s)://`. If it does not, `geocode()` refuses to call Nominatim at all
-   and logs a warning. Location resolution then fails closed and every command
-   that depends on it (`.w`, `.regloc`, `.myloc`) reports a not-found result
-   with no obvious cause. This is the only integration in the bot that can be
-   disabled by a compliance check rather than a missing key.
+1. **It is optional.** `modules/geocode.py - geocode()` accepts any value and sends
+   `DEFAULT_UA`, the bot's own name, when it is blank.
 2. **The ini fallback path resolves to two different places.** Modules read the
    legacy location `[weather] user_agent` (via `modules.base.cred`), while
    `weather_providers/__init__.py - _f_pollendotcom()` reads
@@ -359,7 +353,7 @@ deterministically and there is no point spending the chain budget on it.
 | PokéAPI - pokeapi.co/api/v2 | `.poke` | none | 10 s, 1 MiB |
 | PyPI / npm / crates.io | `.pypi` / `.npm` / `.crates` | none | 10 s; 256 KiB / 1 MiB / 2 MiB |
 | GitHub REST - api.github.com/repos | `.gh` | none (unauthenticated) | 10 s, `allow_404=True`. GitHub's 60/hour per-IP ceiling is not handled locally |
-| Nominatim - nominatim.openstreetmap.org | (library, `geocode.py`) | none, but contact-UA required | 10 s. 24 h TTL, 1000-entry LRU cache |
+| Nominatim - nominatim.openstreetmap.org | (library, `geocode.py`) | none | 10 s. 24 h TTL, 1000-entry LRU cache |
 | Zippopotam - api.zippopotam.us | (library, `geocode.py`) | none | `fetch_json`, 128 KiB |
 | Google Translate (unofficial) - translate.googleapis.com | `.t` | none | 10 s, 256 KiB |
 | TheMealDB / TheCocktailDB | `.recipe` / `.cocktail` | shared public test key `1` in the path | 10 s, 256 KiB |

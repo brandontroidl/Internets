@@ -186,9 +186,8 @@ indistinguishable - comment in `_format_current()`, test
   register, so the module works with zero keys.
 - `self._ua` via `base.py - cred(cfg, "weather_user_agent", "weather", "user_agent")` -
   secret store first (env override `INTERNETS_WEATHER_USER_AGENT`), then
-  `[weather] user_agent`, else `""`. A blank UA disables geocoding (enforced
-  inside `geocode()`, which refuses to call Nominatim without a contactable
-  UA); `on_load()` logs a warning. `cred()` is used precisely so a fresh
+  `[weather] user_agent`, else `""`. When it is blank, `geocode()` uses
+  the bot's own name. `cred()` is used precisely so a fresh
   install with no `[weather] user_agent` key cannot crash the module out of
   `.help` (comment in `on_load()`).
 - `self._cooldown` from `[bot] api_cooldown`, floored at 1.
@@ -196,7 +195,7 @@ indistinguishable - comment in `_format_current()`, test
   `geocode()` validates and normalizes it, a bad value falls back to `us`.
 
 `is_configured()` is not overridden: the module is always visible in `.help`.
-Keyless degradation is per-feature (geocoding refuses without a UA; provider
+Keyless degradation is per-feature (provider
 chains shrink to the keyless providers).
 
 ## State and concurrency

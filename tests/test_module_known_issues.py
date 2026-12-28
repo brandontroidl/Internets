@@ -284,3 +284,23 @@ def test_a_silent_client_does_not_block_metrics():
                 assert f.status == 200
     finally:
         r.shutdown()
+
+
+@pytest.mark.parametrize("given,sent", [
+    ("", geocode.DEFAULT_UA), ("  ", geocode.DEFAULT_UA), ("mybot", "mybot")])
+def test_geocode_needs_no_contact(monkeypatch, given, sent):
+    seen = []
+
+    def get(url, **kw):
+        seen.append(kw["headers"]["User-Agent"])
+        raise geocode.requests.ConnectionError("offline")
+    monkeypatch.setattr(geocode.requests, "get", get)
+    geocode._geocode_cache.clear()
+    asyncio.run(geocode.geocode("nowhere at all", given))
+    geocode._geocode_cache.clear()
+    assert set(seen) == {sent}
+
+
+def test_default_name_is_the_same_everywhere():
+    from weather_providers.nws._scope import HEADERS
+    assert HEADERS["User-Agent"] == geocode.DEFAULT_UA

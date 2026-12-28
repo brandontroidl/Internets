@@ -62,7 +62,7 @@ the module stays visible.
 ## Failure behavior
 
 - `.regloc` with no argument: usage prompt.
-- Geocode miss (or geocode disabled): `location not found: '<sanitized arg>'` -
+- Geocode miss: `location not found: '<sanitized arg>'` -
   nothing is saved, so a saved location is always one that resolved at least
   once.
 - `.myloc` when the saved string no longer geocodes (OSM data changed, UA

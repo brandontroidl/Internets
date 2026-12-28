@@ -225,7 +225,7 @@ parsing if the cap was exceeded. Because `decode_content=True` counts
 decompressed bytes, a small gzip bomb cannot expand past the cap in memory.
 
 `ua` is keyword-only and mandatory, so no module can silently ship without a
-contact User-Agent.
+User-Agent.
 
 `allow_404=True` returns `None` on a 404 instead of raising, for
 lookup-or-miss semantics (an unknown dictionary word, an unknown Pokemon).
