@@ -1,9 +1,15 @@
 """Tests for modules/calc.py - safe expression evaluator."""
 
+import pathlib
+import subprocess
 import sys
 sys.path.insert(0, ".")
 
+import pytest
+
 from modules.calc import _calc
+
+ROOT = pathlib.Path(__file__).resolve().parent.parent
 
 
 class TestCalcBasic:
@@ -81,3 +87,28 @@ class TestCalcSafety:
 
     def test_empty(self):
         assert "error" in _calc("")
+
+
+@pytest.mark.parametrize("expr", [
+    "round(1,-10**8)", "round(1,-4*10**6)", "round(10**9,-999999)",
+    "*".join(["999**9999"] * 13) + "//(" + "*".join(["999**9999"] * 6) + ")",
+    "gcd(" + "*".join(["999**9999"] * 9) + "," + "*".join(["998**9999"] * 9) + ")",
+])
+def test_one_expression_cannot_stall_the_bot(expr):
+    """Runs in another process, because the old code never came back."""
+    assert len(expr) <= 200
+    p = subprocess.run([sys.executable, "-c",
+                        "import sys,time; from modules.calc import _calc; t=time.perf_counter();"
+                        "r=_calc(sys.argv[1]); print(time.perf_counter()-t); print(r)", expr],
+                       capture_output=True, text=True, timeout=10, cwd=ROOT)
+    took, answer = p.stdout.splitlines()
+    assert float(took) < 0.5
+    assert answer.startswith("error")
+
+
+@pytest.mark.parametrize("expr,want", [
+    ("round(2.567,2)", "2.57"), ("round(1234,-2)", "1200"), ("round(2.5)", "2"),
+    ("round(1234567,-3)", "1235000"), ("2**100", str(2**100)), ("gcd(12,18)", "6"),
+])
+def test_ordinary_rounding_and_big_numbers_still_work(expr, want):
+    assert _calc(expr) == want

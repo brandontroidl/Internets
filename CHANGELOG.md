@@ -198,6 +198,8 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Security
 
+- **A `.cc` expression can no longer freeze the bot.** `round` takes at most 400 digits,
+  and very large products are refused.
 - **Slow servers can no longer tie up the bot.** Requests to links have a 20 s limit in
   total, titles use at most four threads, and logins have their own. The process exits
   within seconds even if a request is stuck. Only two passwords are checked at a time,

@@ -79,3 +79,4 @@ Regression tests for the December entries are in `tests/test_known_issue_fixes.p
 | - | A crafted link could make the bot open an internal address and post the page's title | 2026-12-27 |
 | - | A few links to a slow server could stop logins and lookups, and keep the process from exiting | 2026-12-27 |
 | - | Many login attempts at once could use several gigabytes of memory | 2026-12-27 |
+| - | One `.cc` expression could freeze the bot | 2026-12-27 |

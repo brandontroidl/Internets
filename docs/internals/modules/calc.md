@@ -61,6 +61,11 @@ unknown names all error).
   base amplification. Nested pow chains compose safely: the inner result's
   bit_length feeds the outer check, so `(2**9999)**9999` is rejected at the
   outer level. `2**10000` (about 3 KB of digits) is the allowed ceiling per pow.
+- Any step that produces an integer over `_MAX_BITS` (100,000 bits) is refused. Without
+  it, a chain of products made `//` and `gcd` take most of a second.
+- `round`: `_safe_round()` refuses more than `_MAX_ROUND` (400) digits either way.
+  Rounding an integer to -n digits computes `10**n` first, so `round(1,-10**8)` never
+  came back.
 - `factorial`: replaced by `_safe_factorial()`, non-negative integers only,
   capped at 170 (the last factorial below float overflow territory; result about
   7.3e306). `math.factorial` itself is never exposed.
@@ -69,8 +74,6 @@ unknown names all error).
 
 **Known residual classes** (accepted, low impact):
 
-- Multiplication is uncapped, but the 200-char input and the per-pow 100k-bit
-  ceiling bound any product to a few megabits - milliseconds of CPU.
 - Evaluation runs synchronously on the event loop (no `asyncio.to_thread`,
   unlike `mathx.cmd_bignum()`); with the bounds above the worst case is small,
   so this is a deliberate simplicity trade.

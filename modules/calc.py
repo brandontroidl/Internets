@@ -47,6 +47,8 @@ _DIGIT_NAMES: list[str] = sorted(
 _RE_SCI = re.compile(r"(?<![\w.])(?:\d+\.?\d*|\.\d+)[eE][+-]?\d+(?![\w.])")
 
 _MAX_DEPTH = 50
+_MAX_BITS = 100_000    # largest integer any step may produce
+_MAX_ROUND = 400       # past the exponent range of a float
 
 
 def _safe_factorial(n: int | float) -> int:
@@ -57,6 +59,15 @@ def _safe_factorial(n: int | float) -> int:
     return math.factorial(int(n))
 
 _FUNCS["factorial"] = _safe_factorial
+
+
+def _safe_round(x: int | float, ndigits: int | None = None) -> int | float:
+    # Rounding an integer to -n digits computes 10**n first.
+    if isinstance(ndigits, int) and abs(ndigits) > _MAX_ROUND:
+        raise ValueError(f"round takes at most {_MAX_ROUND} digits")
+    return round(x, ndigits)
+
+_FUNCS["round"] = _safe_round
 
 
 def _safe_eval(node: ast.AST, depth: int = 0) -> int | float:
@@ -83,9 +94,14 @@ def _safe_eval(node: ast.AST, depth: int = 0) -> int | float:
             if isinstance(right, (int, float)) and abs(right) > 10000:
                 raise ValueError("exponent too large")
             if isinstance(left, int) and isinstance(right, int) and right > 0:
-                if left.bit_length() * right > 100_000:
+                if left.bit_length() * right > _MAX_BITS:
                     raise ValueError("result too large")
-        return op(left, right)
+        result = op(left, right)
+        # A chain of products grows without a power, and the next step on it
+        # costs the square of its size.
+        if isinstance(result, int) and result.bit_length() > _MAX_BITS:
+            raise ValueError("result too large")
+        return result
     if isinstance(node, ast.UnaryOp):
         op = _UNARY_OPS.get(type(node.op))
         if op is None:
