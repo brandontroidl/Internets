@@ -1,7 +1,7 @@
 # Privacy notice
 
 **Effective date:** 2026-08-16
-**Applies to:** Internets IRC bot 5.0.0 (`config.py __version__`)
+**Applies to:** Internets IRC bot 6.0.0 (`config.py __version__`)
 
 This document describes what the Internets bot software records, what it sends
 to third parties, how long it keeps things, and what a user can erase. It

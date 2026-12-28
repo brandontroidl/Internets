@@ -69,7 +69,7 @@ and confirms all thirteen declared top-level modules import.
 
 ```bash
 ./scripts/verify_install.sh
-pip install dist/internets_irc-5.0.0-py3-none-any.whl
+pip install dist/internets_irc-6.0.0-py3-none-any.whl
 ```
 
 Two gaps make this shape more work than it looks, both verified against the built

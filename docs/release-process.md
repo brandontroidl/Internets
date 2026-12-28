@@ -68,13 +68,12 @@ Three tests in `tests/run_tests.py` enforce the rest:
 |---|---|
 | `VERSION: __version__ matches pyproject.toml` | The two authoritative literals agree |
 | `VERSION: __version__ is defined and follows semver` | Three dotted numeric parts |
-| `VERSION: every hand-written version literal in docs matches __version__` | No stale `X.Y.Z` in six named docs, and `docs/conf.py`'s truncated `version` equals MAJOR.MINOR |
+| `VERSION: every hand-written version literal in docs matches __version__` | No stale `X.Y.Z` in ten named files, and `docs/conf.py`'s truncated `version` equals MAJOR.MINOR |
 
-The third scans `README.md`, `docs/conf.py`, `docs/deployment.md`,
-`docs/configuration.md`, `docs/providers.md`, and `docs/security-model.md`, on
+The third scans `README.md`, `PRIVACY.md`, `docs/conf.py`, and seven other pages, on
 any line mentioning "Internets", "version", or "release", exempting lines with a
 comparison operator (`>=`, `==`, `~=`, `<`). One consequence to know before it
-bites: writing a **third-party** version as a bare literal in one of those six
+bites: writing a **third-party** version as a bare literal in one of those
 files fails the suite. Use a comparison operator, or name the package and its
 major without the full triple.
 

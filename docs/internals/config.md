@@ -122,7 +122,7 @@ module-level constant computed at import stays frozen until process restart
 | `LOG_DEBUG` | CLI `--debug-file` else `[logging] debug_file` | empty string means disabled |
 | `LOG_FMT` | hardcoded format string | |
 | `cli_args` | argparse | never re-parsed |
-| `CONFIG_PATH`, `read_files`, `__version__` | - | `__version__ = "5.0.0"`, must match `pyproject.toml` (enforced by `tests/test_config.py - TestVersion.test_version_matches_pyproject`) |
+| `CONFIG_PATH`, `read_files`, `__version__` | - | `__version__ = "6.0.0"`, must match `pyproject.toml` (enforced by `tests/test_config.py - TestVersion.test_version_matches_pyproject`) |
 
 Import-time validation is also frozen: the non-empty-prefix guard and the
 cooldown floors run once and are not re-applied by `reload_config()` (see
@@ -155,7 +155,7 @@ _cli.parse_args()`, line 138). Flags:
 
 | Flag | Effect |
 |---|---|
-| `--version` | print `Internets 5.0.0` and exit (argparse action, exits during import) |
+| `--version` | print `Internets 6.0.0` and exit (argparse action, exits during import) |
 | `--debug [SUBSYSTEM ...]` | `None` when absent, `[]` for global debug, names for per-subsystem; consumed by `botlog.py` at its import |
 | `--loglevel LEVEL` | overrides `[logging] level` for `LOG_LEVEL` |
 | `--debug-file PATH` | overrides `[logging] debug_file` for `LOG_DEBUG` |

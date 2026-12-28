@@ -6,6 +6,31 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [6.0.0] - 2026-12-28
+
+Major release. It changes who can use saved data and how the bot is upgraded.
+
+**Update the packages with the code.** Run
+`python -m pip install --require-hashes -r requirements.lock` with the bot's Python, then
+`.restart`; `.reload` is not enough. After that, `python scripts/upgrade.py` does both.
+
+**Saved data belongs to a person, not a nick.** Notes, location, tells, reminders and saved
+facts go to the first person who uses the nick after the update. Later, someone else on that
+nick is refused. So is the owner if their host changed and they are not logged in to
+services; an admin can run `.release <nick>`.
+
+**Admin logins end** when you leave the last channel you share with the bot, or after 10 idle
+minutes if you share none.
+
+**A log with records from before 3.0.0 fails `.audit verify`** at record 0 until you read them
+and run `python audit_log.py seal` on the host.
+
+**Old logs can hold secrets.** Look for `api_key=`, `apiKey=`, `.say NickServ identify` and
+`.entropy`, and replace what you find.
+
+**Going back to an older version hides opt-outs from it.** They moved from `users.json` to
+`identity.json`, and are back once you upgrade again.
+
 ### Added
 
 - Link titles: AbuseIPDB user links show the contributor's report count, read
@@ -105,7 +130,7 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - `.loglevel LEVEL` also turns off debug for single subsystems.
 - New metrics: `internets_audit_write_failures_total`, `internets_provider_latency_ms`,
   `internets_worker_queue_depth`. The six that were always zero now have values.
-- New requirement: `tzdata`. Run `pip install -r requirements.txt` when updating.
+- New requirement: `tzdata`, in `requirements.lock`.
 
 - **`.tz` now accepts common timezone abbreviations, not just IANA names.**
   `.tz 06:14 pst utc` returned "unknown zone: pst" because `ZoneInfo` keys only

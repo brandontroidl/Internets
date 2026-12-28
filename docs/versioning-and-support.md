@@ -14,16 +14,19 @@ offers a default for the maintainer to confirm rather than inventing policy.
 
 `CHANGELOG.md` declares [Semantic Versioning](https://semver.org/spec/v2.0.0.html)
 and [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) in its header, and
-the practice matches: five releases, all `MAJOR.MINOR.PATCH`, no pre-release or
+the practice matches: six releases, all `MAJOR.MINOR.PATCH`, no pre-release or
 build-metadata suffixes, no patch release yet.
 
 | Tag | Kind | CHANGELOG date (the release record) | Tag object created |
 |---|---|---|---|
+| `v6.0.0` | Major | 2026-12-28 | when it is signed and pushed |
 | `v5.0.0` | Major | 2026-07-22 | 2026-07-22 |
 | `v4.0.0` | Major | 2026-06-28 | 2026-06-28 |
 | `v3.0.0` | Major | 2026-05-20 | 2026-06-28 |
 | `v2.6.0` | Minor | 2026-05-20 | 2026-06-28 |
 | `v2.5.0` | Minor | 2026-05-19 | 2026-06-28 |
+
+Of the older tags, only `v5.0.0` is on GitHub now.
 
 **Read the CHANGELOG date, not the tag date.** Only two of those five tag
 objects were created on distinct days: four were written in one sitting on
@@ -63,44 +66,34 @@ rather than derived from one source:
 
 | Location | Literal |
 |---|---|
-| `pyproject.toml` | `version = "5.0.0"` |
+| `pyproject.toml` | `version = "6.0.0"` |
 | `config.py - __version__` | the runtime value, re-exported by `internets.py`, `botlog.py`, `admin_cmds.py`, `console.py` |
 | `docs/conf.py` | `release`, the truncated `version` (MAJOR.MINOR), and `html_title` |
-| Prose, guarded | `README.md` and four `docs/*.md` pages: `deployment`, `configuration`, `providers`, `security-model` |
-| Prose, unguarded | `config.ini.example`, `PRIVACY.md`, `docs/internals/config.md` |
+| Prose, guarded | `README.md`, `PRIVACY.md`, five `docs/*.md` pages (`deployment`, `configuration`, `executive`, `providers`, `security-model`), and two under `docs/internals/` (`config`, `ci-and-packaging`) |
 
 Three gates in `tests/run_tests.py` hold these together: `VERSION: __version__
 matches pyproject.toml`, `VERSION: __version__ is defined and follows semver`,
 and `VERSION: every hand-written version literal in docs matches __version__`.
-The third scans `README.md`, `docs/conf.py`, `docs/deployment.md`,
-`docs/configuration.md`, `docs/providers.md`, and `docs/security-model.md` for
-any `X.Y.Z` on a line mentioning "Internets", "version", or "release", exempting
-lines that carry a comparison operator. A missed bump in one of those six fails
-the suite instead of shipping.
-
-That guard's file list is hand-enumerated, which is the same maintenance shape
-that shipped broken wheels (see [release-process.md](release-process.md)). A
-doc page added later is not scanned unless someone adds it, and **three files
-carrying a live current-version claim sit outside it today**:
-
-- `PRIVACY.md`, first line of the body: "Applies to: Internets IRC bot 5.0.0".
-  A stale value here mis-scopes a privacy notice.
-- `docs/internals/config.md`, which quotes `__version__ = "5.0.0"` and the
-  `--version` output `Internets 5.0.0`.
-- `config.ini.example`, whose User-Agent example is `Internets/5.0.0 (...)`.
-  `CONTRIBUTING.md` step 1 tells the releaser to move this one by hand; nothing
-  checks that they did.
-
-Adding the first two to the guard's tuple is a one-line change and would close
-the gap. This page and [release-process.md](release-process.md) are
-deliberately **not** candidates for that list: both discuss `3.0.0`, `4.0.0`,
-and `5.0.0` as history, exactly like `CHANGELOG.md`, which the guard also
-exempts.
+The third scans those pages and `docs/conf.py` for any `X.Y.Z` on a line mentioning
+"Internets", "version", or "release", exempting lines that carry a comparison operator. A
+missed bump in one of them fails the suite instead of shipping. The list is kept by hand, so
+a new page that states the version has to be added to it. This page and
+[release-process.md](release-process.md) are left out on purpose: both discuss old versions
+as history, exactly like `CHANGELOG.md`.
 
 ## What a major release has actually meant
 
-Three majors, three different shapes of operator cost. These are the concrete
+Four majors, four different shapes of operator cost. These are the concrete
 precedents for what MAJOR buys you.
+
+### 6.0.0 (2026-12-28): saved data got owners
+
+- **Personal data is tied to a services account or host.** The first user of a nick after the
+  upgrade owns what is saved under it, and anyone else is refused. Someone whose host changed
+  and who is not logged in needs `.release <nick>` from an admin.
+- **New packages are needed**, and `scripts/upgrade.py` replaces `git pull`.
+- **An audit log from before 3.0.0 needs `python audit_log.py seal`** before it verifies.
+- **Opt-outs moved to `identity.json`**, where an older version does not look.
 
 ### 5.0.0 (2026-07-22): admin authentication changed under you
 
@@ -164,8 +157,8 @@ for upgrade.
   screen recording). The equivalent one-liner at the call site is in the 3.0.0
   entry.
 
-The pattern across all three: what breaks is an *operator artifact* - a
-password, a config key, a stored credential - never a code interface.
+The pattern across all four: what breaks is an *operator artifact* - a
+password, a config key, a stored credential, who may use saved data - never a code interface.
 
 ## Supported Python
 
@@ -420,7 +413,7 @@ Proposed lifecycle for removing a command, a config key, or a module:
    `log.warning` at config load for a key, a line in the command's reply for a
    command. Silence is what made `[bot] default_location` disappear invisibly.
 4. **Remove in the next MAJOR**, with a breaking-change preamble under the
-   version heading in the shape 3.0.0, 4.0.0, and 5.0.0 already use: plain
+   version heading in the shape 3.0.0 to 6.0.0 already use: plain
    language, what breaks, the exact remedy.
 
 Two carve-outs the proposal should keep:

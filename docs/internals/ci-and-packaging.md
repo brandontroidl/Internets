@@ -97,7 +97,8 @@ reduction). Major version bumps arrive ungrouped by default.
 
 ## Packaging - pyproject.toml
 
-- **Identity**: `internets-irc` 5.0.0, ISC license, `requires-python >=3.10`,
+- **Identity**: `internets-irc` 6.0.0, ISC license,
+  `requires-python >=3.10`,
   setuptools build backend. Classifiers cover 3.10-3.14, matching the CI
   matrix.
 - **Console script**: `internets = "internets:_entry"` - the sole entry

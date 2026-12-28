@@ -2683,7 +2683,7 @@ def _():
 def _():
     """The docs carry the version in prose, and nothing derived it.
 
-    docs/conf.py, README.md and four docs/*.md pages each hold a hand-edited
+    docs/conf.py, README.md, PRIVACY.md and seven docs pages each hold a hand-edited
     version string. A bump that misses one leaves the published documentation
     announcing the wrong release, which no build step notices. This is the
     enforcement half of that decision.
@@ -2700,12 +2700,13 @@ def _():
     stale = []
     for rel in ("README.md", "docs/conf.py", "docs/deployment.md",
                 "docs/configuration.md", "docs/providers.md",
-                "docs/security-model.md"):
+                "docs/security-model.md", "docs/executive.md", "PRIVACY.md",
+                "docs/internals/config.md", "docs/internals/ci-and-packaging.md"):
         path = root / rel
         if not path.exists():
             continue
-        for n, line in enumerate(path.read_text().splitlines(), 1):
-            if "Internets" not in line and "version" not in line and "release" not in line:
+        for n, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
+            if not re.search("internets|version|release", line, re.I):
                 continue
             # NOT \b\d: in "v5.0.0" the char before the digit is "v", a word
             # character, so there is no boundary and \b never matches. Guard on

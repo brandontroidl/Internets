@@ -1,4 +1,4 @@
-# Internets 5.0.0
+# Internets 6.0.0
 
 An async, modular IRC bot and multi-provider weather aggregator.
 

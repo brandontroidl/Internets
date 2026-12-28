@@ -1,6 +1,6 @@
 # Security model
 
-Internets 5.0.0. This page describes the security-relevant mechanisms of the bot,
+Internets 6.0.0. This page describes the security-relevant mechanisms of the bot,
 the boundaries they defend, and where they stop working. It is written to be read
 by someone conducting a security review, so it states limits as plainly as it
 states controls. Line-level mechanism lives in [the implementation reference](internals/index.md);
