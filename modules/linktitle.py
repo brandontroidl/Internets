@@ -60,7 +60,7 @@ _RE_CHALLENGE = re.compile(
     r"are you a robot|robot or human|verify(?:ing)? (?:that )?you are (?:a )?human|"
     r"security check(?:point)?|tiktok - make your day)[\s.!?]*(?:\| cloudflare)?", re.IGNORECASE)
 _RE_POST_TEXT = re.compile(r"<p\b[^>]*>(.*?)</p>", re.DOTALL | re.IGNORECASE)
-_RE_TAG = re.compile(r"<[^>]+>")
+_RE_TAG = re.compile(r"<[^<>]+>")
 _FETCH_TIMEOUT = 8
 _COOLDOWN = 3.0
 _DEDUP_TTL = 300.0

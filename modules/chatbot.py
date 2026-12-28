@@ -21,7 +21,7 @@ from pathlib import Path
 from . import _claude_intent as intent
 from ._chat_providers import ALIASES, PROVIDERS, ChatError, complete
 from ._claude_state import ClaudeState
-from .base import BotModule, cred, help_row, strip_ctrl
+from .base import BotModule, cred, help_row, in_slot, strip_ctrl
 
 log = logging.getLogger("internets.chatbot")
 
@@ -104,6 +104,7 @@ class ChatbotModule(BotModule):
 
         self.state = ClaudeState(Path(get("file", "chatbot.json")))
         self.state.load()
+        self.state.hidden = self._opted_out
         self._calls: deque[float] = deque()
         self._chimed: dict[str, float] = {}
         self._greeted_channel: dict[str, float] = {}
@@ -135,6 +136,7 @@ class ChatbotModule(BotModule):
         while True:
             await asyncio.sleep(_FLUSH_SECONDS)
             self.state.prune()
+            self.state.drop_hidden_lines()
             await asyncio.to_thread(self.state.save)
 
     # ── inbound ──────────────────────────────────────────────────────
@@ -240,16 +242,15 @@ class ChatbotModule(BotModule):
             _TASKS[kind].format(nick=nick))))
         lines = "\n".join(f"<{n}> {t}" for _, n, t in self.state.recent(channel, _CONTEXT))
         user = f"Recent channel lines, oldest first:\n{lines or '(none)'}"
-        async with self._sem:
-            try:
-                text = await asyncio.wait_for(asyncio.to_thread(
-                    complete, self._provider, self._key, self._model, system, user,
-                    self._url), 50)
-            except (ChatError, asyncio.TimeoutError) as e:
-                log.warning("chatbot: %s failed: %s", kind, str(e) or "timeout")
-                if kind == "reply":
-                    self.bot.privmsg(channel, f"{nick}: chatbot: {str(e) or 'timed out'}")
-                return
+        try:
+            text = await asyncio.wait_for(in_slot(
+                self._sem, complete, self._provider, self._key, self._model, system, user,
+                self._url), 50)
+        except (ChatError, asyncio.TimeoutError) as e:
+            log.warning("chatbot: %s failed: %s", kind, str(e) or "timeout")
+            if kind == "reply":
+                self.bot.privmsg(channel, f"{nick}: chatbot: {str(e) or 'timed out'}")
+            return
         # Collapse newlines before stripping, and drop a leading command
         # character so the model cannot drive other bots in the channel.
         text = strip_ctrl(" ".join(text.split()), _MAX_REPLY).lstrip("./!@ ")

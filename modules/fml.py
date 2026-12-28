@@ -36,7 +36,7 @@ _FML_ARTICLE = re.compile(
     r'class="[^"]*block text-blue-500[^"]*"[^>]*>(.*?)</a>',
     re.DOTALL,
 )
-_TAG_RE   = re.compile(r'<[^>]+>')
+_TAG_RE   = re.compile(r'<[^<>]+>')
 _WS_RE    = re.compile(r'\s+')
 
 

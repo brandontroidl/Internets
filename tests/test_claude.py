@@ -860,3 +860,24 @@ def test_paid_calls_have_an_hourly_limit(mod, monkeypatch):
     clock[0] += 3601
     asyncio.run(mod._converse("later", "later", "how are you?", typing=False))
     assert len(mod._client.calls) == 6
+
+
+@pytest.mark.parametrize("line,mask", [
+    (":erin!n@new.example JOIN #chan", "*!*@new.example"),
+    (":erin_!n@new.example NICK :erin", "*!*@new.example"),
+    (":erin!n@old.example NICK :gone", "erin!*@*"),
+])
+def test_skban_does_not_ban_the_last_holder_of_a_nick(mod, line, mask):
+    mod.on_raw(_line("erin", "#chan", "hi", host="old.example"))
+    mod.on_raw(line)
+    mod.bot.ops.add(("#chan", "op"))
+    asyncio.run(mod.cmd_skban("op", "#chan", "erin"))
+    assert mod.bot.raw[0] == f"MODE #chan +b {mask}"
+
+
+def test_opting_out_stops_new_settings_too(mod):
+    mod.bot._store.opted.add("erin")
+    for text in ("remember I like tea", "reply to me as a pirate", "use 12 hour time"):
+        sent, _ = _ask(mod, "erin", "#chan", text)
+        assert "opted out" in repr(sent) or not mod.state.prefs, text
+    assert not mod.state.facts and not mod.state.prefs and not mod.state.personas

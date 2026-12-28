@@ -50,7 +50,7 @@ _RE_QUOTE_HEADER = re.compile(r'<p\s+class="quote"[^>]*>(.*?)</p>',
 _RE_QUOTE_ID     = re.compile(r'#(\d+)')
 _RE_QUOTE_BODY   = re.compile(r'<p\s+class="qt"[^>]*>(.*?)</p>',
                               re.IGNORECASE | re.DOTALL)
-_RE_TAGS         = re.compile(r'<[^>]+>')
+_RE_TAGS         = re.compile(r'<[^<>]+>')
 _RE_LINE_BREAK   = re.compile(r'<br\s*/?>|\n')
 
 

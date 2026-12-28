@@ -352,7 +352,7 @@ def _entropy(arg: str) -> str:
     else:
         label = "very strong"
     # rough crack time at 1e10 guesses/sec, half the keyspace on average
-    guesses = 2 ** bits / 2
+    guesses = 2 ** min(bits, 1000) / 2   # a float ends at 2**1024
     seconds = guesses / 1e10
     crack = _human_time(seconds)
     return (f"len {len(pw)} :: pool {pool} :: ~{bits:.1f} bits :: {label} :: "
@@ -448,6 +448,8 @@ class EncodeModule(BotModule):
         "pw": "cmd_pw",
         "lorem": "cmd_lorem",
     }
+    # People test real passwords with these.
+    SECRET_ARGS = frozenset({"entropy", "hash"})
 
     def is_configured(self) -> bool:
         return True

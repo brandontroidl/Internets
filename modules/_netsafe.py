@@ -151,6 +151,13 @@ def _canonical(url: str) -> tuple[str, str]:
     return sent, host
 
 
+def _by_address(url: str, ip: str) -> tuple[str, str]:
+    """*url* with its host replaced by *ip*, and the Host header it needs."""
+    p = parse_url(url)
+    name = p.host if p.port is None else f"{p.host}:{p.port}"
+    return p._replace(host=f"[{ip}]" if ":" in ip else ip).url, name
+
+
 def url_is_safe(url: str) -> bool:
     """Scheme (http/https) + host validation for one URL - a pre-flight check
     for handing a user-supplied URL to a third party (e.g. a shortener)."""
@@ -210,6 +217,10 @@ class _Watched:
 
 
 class _WatchedAdapter(HTTPAdapter):
+    def __init__(self, tls_host: str | None = None) -> None:
+        self._tls_host = tls_host
+        super().__init__()
+
     @staticmethod
     def _use_watched(manager):
         manager.pool_classes_by_scheme = {
@@ -224,6 +235,8 @@ class _WatchedAdapter(HTTPAdapter):
         self._use_watched(self.poolmanager)
 
     def proxy_manager_for(self, *a, **k):
+        if self._tls_host:   # the URL has an address, the certificate a name
+            k.update(server_hostname=self._tls_host, assert_hostname=self._tls_host)
         manager = super().proxy_manager_for(*a, **k)
         self._use_watched(manager)
         return manager
@@ -254,19 +267,28 @@ def safe_open(method: str, url: str, ua: str, *, follow_redirects: bool = True,
             if session is not None:
                 session.close()
             session = requests.Session()
+            sent, headers = current, {"User-Agent": ua}
+            proxies = requests.utils.get_environ_proxies(current)
+            proxied = bool(requests.utils.select_proxy(current, proxies))
+            if proxied:
+                # A proxy looks names up itself, and could get another answer
+                # than the one checked here.  So it is given the address.
+                sent, headers["Host"] = _by_address(current, pinned)
             for scheme in ("http://", "https://"):
-                session.mount(scheme, _WatchedAdapter())
+                session.mount(scheme, _WatchedAdapter(
+                    host if proxied and current.startswith("https:") else None))
             # Pin this thread's DNS for the request: urllib3 will resolve `host`
             # to exactly `pinned` (the validated IP), so it cannot rebind to an
             # internal address.  Cleared right after the connection is made
             # (the body read reuses the established connection).
             # A configured proxy has to be looked up too, so the lock is off then.
-            _pin.strict = not requests.utils.get_environ_proxies(current)
+            _pin.strict = not proxied
             _pin.map = {host: pinned}
             _pin.watch = watch
             try:
-                resp = session.request(method, current, headers={"User-Agent": ua},
+                resp = session.request(method, sent, headers=headers, proxies=proxies,
                                        allow_redirects=False, timeout=timeout, stream=True)
+                resp.url = current
             finally:
                 _pin.map = {}
                 _pin.watch = None

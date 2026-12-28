@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import asyncio
 import datetime as _dt
+import functools
 import logging
 import random
 import re
@@ -24,7 +25,7 @@ from typing import Any
 
 from . import _claude_intent as intent
 from ._claude_state import ClaudeState, Conversations
-from .base import BotModule, cred, help_row, strip_ctrl
+from .base import BotModule, cred, help_row, in_slot, strip_ctrl
 
 log = logging.getLogger("internets.claude")
 
@@ -75,6 +76,7 @@ _FLUSH_SECONDS = 60
 _HOSTS_MAX = 2000
 
 _RE_LINE = re.compile(r"^:([^!\s]+)!([^@\s]+)@(\S+)\s+PRIVMSG\s+(\S+)\s+:(.*)$")
+_RE_MOVE = re.compile(r"^:([^!\s]+)![^@\s]+@(\S+)\s+(JOIN|NICK)\s+:?(\S+)")
 _RE_NICK = re.compile(r"^[A-Za-z\[\]\\`_^{|}][A-Za-z0-9\[\]\\`_^{|}-]{0,31}$")
 _RE_CHAN = re.compile(r"^[#&][^\s,\x07]{1,49}$")
 
@@ -257,6 +259,7 @@ class ClaudeModule(BotModule):
         self._ignored = self._set(get("ignored_nicks"))
         self.state = ClaudeState(Path(get("file", "claude.json") or "claude.json"))
         self.state.load()
+        self.state.hidden = self._opted_out
         self.convos = Conversations()
         self._sem = asyncio.Semaphore(_CONCURRENCY)
         self._waiting = 0
@@ -308,6 +311,7 @@ class ClaudeModule(BotModule):
         while True:
             await asyncio.sleep(_FLUSH_SECONDS)
             self.state.prune()
+            self.state.drop_hidden_lines()
             await asyncio.to_thread(self.state.save)
 
     @staticmethod
@@ -452,10 +456,9 @@ class ClaudeModule(BotModule):
         self._calls.append(now)
         self._waiting += 1
         try:
-            async with self._sem:
-                return await asyncio.to_thread(
-                    _complete_sync, self._client, self._model, payload, messages,
-                    search=search, max_chars=max_chars)
+            return await in_slot(self._sem, functools.partial(
+                _complete_sync, self._client, self._model, payload, messages,
+                search=search, max_chars=max_chars))
         finally:
             self._waiting -= 1
 
@@ -480,6 +483,12 @@ class ClaudeModule(BotModule):
 
     # ── inbound lines ────────────────────────────────────────────────
 
+    def _remember_host(self, nick: str, host: str) -> None:
+        self._hosts[nick.lower()] = host
+        self._hosts.move_to_end(nick.lower())
+        while len(self._hosts) > _HOSTS_MAX:
+            self._hosts.popitem(last=False)
+
     def on_raw(self, line: str) -> None:
         try:
             self._on_raw(line)
@@ -489,16 +498,21 @@ class ClaudeModule(BotModule):
     def _on_raw(self, line: str) -> None:
         m = _RE_LINE.match(line)
         if not m:
+            m = _RE_MOVE.match(line)
+            if m:
+                # A new holder of a nick may not have spoken yet: .skban must
+                # not use the last one's host.
+                nick, host, verb, arg = m.groups()
+                self._remember_host(arg if verb == "NICK" else nick, host)
+                if verb == "NICK" and arg.lower() != nick.lower():
+                    self._hosts.pop(nick.lower(), None)
             return
         nick, _user, host, target, text = m.groups()
         botnick = self._botnick()
         nl = nick.lower()
         if nl == botnick.lower() or nl in self._banned:
             return
-        self._hosts[nl] = host
-        self._hosts.move_to_end(nl)
-        while len(self._hosts) > _HOSTS_MAX:
-            self._hosts.popitem(last=False)
+        self._remember_host(nick, host)
         if not _is_channel(target) or not self._ai_on(target):
             return
         prefix = self.bot.cfg["bot"]["command_prefix"]
@@ -621,9 +635,10 @@ class ClaudeModule(BotModule):
                 return False
             out(nick, strip_ctrl(f"{it.target}: " + "; ".join(facts), _MAX_REPLY))
             return True
-        if it.kind in ("remember", "forget", "forget_all", "list_facts") \
-                and self._opted_out(nick) and it.kind != "forget_all":
-            say("you've opted out (.optin to undo), so I'm not keeping facts about you")
+        if self._opted_out(nick) and (
+                it.kind in ("remember", "forget", "list_facts", "timezone", "clock", "persona_user")
+                or (it.kind == "persona_channel" and not self._privileged(nick, where))):
+            say("you've opted out (.optin to undo), so I'm not keeping anything about you")
             return True
         if it.kind in ("remember", "forget", "forget_all", "list_facts") \
                 and not self.bot.owns_nick(nick, claim=True):

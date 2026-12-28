@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 import json as _json
 import logging
 import os
@@ -112,6 +113,28 @@ def resolve_public(host: str, port: int = 0) -> list:
         if ip_is_blocked(addr):
             raise ValueError("refusing non-public address")
     return infos
+
+
+async def in_slot(slots: asyncio.Semaphore, fn: Callable[..., Any], *args: Any) -> Any:
+    """Run blocking *fn* in a worker thread, holding one of *slots* until it ends.
+
+    ``async with slots: await to_thread(...)`` gives the slot back when the
+    caller times out, while the thread is still busy, so more run at once than
+    the semaphore allows.
+    """
+    await slots.acquire()
+
+    def done(f: asyncio.Future[Any]) -> None:
+        slots.release()
+        if not f.cancelled():
+            f.exception()   # seen, even if the caller has left
+    try:
+        job = asyncio.ensure_future(asyncio.to_thread(fn, *args))
+    except BaseException:
+        slots.release()
+        raise
+    job.add_done_callback(done)
+    return await asyncio.shield(job)
 
 
 class NotSaved(Exception):

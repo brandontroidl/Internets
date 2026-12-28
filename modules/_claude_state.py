@@ -23,7 +23,7 @@ import threading
 import time
 from collections import OrderedDict
 from pathlib import Path
-from typing import Any
+from typing import Any, Callable
 
 from .base import JsonFile, quarantine
 
@@ -56,6 +56,8 @@ class ClaudeState:
     def __init__(self, path: Path) -> None:
         self._path = path
         self.disk = JsonFile(path)
+        # True for a nick that opted out: what is stored is not used.
+        self.hidden: Callable[[str], bool] = lambda nick: False
         self._lock = threading.Lock()
         self._dirty = False
         self.facts: dict[str, list[str]] = {}
@@ -163,6 +165,8 @@ class ClaudeState:
         return len(removed)
 
     def get_facts(self, nick: str) -> list[str]:
+        if self.hidden(nick):
+            return []
         with self._lock:
             return list(self.facts.get(_k(nick), []))
 
@@ -174,6 +178,8 @@ class ClaudeState:
             self._dirty = True
 
     def get_pref(self, nick: str, key: str, default: Any = None) -> Any:
+        if self.hidden(nick):
+            return default
         with self._lock:
             return self.prefs.get(_k(nick), {}).get(key, default)
 
@@ -210,7 +216,8 @@ class ClaudeState:
         """Return (channel_persona, this_nick's_persona)."""
         with self._lock:
             entry = self.personas.get(_k(channel)) or {}
-            return entry.get("channel"), (entry.get("users") or {}).get(_k(nick))
+            mine = (entry.get("users") or {}).get(_k(nick))
+        return entry.get("channel"), None if self.hidden(nick) else mine
 
     # ── per-channel switches ─────────────────────────────────────────────
 
@@ -241,7 +248,21 @@ class ClaudeState:
             rows = list(self.backlog.get(_k(channel), []))
         if nick is not None:
             rows = [r for r in rows if _k(r[1]) == _k(nick)]
+        hidden = {n for n in {r[1] for r in rows} if self.hidden(n)}
+        rows = [r for r in rows if r[1] not in hidden]
         return [(r[0], r[1], r[2]) for r in rows[-limit:]]
+
+    def drop_hidden_lines(self) -> None:
+        """Delete what people who opted out said before they did."""
+        with self._lock:
+            nicks = {r[1] for rows in self.backlog.values() for r in rows}
+        hidden = {n for n in nicks if self.hidden(n)}
+        if not hidden:
+            return
+        with self._lock:
+            self.backlog = {c: kept for c, rows in self.backlog.items()
+                            if (kept := [r for r in rows if r[1] not in hidden])}
+            self._dirty = True
 
     def clear_backlog(self, channel: str) -> None:
         with self._lock:

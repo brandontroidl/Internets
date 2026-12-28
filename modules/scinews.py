@@ -227,7 +227,7 @@ _FEEDS: dict[str, tuple[str, set[str]]] = {
 }
 _TOPICS = sorted({t for _u, tags in _FEEDS.values() for t in tags})
 
-_TAG_RE = re.compile(r"<[^>]+>")
+_TAG_RE = re.compile(r"<[^<>]+>")
 
 
 def _clean(s: str) -> str:

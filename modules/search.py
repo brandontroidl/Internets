@@ -11,14 +11,15 @@ from .base import BotModule, fetch_json, help_row, strip_ctrl
 
 log = logging.getLogger("internets.search")
 
-_TAG_RE = re.compile(r"<[^>]+>")
-# DuckDuckGo HTML lite result extraction
+_TAG_RE = re.compile(r"<[^<>]+>")
+# DuckDuckGo HTML lite result extraction.  Each match stops at the next "<a", so
+# a page full of unclosed links takes one pass, not one pass per link.
 _DDG_RESULT_RE = re.compile(
-    r'<a\s+rel="nofollow"\s+class="result__a"\s+href="([^"]+)"[^>]*>\s*(.*?)\s*</a>',
+    r'<a\s+rel="nofollow"\s+class="result__a"\s+href="([^"]+)"[^<>]*>((?:(?!<a\s).)*?)</a>',
     re.DOTALL,
 )
 _DDG_SNIPPET_RE = re.compile(
-    r'<a\s+class="result__snippet"[^>]*>\s*(.*?)\s*</a>',
+    r'<a\s+class="result__snippet"[^<>]*>((?:(?!<a\s).)*?)</a>',
     re.DOTALL,
 )
 # DuckDuckGo redirect URL extraction
@@ -29,7 +30,7 @@ def _strip(s: str) -> str:
     # html.unescape can turn "&#1;" back into a raw C0 byte, so strip_ctrl
     # MUST run last - it is the canonical defense against IRC formatting/escape
     # injection in the result text spliced into a bot-attributed line.
-    return strip_ctrl(_TAG_RE.sub("", html.unescape(s)).strip())
+    return strip_ctrl(_TAG_RE.sub("", html.unescape(s[:4000])).strip())
 
 
 def _extract_ddg_url(href: str) -> str:

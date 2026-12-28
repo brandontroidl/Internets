@@ -28,8 +28,11 @@ def _strip_ctrl(s: str, max_len: int = 400) -> str:
 def _get_json(url: str, ua: str) -> dict | None:
     try:
         with requests.get(url, headers={"User-Agent": ua},
-                          timeout=8, stream=True) as r:
-            r.raise_for_status()
+                          timeout=8, stream=True, allow_redirects=False) as r:
+            # Plain HTTP: anyone on the way could answer, so do not go where
+            # the answer points.
+            if r.status_code != 200:
+                return None
             body = r.raw.read(_MAX_BODY_BYTES + 1, decode_content=True)
             if len(body) > _MAX_BODY_BYTES:
                 return None

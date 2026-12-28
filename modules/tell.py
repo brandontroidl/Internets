@@ -160,7 +160,7 @@ class TellModule(BotModule):
             display_to  = e.get("to", sender)
             try:
                 self.bot.privmsg(
-                    reply_target,
+                    sender if e.get("private") else reply_target,
                     f"{display_to}: {orig_sender} said at {_fmt_ts(ts)}: {msg}",
                 )
             except Exception as ex:
@@ -281,6 +281,8 @@ class TellModule(BotModule):
                 "msg":  message,
                 "ts":   now,
                 "to":   target_nick,
+                # Left in private, so delivered in private.
+                "private": not reply_to.startswith(("#", "&", "+", "!")),
             })
             self._tells[key] = queue
 

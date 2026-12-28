@@ -57,8 +57,11 @@ def _lookup_sync(target: str, ua: str) -> str:
             headers={"User-Agent": ua},
             timeout=10,
             stream=True,
+            allow_redirects=False,   # plain HTTP: anyone could send one
         ) as r:
             r.raise_for_status()
+            if r.status_code != 200:
+                return "lookup failed"
             # Bounded read: never accept more than _MAX_BODY_BYTES from upstream.
             body = r.raw.read(_MAX_BODY_BYTES + 1, decode_content=True)
             if len(body) > _MAX_BODY_BYTES:
