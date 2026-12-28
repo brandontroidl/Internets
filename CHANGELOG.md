@@ -202,6 +202,8 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Security
 
+- **`.say NickServ identify ...` no longer writes the password to the log and audit log.**
+  If you used it before, change that password.
 - **API keys no longer appear in the log when a request fails.** Older logs can still hold
   them: search yours for `api_key=` and `apiKey=`, and replace any key you find.
 - **`[claude] max_calls_per_hour` limits what the Claude module can spend.** The default is

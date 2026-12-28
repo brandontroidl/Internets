@@ -410,7 +410,9 @@ Two rotations in the same second get `-1`, `-2` added to the name.
 - **The raw argument of `.raw`.** That is the one command whose argument can
   carry an arbitrary credential-bearing protocol line (`identify <pw>`,
   `oper <name> <pw>`). The wire gets the full line; the echo, the log, and
-  the audit record all get the `redact_secrets()` copy.
+  the audit record all get the `redact_secrets()` copy. The same goes for the text
+  of `.say` and `.act` to a person, such as `.say NickServ identify ...`. Text said in a
+  channel is kept as it was.
 - **Cross-process serialization.** Stated as out of scope in the module
   docstring: one `threading.Lock` serializes writers within a process, there
   is no `flock`, and two processes writing the same file would interleave.

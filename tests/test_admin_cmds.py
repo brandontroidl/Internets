@@ -792,6 +792,17 @@ class TestSay:
         run(bot.cmd_say("alice", "#c", "#other hey there"))
         assert ("#other", "hey there") in bot.privmsgs
 
+    @pytest.mark.parametrize("cmd", ["cmd_say", "cmd_act"])
+    def test_a_login_is_sent_but_not_kept(self, bot, cmd, caplog):
+        kept = []
+        bot._audit = lambda *a: kept.append(a)
+        with caplog.at_level("INFO"):
+            run(getattr(bot, cmd)("alice", "alice", "NickServ identify hunter2hunter2"))
+            run(getattr(bot, cmd)("alice", "alice", "#c please pass the salt"))
+        assert "hunter2hunter2" in repr(bot.privmsgs)
+        assert "hunter2" not in repr(kept) + caplog.text
+        assert "pass the salt" in repr(kept)   # public anyway
+
     def test_invalid_target_with_comma(self, bot):
         run(bot.cmd_say("alice", "#c", "#a,#b message"))
         assert "invalid target" in bot.text()

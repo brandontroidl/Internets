@@ -690,6 +690,7 @@ class AdminCommandsMixin:
             self.preply(nick, reply_to, f"{nick}: invalid target - no spaces or commas allowed.")
             return
         self.privmsg(target, text)
+        text = _loggable(target, text)
         log.info(f".say by {nick} → {target}: {text!r}")
         self._audit(nick, "say", {"target": target, "text": text})
 
@@ -706,6 +707,7 @@ class AdminCommandsMixin:
             return
         # CTCP ACTION = wrap text in \x01ACTION ...\x01 inside a PRIVMSG.
         self.privmsg(target, f"\x01ACTION {text}\x01")
+        text = _loggable(target, text)
         log.info(f".act by {nick} → {target}: {text!r}")
         self._audit(nick, "act", {"target": target, "text": text})
 
@@ -1066,6 +1068,15 @@ class AdminCommandsMixin:
         # Log only the supplied reason (not the default placeholder).
         self._audit(nick, "shutdown", arg.strip() if arg else None)
         self.request_shutdown(reason)
+
+
+def _loggable(target: str, text: str) -> str:
+    """*text* as the log and the audit log may keep it.
+
+    A private message can be a login (``.say NickServ identify <pw>``).  A
+    channel message is public already and is kept as it was.
+    """
+    return text if target.startswith(("#", "&", "+", "!")) else redact_secrets(text)
 
 
 # ── Module-level helpers used by .help / .uptime / .stats / .audit / .fingerprint ──
