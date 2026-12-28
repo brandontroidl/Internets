@@ -77,6 +77,7 @@ class FakeBot(AdminCommandsMixin):
     def __init__(self):
         self._nick = "TestBot"
         self._authed = {}
+        self._admin_used = {}
         self._auth_fails = {}
         self._auth_lock = threading.Lock()
         self._mod_lock = threading.Lock()

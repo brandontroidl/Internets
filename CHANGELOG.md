@@ -198,6 +198,9 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Security
 
+- **An admin login ends when you leave the last channel you share with the bot.** If you
+  share none, it ends after 10 minutes without a command. Stay in a channel with the
+  bot and nothing changes.
 - **A `.cc` expression can no longer freeze the bot.** `round` takes at most 400 digits,
   and very large products are refused.
 - **Slow servers can no longer tie up the bot.** Requests to links have a 20 s limit in

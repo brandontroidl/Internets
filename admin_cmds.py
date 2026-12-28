@@ -69,6 +69,7 @@ class AdminCommandsMixin:
     # Provided by IRCBot - declared here for type checkers.
     _nick: str
     _authed: dict[str, str]
+    _admin_used: dict[str, float]
     _auth_fails: dict[str, tuple[int, float]]
     _auth_lock: Any
     _mod_lock: Any
@@ -255,6 +256,7 @@ class AdminCommandsMixin:
             with self._auth_lock:
                 self._auth_fails.pop(k, None)
                 self._authed[k] = hostmask
+                self._admin_used[k] = time.monotonic()
             self.preply(nick, reply_to, f"{nick}: authenticated.")
             log.info(f"Auth granted: {nick} ({hostmask})")
             # Never pass the password (or any derivative) as args.

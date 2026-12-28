@@ -176,12 +176,19 @@ binding each time. It is fail-closed:
 - Current hostmask differs from the bound one: deny and revoke.
 
 Only an exact match of a known current hostmask against the bound one grants.
-The hostmask cache is refreshed on PRIVMSG, JOIN, NICK, and account events, and
+The hostmask cache is refreshed on PRIVMSG, NICK, CHGHOST and account events, and
 dropped on QUIT. `.rehash` and SIGHUP both clear every session.
 
-A session is therefore a routing handle over a live hostmask check, not an
-authorization token in its own right. There is no session expiry by time: a
-session persists until deauth, a hostmask change, a rehash, or a restart.
+The server reports a QUIT only to people who share a channel with the one who left.
+`IRCBot._members` records who is in each channel, and a session depends on it:
+
+- While the admin shares a channel with the bot, the session does not expire.
+- When the admin parts or is kicked from the last shared channel, the session ends.
+- An admin who shares no channel, for example one who only uses private messages, is
+  logged out after `IRCBot._ADMIN_IDLE_S` (10 minutes) without a command.
+
+What remains: someone who takes the nick with an identical `user@host` within those 10
+minutes, after an admin who shared no channel has gone.
 
 ## 4. Authorization
 

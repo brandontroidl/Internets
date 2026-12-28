@@ -122,7 +122,7 @@ def test_login_works_while_the_worker_pool_is_full(monkeypatch):
         monkeypatch.setattr(admin_cmds, "get_hash", lambda: "scrypt$x")
         monkeypatch.setattr(admin_cmds, "verify_password", lambda p, h: p == "right")
         me = SimpleNamespace(
-            _auth_lock=threading.RLock(), _auth_fails={}, _authed={}, _nick="bot",
+            _auth_lock=threading.RLock(), _auth_fails={}, _authed={}, _admin_used={}, _nick="bot",
             _nick_hosts={"boss": "u@h"}, _AUTH_CLEANUP_THRESHOLD=9, _AUTH_LOCKOUT=300,
             _AUTH_MAX_FAILS=5, preply=lambda n, r, m: said.append(m), _audit=lambda *a: None)
         try:

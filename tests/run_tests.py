@@ -1302,6 +1302,7 @@ def _():
     # Simulate adding an admin (lowercase normalized) with hostmask
     bot._nick_hosts["admin"] = "admin@host"
     bot._authed["admin"] = "admin@host"
+    bot._admin_used["admin"] = time.monotonic()
     assert bot.is_admin("Admin")   # different case
     assert bot.is_admin("ADMIN")   # all caps
     assert bot.is_admin("admin")   # exact
@@ -1315,20 +1316,24 @@ def _():
     # verify-password window, re-created by cmd_auth) must NEVER grant admin -
     # otherwise a later nick-grabber inherits a nick-only admin session.
     bot._authed["a"] = "unknown"
+    bot._admin_used["a"] = time.monotonic()
     bot._nick_hosts["a"] = "a@host"
     assert not bot.is_admin("a")
     assert "a" not in bot._authed          # sentinel binding revoked on check
     # No current hostmask to compare against → deny (never grant nick-only).
     bot._authed["b"] = "b@host"
+    bot._admin_used["b"] = time.monotonic()
     bot._nick_hosts.pop("b", None)
     assert not bot.is_admin("b")
     # Changed hostmask (a different user now holds the nick) → deny and revoke.
     bot._authed["c"] = "c@old"
+    bot._admin_used["c"] = time.monotonic()
     bot._nick_hosts["c"] = "c@new"
     assert not bot.is_admin("c")
     assert "c" not in bot._authed
     # A current, matching hostmask still grants (regression guard).
     bot._authed["d"] = "d@host"
+    bot._admin_used["d"] = time.monotonic()
     bot._nick_hosts["d"] = "d@host"
     assert bot.is_admin("d")
 

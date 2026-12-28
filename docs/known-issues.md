@@ -80,3 +80,4 @@ Regression tests for the December entries are in `tests/test_known_issue_fixes.p
 | - | A few links to a slow server could stop logins and lookups, and keep the process from exiting | 2026-12-27 |
 | - | Many login attempts at once could use several gigabytes of memory | 2026-12-27 |
 | - | One `.cc` expression could freeze the bot | 2026-12-27 |
+| - | An admin login stayed valid after the admin left every shared channel, for anyone with the same nick and host | 2026-12-27 |

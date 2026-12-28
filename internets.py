@@ -190,6 +190,7 @@ class IRCBot(AdminCommandsMixin):
     _AUTH_CLEANUP_THRESHOLD = 50
     _AUTH_MAX_FAILS = 5
     _AUTH_LOCKOUT = 300
+    _ADMIN_IDLE_S = 600    # only for an admin who shares no channel with the bot
 
     # ── Network / timing constants (no magic numbers in code) ────────
     _READ_LIMIT          = 8192   # asyncio.open_connection buffer cap (bytes)
@@ -254,6 +255,9 @@ class IRCBot(AdminCommandsMixin):
         self._auth_lock      = threading.Lock()   # guards _authed AND _nick_hosts
         self._chanops_lock   = threading.Lock()   # guards _chanops
         self._authed: dict[str, str] = {}
+        self._admin_used: dict[str, float] = {}   # nick -> last use of the session
+        # Who is in each channel.  QUIT is only sent to people who share one.
+        self._members: dict[str, set[str]] = {}
         self._auth_fails: dict[str, tuple[int, float]] = {}
         self._nick: str    = NICKNAME
         self._chanops: dict[str, set[str]] = {}
@@ -395,12 +399,45 @@ class IRCBot(AdminCommandsMixin):
             # so a nick-only admin session re-created during the auth TOCTOU
             # outlived the admin's disconnect and any nick-grabber inherited it.)
             if current and stored != "unknown" and current == stored:
+                now = time.monotonic()
+                if self._idle_out_of_view(k, now):
+                    del self._authed[k]
+                    log.warning("Auth expired: %s was idle and shares no channel", nick)
+                    return False
+                self._admin_used[k] = now
                 return True
             if stored == "unknown" or (current and current != stored):
                 del self._authed[k]
                 log.warning("Auth revoked for %s: hostmask unverifiable or changed "
                             "(stored=%s current=%s)", nick, stored, current)
             return False
+
+    def _in_view(self, nick: str) -> bool:
+        """True if the server will tell the bot when *nick* quits."""
+        k = nick.lower()
+        return any(k in m for m in list(self._members.values()))
+
+    def _idle_out_of_view(self, k: str, now: float) -> bool:
+        used = self._admin_used.get(k)
+        return (used is None or now - used > self._ADMIN_IDLE_S) and not self._in_view(k)
+
+    def _drop_idle_admins(self) -> None:
+        now = time.monotonic()
+        with self._auth_lock:
+            for k in [k for k in self._authed if self._idle_out_of_view(k, now)]:
+                del self._authed[k]
+                log.warning("Auth expired: %s was idle and shares no channel", k)
+
+    def _left(self, channel: str, nick: str) -> None:
+        """*nick* left *channel*.  Ends an admin session the bot can no longer watch."""
+        k = nick.lower()
+        self._members.get(channel.lower(), set()).discard(k)
+        if self._in_view(k):
+            return
+        with self._auth_lock:
+            if self._authed.pop(k, None) is not None:
+                log.warning("Auth revoked: %s left the last shared channel - "
+                            "re-auth required", nick)
 
     def is_chanop(self, channel: str, nick: str) -> bool:
         # Called from to_thread workers; _chanops is mutated on the event
@@ -952,6 +989,7 @@ class IRCBot(AdminCommandsMixin):
         self._last_pong = time.monotonic()
         with self._chanops_lock:
             self._chanops = {}
+        self._members = {}
         # ISUPPORT tables are per-connection: a reconnect can land on a
         # different server, and keeping the previous one's CHANMODES/PREFIX
         # would misalign MODE parameters until a new 005 arrives.
@@ -972,6 +1010,7 @@ class IRCBot(AdminCommandsMixin):
     async def _keepalive(self) -> None:
         while True:
             await asyncio.sleep(self._PING_INTERVAL)
+            self._drop_idle_admins()
             # Dead-link detection: if the server hasn't answered any of our
             # recent PINGs the TCP connection is half-open - close the
             # transport to force a reconnect now instead of waiting out the
@@ -1010,6 +1049,7 @@ class IRCBot(AdminCommandsMixin):
         self.active_channels.discard(channel.lower())
         with self._chanops_lock:
             self._chanops.pop(channel.lower(), None)
+        self._members.pop(channel.lower(), None)
         self._save_channels()
         log.info(f"Left {channel}")
 
@@ -1210,6 +1250,7 @@ class IRCBot(AdminCommandsMixin):
                 for entry in names_str.split():
                     nc, is_op = parse_names_entry(entry, self._prefix_symbols)
                     if nc and is_op: ops.add(nc.lower())
+                    if nc: self._members.setdefault(chan, set()).add(nc.lower())
             return True
         m = self._RE_MODE.match(line)
         if m and m.group(1).startswith(("#", "&", "+", "!")):
@@ -1263,7 +1304,9 @@ class IRCBot(AdminCommandsMixin):
         if m:
             nick, hm, chan = m.group(1), m.group(2), m.group(3)
             if nick.lower() == self._nick.lower(): self._on_join(chan)
-            else: self._store.user_join(chan, nick, hm)
+            else:
+                self._store.user_join(chan, nick, hm)
+                self._members.setdefault(chan.lower(), set()).add(nick.lower())
             return True
         m = self._RE_PART.match(line)
         if m:
@@ -1274,22 +1317,25 @@ class IRCBot(AdminCommandsMixin):
                 with self._chanops_lock:
                     ops = self._chanops.get(chan.lower())
                     if ops: ops.discard(nick.lower())
+                self._left(chan, nick)
             return True
         m = self._RE_KICK.match(line)
         if m:
-            chan, nick = m.group(1), m.group(2)
+            chan, nick = m.group(1), m.group(2).lstrip(":")   # may be the last parameter
             if nick.lower() == self._nick.lower(): self._on_part(chan)
             else:
                 self._store.user_part(chan, nick)
                 with self._chanops_lock:
                     ops = self._chanops.get(chan.lower())
                     if ops: ops.discard(nick.lower())
+                self._left(chan, nick)
             return True
         m = self._RE_QUIT.match(line)
         if m:
             nl = m.group(1).lower(); self._store.user_quit(m.group(1))
             with self._chanops_lock:
                 for ops in self._chanops.values(): ops.discard(nl)
+            for members in self._members.values(): members.discard(nl)
             # User left the network: drop the cached hostmask (bounds
             # _nick_hosts growth) and revoke any admin session bound to
             # that nick - a later reconnector reusing the nick must
@@ -1321,6 +1367,8 @@ class IRCBot(AdminCommandsMixin):
             with self._chanops_lock:
                 for ops in self._chanops.values():
                     if ol in ops: ops.discard(ol); ops.add(nl)
+            for members in self._members.values():
+                if ol in members: members.discard(ol); members.add(nl)
             return True
         return False
 
