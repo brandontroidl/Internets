@@ -193,9 +193,9 @@ Four properties worth knowing as an administrator:
   tamper-*evident*, not tamper-proof against garbage fed in at write time; stripping
   at the producer is what keeps the rendered columns honest.
 - **Failed-auth auditing is capped.** Recording stops once a nick is locked out,
-  because the lockout branch audits nothing. A sustained flood therefore yields at
-  most five `auth_failed` records plus one `auth_lockout` record per nick per window,
-  and cannot churn the audit log through rotation to destroy older history.
+  because the lockout branch audits nothing. For all nicks together, at most 30 failures are
+  recorded in 10 minutes; the next record says how many were left out
+  (`not_recorded_before`), and the log has them all. So a flood cannot churn the audit log through rotation to destroy older history.
 
 Auditing is deliberately **fail-open at the caller**: `_audit()` catches every
 exception and degrades to a log warning, so an audit-store failure never blocks the

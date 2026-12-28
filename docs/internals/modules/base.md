@@ -409,6 +409,11 @@ the other.
 Four additions to the module contract. All are optional: a module that ignores
 them behaves exactly as before.
 
+### `in_slot(slots, fn, *args)`
+
+Runs blocking `fn` in a worker thread and holds one place in the semaphore `slots` until the
+thread is done, even if the caller has timed out. Used for the AI calls.
+
 ### `JsonFile` and `NotSaved`
 
 `JsonFile(path).save(snapshot)` writes what the function `snapshot` returns: atomic, 0600,

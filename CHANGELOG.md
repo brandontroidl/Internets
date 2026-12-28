@@ -123,6 +123,7 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- **The bot waits longer each time** a server accepts it and then drops it.
 - **A crash now exits with code 1**, so systemd restarts the bot, and saves its state first.
 - **`python -m secret_store migrate` can no longer lose `config.ini`** when the disk is full.
 - **Link titles work right after a reboot.** For the first five minutes of uptime every
@@ -202,6 +203,16 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Security
 
+- **New scrypt password hashes are eight times stronger.** They fell back to a weaker setting
+  without saying so. Yours still works; run `python hashpw.py` to replace it.
+- **Taking `password_hash` out of the config and running `.rehash` now really disables it.**
+- **A `%` in a password or key works.** One typed into `config.ini` used to block all logins.
+- **Opting out also covers what the AI modules had already stored.** Old lines are deleted, and
+  saved settings are not used until `.optin`.
+- **`.entropy` and `.hash` stay out of the log.** Older logs can hold what people tested.
+- Also: private tells arrive in private, `.skban` bans the current holder of a nick,
+  shadow-banned users cannot invite the bot, failed logins cannot flood the audit log, and
+  `.iss` and `.ipinfo` ignore redirects. The full list is in `docs/known-issues.md`.
 - **A hardened systemd unit ships in `deploy/internets.service`.** The bot cannot change its
   own code there, and is restarted if it stops working while still connected. It needs the
   code and the state in separate folders; `docs/deployment.md` says how to move.

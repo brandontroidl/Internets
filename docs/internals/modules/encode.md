@@ -77,7 +77,7 @@ through `strip_ctrl()` in its wrapper.
 
 No network, no filesystem, no secrets, no persistence. `secrets` (CSPRNG) backs
 `.pw` and `.ulid`. `.hash` intentionally offers md5/sha1 - it is a codec
-utility, not an auth path. Passwords submitted to `.entropy` transit IRC in the
+utility, not an auth path. The arguments of `.entropy` and `.hash` are kept out of the log. Passwords submitted to `.entropy` still transit IRC in the
 command itself (inherent to the medium; the bot adds no storage or logging of
 its own here). CPU is trivially bounded by the 400-char cap everywhere.
 

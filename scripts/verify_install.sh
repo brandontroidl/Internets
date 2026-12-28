@@ -128,34 +128,33 @@ cp "${ROOT}/config.ini.example" "${TMPDIR_VENV}/config.ini"
 echo "[verify] import + version smoke test (from outside the repo)"
 python -c "import internets, sys; print('internets', internets.__version__); assert internets.__version__"
 
-echo "[verify] every declared top-level module imports from the wheel"
-python - <<'PY'
+echo "[verify] the wheel has every module in the source tree"
+ROOT="${ROOT}" python - <<'PY'
 import importlib
+import os
 import sys
+from importlib.metadata import distribution
+from pathlib import Path
 
-# Anything imported at module scope by the entry path must be in the wheel.
-REQUIRED = [
-    "internets", "config", "botlog", "admin_cmds", "console", "sender",
-    "store", "protocol", "hashpw", "secret_store",
-    "audit_log", "process_lock", "metrics",
-]
-missing = []
-for name in REQUIRED:
-    try:
-        importlib.import_module(name)
-    except ModuleNotFoundError as e:
-        # Only a missing module ITSELF is a packaging failure; a missing
-        # optional third-party dep is a different problem and not this gate's.
-        if e.name == name:
-            missing.append(name)
-    except Exception:
-        # Imported fine, then failed on config/runtime state. Packaging is OK.
-        pass
+root = Path(os.environ["ROOT"])
+shipped = {str(f).replace("\\", "/") for f in distribution("internets-irc").files or ()}
+top = [p.name for p in root.glob("*.py")]
+nested = [p.relative_to(root).as_posix() for d in ("modules", "weather_providers")
+          for p in (root / d).rglob("*.py") if "__pycache__" not in p.parts]
+assert len(top) > 10 and len(nested) > 50, "looked in the wrong place"
+missing = sorted(set(top + nested) - shipped)
 if missing:
     print(f"[verify] NOT PACKAGED: {', '.join(missing)}")
-    print("[verify] add them to [tool.setuptools] py-modules in pyproject.toml")
+    print("[verify] see [tool.setuptools] in pyproject.toml")
     sys.exit(1)
-print(f"[verify] all {len(REQUIRED)} top-level modules present in the wheel")
+for name in top:
+    try:
+        importlib.import_module(name[:-3])
+    except ModuleNotFoundError as e:
+        # A missing optional third-party package is not a packaging failure.
+        if f"{e.name}.py" in top:
+            raise
+print(f"[verify] all {len(top) + len(nested)} modules are in the wheel")
 PY
 
 echo "[verify] console entry point resolves"

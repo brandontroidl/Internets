@@ -571,6 +571,9 @@ of plus or minus 25 percent, floored at zero:
 | 4 | 240 s | 180 - 300 s |
 | 5+ | 300 s (cap) | 225 - 375 s |
 
+The attempt count carries over when a connection lasted less than 10 minutes
+(`_STABLE_LINK_S`), so a server that accepts the bot and drops it is retried ever more slowly.
+
 `_backoff()` is kept deterministic so the schedule can be asserted exactly in tests;
 jitter lives only in the wrapper. Decorrelated jitter was considered and rejected
 because it compounds state across attempts. `attempt` resets to 0 at the start of

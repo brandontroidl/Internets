@@ -202,6 +202,11 @@ The permission gate described under Security. Pure check, no side effects; the r
 string doubles as the operator-facing remediation hint
 (``run `chmod 600 ...` ``).
 
+#### `Interpolation` (`before_get`)
+
+The usual `configparser` `%` rules, except that a value they cannot read is used as written.
+`config.py` uses it too. `set_value()` writes `%` as `%%`, so every value reads back exactly.
+
 #### `migrate(config_path=Path("config.ini"), *, scrub=True) -> dict[str, str]`
 
 For every entry in `CONFIG_LOCATIONS`, reads `parser.get(section, key)` from

@@ -103,3 +103,21 @@ Regression tests for the December entries are in `tests/test_known_issue_fixes.p
 | - | An older save still in progress could bring back erased data in `seen`, `tell`, `claude` and `chatbot` (item 12 was only half fixed) | 2026-12-28 |
 | - | The documented systemd unit let the bot change its own code and reach most of the system | 2026-12-28 |
 | - | Nothing noticed a bot that stayed connected but had stopped working | 2026-12-28 |
+| - | New scrypt password hashes used N=2^14 instead of the documented 2^17 | 2026-12-28 |
+| - | A password hash removed from the config still worked after `.rehash` | 2026-12-28 |
+| - | A `%` in a secret made it unreadable, and one typed into `config.ini` by hand blocked every login | 2026-12-28 |
+| - | `migrate` and `delete` left `name: value` lines in place | 2026-12-28 |
+| - | Failed logins from many nicks could push older records out of the audit log | 2026-12-28 |
+| - | `.skban` could ban the previous holder of a nick | 2026-12-28 |
+| - | A shadow-banned user could still invite the bot | 2026-12-28 |
+| - | `.entropy` and `.hash` wrote the text to the log, and `.entropy` failed on long input | 2026-12-28 |
+| - | The AI modules still used stored lines and settings of someone who had opted out | 2026-12-28 |
+| - | A tell left in private was delivered in the channel | 2026-12-28 |
+| - | With a proxy configured, a link could be checked against one address and fetched from another | 2026-12-28 |
+| - | `.iss` and `.ipinfo` followed redirects received over plain HTTP | 2026-12-28 |
+| - | A hostile search result page could keep a worker busy for minutes | 2026-12-28 |
+| - | More than three AI calls could run at once after timeouts | 2026-12-28 |
+| - | The bot kept reconnecting every 15 seconds to a server that accepted and then dropped it | 2026-12-28 |
+| - | The packaging check compared the wheel with a fixed list, so a new module could be missing | 2026-12-28 |
+| - | `.bak` files, the `config.ini` temp file and a new audit key followed a planted symlink | 2026-12-28 |
+| - | Text inside a server line, such as a MOTD, could be read as something a user said | 2026-12-28 |

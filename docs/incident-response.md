@@ -397,7 +397,8 @@ Brute-force shape: `_AUTH_MAX_FAILS = 5` within `_AUTH_LOCKOUT = 300` seconds,
 keyed on the **lowercased nick**, not the hostmask. An attacker who changes nick
 gets a fresh five-attempt budget each time, so a burst of `auth_failed` records
 under many different actors is the signature to look for, not a rising counter
-under one.
+under one. Above 30 in 10 minutes, look at `not_recorded_before` in the next record, and at
+`Failed auth` lines in the log.
 
 ### Immediate containment
 

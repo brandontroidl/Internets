@@ -403,7 +403,8 @@ URL is fetched (`probe`, `scinews`):
   the duration of the request, closing the resolve-to-connect TOCTOU that a
   plain check-then-fetch leaves open. Until the connection is made, the thread cannot
   look up any other name or address, so a parser difference fails instead of
-  connecting. That lock is off when a proxy is configured, because the proxy has to be
+  connecting. With a proxy configured, the proxy is given the checked address instead of the name,
+  and the certificate is still checked against the name. That lock is off then, because the proxy has to be
   looked up. The real hostname is kept, so SNI, `Host`,
   and certificate verification work normally.
 - Every redirect hop is re-parsed, re-validated, and re-pinned. The hop limit is

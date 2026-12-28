@@ -390,12 +390,16 @@ every stored channel, not just the active ones.
 
 `.optout` adds your nick to a list of opt-outs in `identity.json`
 (`store.py - Store.set_opt_out()`). Verified against every consumer in the
-repository, it gates exactly two things:
+repository, it does this:
 
 - Another user cannot look up your saved location with `.w -n <yournick>`
   (`modules/weather.py`).
 - The `seen` module stops recording you, answers "never seen" if someone asks,
   and deletes your existing entry at its next flush (`modules/seen.py`).
+
+The `claude` and `chatbot` modules stop recording you, and delete your earlier channel lines
+within a few minutes. Facts, your timezone and personas you set are not used while you are
+opted out, and come back with `.optin`.
 
 It does **not** stop core channel tracking. Rows keep accruing in `users.json`.
 Opt-out limits disclosure; it does not stop
