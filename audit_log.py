@@ -165,7 +165,7 @@ class AuditLog:
         try:
             self._key_path.parent.mkdir(parents=True, exist_ok=True)
             fd = os.open(str(self._key_path),
-                         os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+                         os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
             with os.fdopen(fd, "w", encoding="ascii") as f:
                 f.write(key.hex())
             if os.name != "nt":

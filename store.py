@@ -247,12 +247,19 @@ class Store:
                 # the write (p stays intact until os.replace).
                 if p.exists():
                     try:
-                        bak = str(p) + ".bak"
-                        bfd = os.open(bak, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
-                        with os.fdopen(bfd, "wb") as bf:
-                            if os.name != "nt":
-                                os.chmod(bak, 0o600)   # an existing, looser copy
-                            bf.write(p.read_bytes())
+                        # Replaced, not written into: the old one could be a
+                        # symlink, or readable by others.
+                        bfd, btmp = tempfile.mkstemp(dir=str(p.parent), suffix=".tmp")
+                        try:
+                            with os.fdopen(bfd, "wb") as bf:
+                                bf.write(p.read_bytes())
+                            os.replace(btmp, str(p) + ".bak")
+                        except OSError:
+                            try:
+                                os.unlink(btmp)
+                            except OSError:
+                                pass
+                            raise
                     except OSError as e:
                         log.warning(f"Store backup {p}: {e!r}")
                 os.replace(tmp_path, p)

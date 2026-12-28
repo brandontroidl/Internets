@@ -18,6 +18,7 @@ See modules/base.py for the interface.
 from __future__ import annotations
 
 import asyncio
+import collections
 import concurrent.futures
 import ssl
 import re
@@ -202,9 +203,12 @@ class IRCBot(AdminCommandsMixin):
     _WORKER_THREADS      = 32     # blocking calls that may run at once
     _NICKSERV_TICK       = 0.25   # seconds between identify polls
     _SHUTDOWN_DRAIN_S    = 2.0    # grace period for sender to flush QUIT
+    _STABLE_LINK_S       = 600    # a connection this old resets the backoff
     _UNEXPECTED_SLEEP_S  = 5.0    # back-off on unexpected main-loop errors
 
     # Precompiled regex for _process() hot path.
+    # A nick has no spaces.  Without that, a server line whose text contains
+    # "x!y PRIVMSG #a :.cmd" (a MOTD, a topic) reads as something a user said.
     _RE_CAP       = re.compile(r"(?::\S+ )?CAP \S+ (\S+)(?: :?(.*))?")
     _RE_903       = re.compile(r":\S+ 903 ")
     _RE_SASL_FAIL = re.compile(r":\S+ (?:902|904|905) ")
@@ -219,16 +223,16 @@ class IRCBot(AdminCommandsMixin):
     _RE_381       = re.compile(r":\S+ 381 ")
     _RE_491       = re.compile(r":\S+ 491 ")
     _RE_900       = re.compile(r":\S+ 900 ")
-    _RE_NOTICE    = re.compile(r":([^!]+)!\S+ NOTICE \S+ :(.*)")
+    _RE_NOTICE    = re.compile(r":([^!\s]+)!\S+ NOTICE \S+ :(.*)")
     _RE_353       = re.compile(r":\S+ 353 \S+ [=*@] (\S+) :(.*)")
     _RE_MODE      = re.compile(r":\S+ MODE (\S+) ([+-]\S+)(.*)")
-    _RE_CHGHOST   = re.compile(r":([^!]+)![^@]+@\S+ CHGHOST (\S+) (\S+)")
-    _RE_ACCOUNT   = re.compile(r":([^!]+)![^@]+@\S+ ACCOUNT (\S+)")
-    _RE_INVITE    = re.compile(r":([^!]+)![^@]+@\S+ INVITE \S+ :?(\S+)")
-    _RE_JOIN      = re.compile(r":([^!]+)!(\S+) JOIN :?(\S+)(?:\s+\S+)?")
-    _RE_PART      = re.compile(r":([^!]+)![^@]+@\S+ PART :?(\S+)")
+    _RE_CHGHOST   = re.compile(r":([^!\s]+)![^@]+@\S+ CHGHOST (\S+) (\S+)")
+    _RE_ACCOUNT   = re.compile(r":([^!\s]+)![^@]+@\S+ ACCOUNT (\S+)")
+    _RE_INVITE    = re.compile(r":([^!\s]+)![^@]+@\S+ INVITE \S+ :?(\S+)")
+    _RE_JOIN      = re.compile(r":([^!\s]+)!(\S+) JOIN :?(\S+)(?:\s+\S+)?")
+    _RE_PART      = re.compile(r":([^!\s]+)![^@]+@\S+ PART :?(\S+)")
     _RE_KICK      = re.compile(r":\S+ KICK (\S+) (\S+)")
-    _RE_QUIT      = re.compile(r":([^!]+)![^@]+@\S+ QUIT")
+    _RE_QUIT      = re.compile(r":([^!\s]+)![^@]+@\S+ QUIT")
     # The user@host half of the prefix is OPTIONAL (RFC 2812: prefix is
     # `nick [ [ "!" user ] "@" host ]`).  Some servers send a bare-nick prefix
     # for a self / services-driven nick change, e.g. `:Guest43341 NICK
@@ -236,7 +240,7 @@ class IRCBot(AdminCommandsMixin):
     # never learned its own new nick, stopped recognising PMs to it, and
     # silently ignored every prefix-less PM command (`.raw ...`) thereafter.
     _RE_NICK      = re.compile(r":([^!\s]+)(?:!(\S+))? NICK :?(\S+)")
-    _RE_PRIVMSG   = re.compile(r":([^!]+)!(\S+) PRIVMSG (\S+) :(.*)")
+    _RE_PRIVMSG   = re.compile(r":([^!\s]+)!(\S+) PRIVMSG (\S+) :(.*)")
     _RE_USER_MSG  = re.compile(r":([^!\s]+)!(\S+) PRIVMSG ")
     _RE_MOTD      = re.compile(r":\S+ (?:376|422) ")
     _CHAN_RE      = re.compile(r"^[#&+!][^\s,\x07]{1,49}$")
@@ -261,6 +265,8 @@ class IRCBot(AdminCommandsMixin):
         # Who is in each channel.  QUIT is only sent to people who share one.
         self._members: dict[str, set[str]] = {}
         self._auth_fails: dict[str, tuple[int, float]] = {}
+        self._auth_audited: collections.deque[float] = collections.deque()
+        self._auth_unaudited = 0
         self._nick: str    = NICKNAME
         self._chanops: dict[str, set[str]] = {}
         self._last_pong: float = 0.0   # monotonic ts of last inbound PONG
@@ -284,6 +290,8 @@ class IRCBot(AdminCommandsMixin):
         # ── stats counters surfaced via .stats / .uptime ────────────
         self._stats_boot_ts:    float        = time.time()
         self._stats_connect_ts: float | None = None
+        self._connected_at = float("-inf")
+        self._short_links = 0     # connections in a row that did not last
         self._stats_cmd_count:  int          = 0
         self._stats_msg_in:     int          = 0
         self._stats_msg_out:    int          = 0
@@ -1031,6 +1039,7 @@ class IRCBot(AdminCommandsMixin):
         self._sender = Sender(self._loop, on_drop=self._bump_dropped_metric)
         self._sender.start(self._writer)
         self._stats_connect_ts = time.time()
+        self._connected_at = time.monotonic()
         _LOG_CONN.info("event=connect_ok host=%s port=%d", SERVER, PORT)
         # Per-connection module state (presence, membership) is stale after a
         # reconnect; tell modules to rebuild rather than trust what they held.
@@ -1065,6 +1074,9 @@ class IRCBot(AdminCommandsMixin):
 
     def _on_invite(self, nick: str, channel: str) -> None:
         if not self._CHAN_RE.match(channel): return
+        if self.is_shadow_banned(nick):
+            log.debug("shadow-banned invite dropped")
+            return
         now = time.time()
         if now - self._last_invite_time < self._INVITE_COOLDOWN: return
         self._last_invite_time = now
@@ -1638,7 +1650,12 @@ class IRCBot(AdminCommandsMixin):
                     _LOG_CONN.critical(
                         "event=reconnect_aborted reason=auth_failed err=%s", e)
                     break
-                attempt = 0
+                # A server that accepts and then drops the bot is failing too: keep
+                # waiting longer until a connection has lasted.
+                if time.monotonic() - self._connected_at >= self._STABLE_LINK_S:
+                    self._short_links = 0
+                attempt = self._short_links
+                self._short_links += 1
                 while not self._stop.is_set():
                     delay = _backoff_jittered(attempt)
                     _LOG_CONN.warning(

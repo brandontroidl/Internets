@@ -19,6 +19,7 @@ import json
 import sys
 import threading
 import time
+from collections import deque
 from pathlib import Path
 
 import pathlib
@@ -79,6 +80,7 @@ class FakeBot(AdminCommandsMixin):
         self._authed = {}
         self._admin_used = {}
         self._auth_fails = {}
+        self._auth_audited, self._auth_unaudited = deque(), 0
         self._auth_lock = threading.Lock()
         self._mod_lock = threading.Lock()
         self._nick_hosts = {}

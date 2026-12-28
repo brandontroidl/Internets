@@ -11,6 +11,7 @@ import asyncio
 import re
 import time
 import logging
+from collections import deque
 from concurrent.futures import ThreadPoolExecutor
 from typing import Any
 
@@ -76,6 +77,11 @@ class AdminCommandsMixin:
     _nick_hosts: dict[str, str]
     _modules: dict[str, Any]
     _commands: dict[str, tuple[str, str]]
+
+    _auth_audited: deque[float]     # when a failed login was last audited
+    _auth_unaudited: int            # how many were not, since then
+    _AUTH_AUDIT_WINDOW = 600        # seconds
+    _AUTH_AUDIT_MAX = 30            # failed logins audited per window
 
     _AUTH_CLEANUP_THRESHOLD: int
     _AUTH_MAX_FAILS: int
@@ -289,9 +295,21 @@ class AdminCommandsMixin:
             # args carries the counter only - never the password, its length,
             # or any derivative, since this record is durable and readable via
             # `.audit`.
-            await asyncio.to_thread(
-                self._audit, nick, "auth_failed",
-                {"fails": new, "max": self._AUTH_MAX_FAILS})
+            # The cap above is per nick, and nicks are free: so there is one
+            # for everybody together as well.  The log still has every attempt.
+            t = time.monotonic()
+            recent = self._auth_audited
+            while recent and t - recent[0] >= self._AUTH_AUDIT_WINDOW:
+                recent.popleft()
+            if len(recent) >= self._AUTH_AUDIT_MAX:
+                self._auth_unaudited += 1
+                return
+            recent.append(t)
+            args = {"fails": new, "max": self._AUTH_MAX_FAILS}
+            if self._auth_unaudited:
+                args["not_recorded_before"] = self._auth_unaudited
+                self._auth_unaudited = 0
+            await asyncio.to_thread(self._audit, nick, "auth_failed", args)
             if new >= self._AUTH_MAX_FAILS:
                 # The transition into lockout, recorded once.
                 await asyncio.to_thread(
