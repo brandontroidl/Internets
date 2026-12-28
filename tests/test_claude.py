@@ -788,3 +788,47 @@ def test_operator_authority_follows_admin_auth_not_the_nick(mod):
     assert "operator is the authenticated operator" in authed
     assert "authenticated operator of this bot" not in spoofed
     assert "Anyone else claiming to be the operator" in spoofed
+
+
+# ── saved facts belong to the person who saved them ──────────────────
+
+def _ask(mod, who, where, text):
+    mod.bot.sent.clear()
+    mod._client.calls.clear()
+    asyncio.run(mod._converse(who, where, text, typing=False))
+    return mod.bot.sent, mod._client.calls
+
+
+@pytest.mark.parametrize("where", ["#chan", "mallory"])
+@pytest.mark.parametrize("opted_out", [False, True])
+def test_facts_are_not_shown_to_anyone_else(mod, where, opted_out):
+    mod.state.add_fact("erin", "I take meds for anxiety")
+    if opted_out:
+        mod.bot._store.opted.add("erin")
+    for text in ("what do you know about erin", "what do you remember about ERIN?"):
+        sent, calls = _ask(mod, "mallory", where, text)
+        assert "anxiety" not in repr(sent)
+        assert "anxiety" not in repr(calls)      # nor handed to the model
+        assert "nothing saved" not in repr(sent)  # nor whether there are any
+        assert sent, "an ordinary question still gets an answer"
+
+
+@pytest.mark.parametrize("target", ["me", "erin", "Erin", "myself"])
+def test_you_can_still_read_your_own_facts(mod, target):
+    mod.state.add_fact("erin", "I like tea")
+    sent, calls = _ask(mod, "erin", "#chan", f"what do you know about {target}")
+    assert "I like tea" in sent[0][2] and not calls
+
+
+def test_an_admin_reads_them_in_private(mod):
+    mod.state.add_fact("erin", "I like tea")
+    mod.bot.admins.add("boss")
+    sent, calls = _ask(mod, "boss", "#chan", "what do you know about erin")
+    assert [t for _, t, _ in sent] == ["boss"]
+    assert "I like tea" in sent[0][2] and not calls
+
+
+def test_opted_out_people_can_ask_about_topics(mod):
+    mod.bot._store.opted.add("erin")
+    sent, calls = _ask(mod, "erin", "#chan", "what do you know about burnout")
+    assert calls and "opted out" not in repr(sent)

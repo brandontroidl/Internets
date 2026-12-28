@@ -74,7 +74,7 @@ of the line, so talk *about* the bot is ignored; `off` answers any mention.
 |---|---|
 | `remember <fact>` | saves a fact, 5 to 300 characters, at most 50 per nick; "remember when/how/that..." is conversation |
 | `forget <text>` / `forget everything` | removes the best fuzzy match, or all your facts |
-| `what do you remember about me` / `... about <nick>` | lists saved facts |
+| `what do you remember about me` | lists your saved facts. About anyone else it is an ordinary question to the model, which is not given their facts; an admin gets them by PM |
 | `reply as a pirate`, `from now on be ...` | persona: channel-wide from an op or admin, otherwise yours only |
 | `reply to me as ...` | your persona in this channel |
 | `speak to <nick> like ...` | someone else's persona; op or admin only |

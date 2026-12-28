@@ -198,6 +198,8 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Security
 
+- **Facts you ask Claude to remember are listed only for you.** Anyone could ask what the
+  bot knew about someone else. An admin still can, by PM.
 - **Changing nick no longer drops your opt-out from the old name.** `.w -n` showed the
   saved location again, and `.seen` answered. Anyone who opted out and has changed nick
   since should run `.optout` once more under each name.

@@ -57,7 +57,7 @@ below is written 0600 (owner-only).
 | Your pending reminders | Fired at the time you asked for | `reminders.json` |
 | Your registered Steam ID | So `.steam` works with no argument | `steamids.json` |
 | The last 100 lines of each AI-enabled channel, yours included | Recaps, chime-ins, and `.scheck` | `claude.json` |
-| Facts you asked the bot to remember, your timezone, personas | Used in the bot's replies to you | `claude.json` |
+| Facts you asked the bot to remember, your timezone, personas | Used in the bot's replies to you. Only you, whoever holds your nick, and the bot's admins can list them | `claude.json` |
 | Shadow-ban entries (set by an admin) | Moderation: your commands are then silently ignored | `shadow_bans.json` |
 | Admin actions (and op kicks via `.skick`/`.skban`), with the actor's nick and hostmask | Tamper-evident accountability for privileged commands | `audit.log` |
 | Every command you run, with your nick, hostmask, and the text you passed it | Operational logging | `internets.log` |

@@ -602,6 +602,15 @@ class ClaudeModule(BotModule):
         dest = where if _is_channel(where) else nick
         say = lambda msg: out(dest, f"{nick}: {msg}")  # noqa: E731
 
+        if it.kind == "list_facts" and it.target.lower() not in ("me", "myself", nick.lower()):
+            # Facts belong to whoever saved them.  Anyone else gets an ordinary
+            # answer, which never says whether there are any; an admin gets
+            # them by PM, not in the channel.
+            facts = self.state.get_facts(it.target) if self.bot.is_admin(nick) else []
+            if not facts:
+                return False
+            out(nick, strip_ctrl(f"{it.target}: " + "; ".join(facts), _MAX_REPLY))
+            return True
         if it.kind in ("remember", "forget", "forget_all", "list_facts") \
                 and self._opted_out(nick) and it.kind != "forget_all":
             say("you've opted out (.optin to undo), so I'm not keeping facts about you")
@@ -622,14 +631,9 @@ class ClaudeModule(BotModule):
             say(f"forgot: {gone}" if gone else "didn't find anything like that")
             return True
         if it.kind == "list_facts":
-            who = nick if it.target.lower() in ("me", "myself") else it.target
-            if not _RE_NICK.match(who):
-                return False
-            facts = self.state.get_facts(who)
-            if not facts:
-                say(f"nothing saved for {who}")
-            else:
-                say(strip_ctrl(f"{who}: " + "; ".join(facts), _MAX_REPLY))
+            facts = self.state.get_facts(nick)
+            say(strip_ctrl("; ".join(facts), _MAX_REPLY) if facts
+                else "nothing saved for you")
             return True
         if it.kind.startswith("persona"):
             return self._persona(nick, where, it, say)

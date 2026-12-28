@@ -82,3 +82,4 @@ Regression tests for the December entries are in `tests/test_known_issue_fixes.p
 | - | One `.cc` expression could freeze the bot | 2026-12-27 |
 | - | An admin login stayed valid after the admin left every shared channel, for anyone with the same nick and host | 2026-12-27 |
 | - | Changing nick removed an opt-out from the old name, which exposed the location saved under it | 2026-12-27 |
+| - | Anyone could list the facts Claude had saved about someone else | 2026-12-27 |
