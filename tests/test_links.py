@@ -68,3 +68,58 @@ def test_abuseipdb_badge(monkeypatch, status, svg, want):
                            raw=SimpleNamespace(read=lambda *a, **k: svg))
     monkeypatch.setattr(linktitle, "safe_open", lambda *a, **k: nullcontext(resp))
     assert linktitle._fetch_abuseipdb_user("7", "ua") == want
+
+
+@pytest.mark.parametrize("url,want", [
+    ("https://stackoverflow.com/questions/11227809/why-is-sorting-faster",
+     "stackoverflow.com: why is sorting faster (from the link)"),
+    ("https://www.nytimes.com/2026/12/22/movies/clint-eastwood-dead.html",
+     "nytimes.com: clint eastwood dead (from the link)"),
+    ("https://n.example/a-big-story-12345678-a1b2c3d4e5", "n.example: a big story (from the link)"),
+    ("https://n.example/top-10-lists-of-2026", "n.example: top 10 lists of 2026 (from the link)"),
+    ("https://n.example/one-two%0d%0aQUIT-three", "n.example: one two QUIT three (from the link)"),
+    ("https://www.abuseipdb.com/user/185881", None),
+    ("https://n.example/about-us", None),
+    ("https://n.example/", None)])
+def test_slug_title(url, want):
+    assert linktitle._slug_title(url) == want
+
+
+def _page(monkeypatch, status, body):
+    from contextlib import nullcontext
+    from types import SimpleNamespace
+    url = "https://www.site.example/news/a-big-story"
+    resp = SimpleNamespace(status_code=status, headers={"content-type": "text/html"},
+                           url=url, raw=SimpleNamespace(read=lambda *a, **k: body))
+    monkeypatch.setattr(linktitle, "safe_open", lambda *a, **k: nullcontext(resp))
+    return linktitle._fetch_title_sync(url, "ua")
+
+
+@pytest.mark.parametrize("status,title,want", [
+    (200, b"Real Title", "Real Title"),
+    (200, b"Access denied by design: a history", "Access denied by design: a history"),
+    (200, b"Just a moment...", "site.example: a big story (from the link)"),
+    (200, b"Attention Required! | Cloudflare", "site.example: a big story (from the link)"),
+    (200, b"Site", "site.example: a big story (from the link)"),
+    (403, b"x", "site.example: a big story (from the link)"),
+    (404, b"x", None), (500, b"x", None)])
+def test_fallback_only_when_the_site_refuses(monkeypatch, status, title, want):
+    assert _page(monkeypatch, status, b"<title>" + title + b"</title>") == want
+
+
+@pytest.mark.parametrize("data,want", [
+    ({"title": "A post", "author_name": "al"}, "A post | by al"),
+    ({"title": "Headline"}, "Headline"),
+    ({"title": "Headline", "author_name": "By Al B"}, "Headline | by Al B"),
+    ({"title": "Song by Al", "author_name": "Al"}, "Song by Al"),
+    ({"html": '<blockquote><p lang="en">hi &amp; <a href="x">bye</a><br>now</p>', "author_name": "al"},
+     "hi & bye now | by al"),
+    ({"author_name": "al"}, None), ([], None)])
+def test_oembed(monkeypatch, data, want):
+    monkeypatch.setattr(linktitle, "fetch_json", lambda *a, **k: data)
+    assert linktitle._fetch_oembed("https://e.example/o", "https://e.example/1", "ua") == want
+
+
+def test_oembed_host_match_is_exact_or_subdomain():
+    assert linktitle._on_site("old.reddit.com", "reddit.com")
+    assert not linktitle._on_site("netflix.com", "x.com")

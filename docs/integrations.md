@@ -388,7 +388,7 @@ IRC, because Nominatim `display_name` values are OSM user-editable data.
 | OMDb - www.omdbapi.com | `.imdb` | query `apikey` (`omdb_key`) | Required. 10 s, `fetch_json` |
 | YouTube Data API v3 - googleapis.com/youtube/v3 | `.yt` | query `key` (`youtube_key`) | Required. 10 s, 2 sequential calls (search then videos) |
 | YouTube oembed - youtube.com/oembed | (passive `linktitle`) | none | 8 s. Free path; `youtube_key` only upgrades the result |
-| New York Times oEmbed - www.nytimes.com/svc/oembed/json/ | (passive `linktitle`) | none | 8 s. NYT links only |
+| Site oEmbed APIs - nytimes.com, reddit.com, publish.x.com, embed.bsky.app, tiktok.com, vimeo.com, soundcloud.com | (passive `linktitle`) | none | 8 s. Each only for its own links; endpoints in `_OEMBED` |
 | AbuseIPDB contributor badge - `www.abuseipdb.com/contributor/<id>.svg` | (passive `linktitle`) | none | 8 s, 64 KB cap. `/user/<id>` links only |
 | Last.fm - ws.audioscrobbler.com/2.0 | `.lastfm` | query `api_key` (`lastfm_key`) | Required. 10 s, 2 calls (getinfo then getrecenttracks) |
 | Twitch Helix - api.twitch.tv/helix | `.tw` | OAuth2 client credentials (`twitch_client_id`, `twitch_client_secret`) | Required. 10 s. Token cached until `expires_in - 60` |

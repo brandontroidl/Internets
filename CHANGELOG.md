@@ -10,8 +10,9 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 - Link titles: AbuseIPDB user links show the contributor's report count, read
   from its public badge.
-- Link titles: New York Times links use its oEmbed API, and error or bot-block
-  pages are no longer announced as titles.
+- Link titles: New York Times, Reddit, X, Bluesky, TikTok, Vimeo and SoundCloud
+  links use the site's oEmbed API. When a site refuses the bot, the words in the
+  link are shown, marked "(from the link)", instead of the block page's title.
 - Documentation and `config.ini.example` comments cover `chatbot` and the link
   changes; module and command counts updated.
 - **Chatbot (`modules/chatbot.py`).** Greets joins, answers when addressed and

@@ -41,8 +41,10 @@ reach `on_raw` (fanout skip in `internets.py - _process()`).
      (`https://www.youtube.com/oembed`) for title + channel
      (`_fetch_yt_oembed()`);
    - if both fail, falls through to the generic title fetch.
-2. New York Times links try `https://www.nytimes.com/svc/oembed/json/` first
-   (`_fetch_nyt_oembed()`), because NYT serves bots a stub page.
+2. Sites in `_OEMBED` (New York Times, Reddit, X/Twitter, Bluesky, TikTok,
+   Vimeo, SoundCloud) use their keyless oEmbed API (`_fetch_oembed()`), because
+   most of them serve bots a stub page. Posts without a title show their text.
+   To add a site, add its domain and endpoint to `_OEMBED`.
 3. AbuseIPDB `/user/<id>` links read the public contributor badge
    (`_fetch_abuseipdb_user()`) and announce the id and report count. The profile
    page itself answers with a Cloudflare challenge.
@@ -55,8 +57,12 @@ reach `on_raw` (fanout skip in `internets.py - _process()`).
    `resp.raw.read(cap, decode_content=True)`; `_TitleParser` (an
    `html.parser.HTMLParser`) takes the first of `<title>`, `og:title` and
    `twitter:title` that is more than the site's own name, collapses whitespace
-   and unescapes entities. Status 400 and above, and a page below the root
-   titled with only its domain, announce nothing.
+   and unescapes entities.
+5. If the site refuses the bot (`_REFUSED` statuses, a dropped connection, a
+   challenge page, or a page titled with only the site's name), the longest run
+   of words in the URL path is shown, marked "(from the link)"
+   (`_slug_title()`). Links without at least three words, and other errors such
+   as 404, announce nothing.
 
 All workers run via `asyncio.to_thread`; every emitted string passes
 `base.strip_ctrl` (title 300 chars, channel 80), so a hostile page title
@@ -72,8 +78,8 @@ announcement.
 | Gating | none - the module has no `is_configured` override and works keyless |
 
 Privacy of outbound traffic: the posted URL is fetched with the bot's UA; for
-YouTube, the video id (and the operator's API key) go to Google; for New York
-Times links, the URL goes to NYT's oEmbed endpoint. No nick or
+YouTube, the video id (and the operator's API key) go to Google; for sites in
+`_OEMBED`, the URL goes to that site's oEmbed endpoint. No nick or
 channel information leaves the host.
 
 ## State
@@ -99,5 +105,5 @@ logged at debug; task exceptions surface via `_task_done` at warning.
   memory but a `<title>` past the cap in a huge document is silently lost;
   acceptable trade-off, noted for completeness.
 - test-gap | linktitle.py - LinkTitleModule | `tests/test_links.py` covers link
-  detection and title choice; dedup/cooldown and the YouTube and NYT fetch
+  detection and title choice; dedup/cooldown and the YouTube fetch
   paths are untested.

@@ -3,7 +3,9 @@
 Watches channel messages for links (with or without http://) and announces the
 page title.
 YouTube links use the free oembed endpoint for title + channel; when a
-youtube_key is configured, the Data API adds duration/views/likes.
+youtube_key is configured, the Data API adds duration/views/likes. Other sites
+that block bots go through their oEmbed API (``_OEMBED``), and failing that the
+words in the link itself are shown, marked "(from the link)".
 
 SSRF: every user-posted URL goes through _netsafe.safe_open (DNS-pinned,
 redirect-validated) so the bot cannot be aimed at internal services.
@@ -36,6 +38,27 @@ _RE_BADGE_COUNT = re.compile(r">\s*([\d,]+)\s+IPs?\s+Reported\s*<")
 
 _TITLE_MAX_BYTES = 768 * 1024
 _BADGE_MAX_BYTES = 64 * 1024
+
+# Sites whose pages show bots a stub or a block, but which publish titles
+# through a keyless oEmbed endpoint.
+_OEMBED = {
+    "nytimes.com": "https://www.nytimes.com/svc/oembed/json/",
+    "reddit.com": "https://www.reddit.com/oembed",
+    "x.com": "https://publish.x.com/oembed",
+    "twitter.com": "https://publish.x.com/oembed",
+    "bsky.app": "https://embed.bsky.app/oembed",
+    "tiktok.com": "https://www.tiktok.com/oembed",
+    "vimeo.com": "https://vimeo.com/api/oembed.json",
+    "soundcloud.com": "https://soundcloud.com/oembed",
+}
+# 404 and 410 are left out: a dead link must not be given a title.
+_REFUSED = frozenset({401, 402, 403, 405, 406, 429, 451, 503})
+_RE_CHALLENGE = re.compile(
+    r"(?:just a moment|attention required|access(?: to this page has been)? denied|"
+    r"are you a robot|robot or human|verify(?:ing)? (?:that )?you are (?:a )?human|"
+    r"security check(?:point)?|tiktok - make your day)[\s.!?]*(?:\| cloudflare)?", re.IGNORECASE)
+_RE_POST_TEXT = re.compile(r"<p\b[^>]*>(.*?)</p>", re.DOTALL | re.IGNORECASE)
+_RE_TAG = re.compile(r"<[^>]+>")
 _FETCH_TIMEOUT = 8
 _COOLDOWN = 3.0
 _DEDUP_TTL = 300.0
@@ -181,15 +204,51 @@ def _fetch_yt_api(vid_id: str, key: str, ua: str) -> str | None:
         return None
 
 
-def _fetch_nyt_oembed(url: str, ua: str) -> str | None:
-    """NYT serves bots a stub page titled "nytimes.com"; ask its oEmbed API."""
+def _on_site(host: str, domain: str) -> bool:
+    return host == domain or host.endswith("." + domain)
+
+
+def _fetch_oembed(endpoint: str, url: str, ua: str) -> str | None:
+    """Title and author from a site's oEmbed API; post text if it has no title."""
     try:
-        data = fetch_json("https://www.nytimes.com/svc/oembed/json/",
-                          params={"url": url}, ua=ua, timeout=_FETCH_TIMEOUT)
-        return strip_ctrl(data.get("title", ""), _TITLE_MAX_LEN) or None
+        data = fetch_json(endpoint, params={"url": url, "format": "json"},
+                          ua=ua, timeout=_FETCH_TIMEOUT)
+        title = str(data.get("title") or "")
+        if not title:   # X and Bluesky put the post in the embed markup
+            m = _RE_POST_TEXT.search(str(data.get("html") or ""))
+            title = html.unescape(_RE_TAG.sub(" ", m.group(1))) if m else ""
+        title = strip_ctrl(" ".join(title.split()), _TITLE_MAX_LEN)
+        author = strip_ctrl(" ".join(str(data.get("author_name") or "").split()), 80)
     except Exception as e:
-        log.info("linktitle: nyt oembed: %s", type(e).__name__)
+        log.info("linktitle: oembed %s: %s", _host_of(endpoint), type(e).__name__)
         return None
+    if not title:
+        return None
+    author = re.sub(r"^by\s+", "", author, flags=re.IGNORECASE)   # NYT: "By Name"
+    if not author or author.lower() in title.lower():
+        return title
+    return f"{title} | by {author}"
+
+
+def _slug_title(url: str) -> str | None:
+    """Words from the link itself, for sites that refuse the bot.
+
+    Labelled as such, so it is never mistaken for the page's own title.
+    """
+    from urllib.parse import unquote, urlparse
+    best: list[str] = []
+    for part in urlparse(url).path.split("/"):
+        part = re.sub(r"\.(?:html?|php|aspx?)$", "", unquote(part), flags=re.IGNORECASE)
+        words = [w for w in re.split(r"[-_+\s]+", part) if w]
+        # Drop ids: long digit runs, and long tokens mixing letters and digits.
+        words = [w for w in words if not re.fullmatch(r"\d{5,}", w)
+                 and not (len(w) >= 8 and re.search(r"\d", w) and re.search(r"[a-zA-Z]", w))]
+        if len(words) > len(best):
+            best = words
+    if sum(w.isalpha() for w in best) < 3:
+        return None
+    host = _host_of(url).removeprefix("www.")
+    return strip_ctrl(f"{host}: {' '.join(best)} (from the link)", _TITLE_MAX_LEN)
 
 
 def _fetch_abuseipdb_user(user_id: str, ua: str) -> str | None:
@@ -211,12 +270,12 @@ def _fetch_abuseipdb_user(user_id: str, ua: str) -> str | None:
 
 
 def _is_domain_stub(title: str, url: str) -> bool:
-    """True when a page below the root is "titled" with just its domain."""
+    """True when a page below the root is "titled" with just its domain or name."""
     from urllib.parse import urlparse
     parts = urlparse(url)
-    host = (parts.hostname or "").lower()
+    host = (parts.hostname or "").lower().removeprefix("www.")
     return (parts.path not in ("", "/")
-            and title.lower() in (host, host.removeprefix("www.")))
+            and title.lower().removeprefix("www.") in (host, *host.split(".")[-2:-1]))
 
 
 def _fetch_title_sync(url: str, ua: str) -> str | None:
@@ -227,7 +286,7 @@ def _fetch_title_sync(url: str, ua: str) -> str | None:
             if resp.status_code >= 400:
                 # An error or bot-block page's title says nothing about the link.
                 log.info("linktitle: %s returned HTTP %d", url, resp.status_code)
-                return None
+                return _slug_title(url) if resp.status_code in _REFUSED else None
             ct = resp.headers.get("content-type", "")
             if "text/html" not in ct and "application/xhtml" not in ct:
                 return None
@@ -236,16 +295,16 @@ def _fetch_title_sync(url: str, ua: str) -> str | None:
     except SSRFBlocked:
         return None
     except requests.RequestException as e:
-        log.debug("linktitle: fetch %s: %s", url, e)
-        return None
+        log.info("linktitle: fetch %s: %s", url, type(e).__name__)
+        return _slug_title(url)   # some sites just drop the connection
     parser = _TitleParser()
     try:
         parser.feed(raw.decode("utf-8", errors="replace"))
     except Exception:
         pass
     title = parser.best_title(_host_of(final_url))
-    if not title or _is_domain_stub(title, final_url):
-        return None
+    if not title or _is_domain_stub(title, final_url) or _RE_CHALLENGE.fullmatch(title):
+        return _slug_title(url)
     return strip_ctrl(title, _TITLE_MAX_LEN)
 
 
@@ -356,8 +415,9 @@ class LinkTitleModule(BotModule):
                 return
         host = _host_of(url)
         title = None
-        if host == "nytimes.com" or host.endswith(".nytimes.com"):
-            title = await asyncio.to_thread(_fetch_nyt_oembed, url, self._ua)
+        endpoint = next((e for d, e in _OEMBED.items() if _on_site(host, d)), None)
+        if endpoint:
+            title = await asyncio.to_thread(_fetch_oembed, endpoint, url, self._ua)
         abuse_user = _RE_ABUSEIPDB_USER.match(url)
         if abuse_user:
             title = await asyncio.to_thread(
