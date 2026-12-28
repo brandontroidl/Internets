@@ -71,7 +71,7 @@ def _fetch_solar(ua: str) -> str:
             pass
         return strip_ctrl(" | ".join(parts))
     except (requests.RequestException, ResponseTooLarge) as e:
-        log.warning("solar request: %s", e)
+        log.warning("solar request: %s", type(e).__name__)
         return "solar lookup failed"
     except (ValueError, KeyError, TypeError, IndexError) as e:
         log.warning("solar parse: %r", e)
@@ -111,7 +111,7 @@ def _fetch_neo(key: str, ua: str) -> str:
                      f"({closest_km:,.0f} km)")
         return strip_ctrl(head)
     except (requests.RequestException, ResponseTooLarge) as e:
-        log.warning("neo request: %s", e)
+        log.warning("neo request: %s", type(e).__name__)
         return "NEO lookup failed"
     except (ValueError, KeyError, TypeError) as e:
         log.warning("neo parse: %r", e)
@@ -153,7 +153,7 @@ def _fetch_launches(n: int, ua: str) -> str:
             return "no upcoming launches found"
         return strip_ctrl("next launches: " + " | ".join(out))
     except (requests.RequestException, ResponseTooLarge) as e:
-        log.warning("launches request: %s", e)
+        log.warning("launches request: %s", type(e).__name__)
         return "launch lookup failed"
     except Exception as e:  # parsing - never raise to the caller  # noqa: BLE001
         log.warning("launches parse: %r", e)

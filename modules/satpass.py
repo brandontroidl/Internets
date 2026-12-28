@@ -46,7 +46,7 @@ def _fetch(satid: int, lat: float, lon: float, key: str, ua: str) -> str:
         return strip_ctrl(
             f"{name} next pass: {start} :: max elevation {maxel}° :: duration {dur}s")
     except (requests.RequestException, ResponseTooLarge) as e:
-        log.warning("satpass request: %s", e)
+        log.warning("satpass request: %s", type(e).__name__)
         return "satellite pass lookup failed"
     except Exception as e:  # parse - never raise to caller  # noqa: BLE001
         log.warning("satpass parse: %r", e)

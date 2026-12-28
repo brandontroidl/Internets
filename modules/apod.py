@@ -49,7 +49,7 @@ def _fetch_sync(key: str, ua: str) -> str:
                 f"{BOLD}APOD {date}{BOLD} - {title} | {expl} | {url}"
             )
     except requests.RequestException as e:
-        log.warning(f"apod request: {e}")
+        log.warning(f"apod request: {type(e).__name__}")
         return "APOD unavailable"
     except Exception as e:
         log.warning(f"apod parse: {e!r}")

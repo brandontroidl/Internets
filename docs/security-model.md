@@ -506,6 +506,9 @@ addressed lines share with commands, and the concurrency cap.
 
 ## 8. Logging defenses
 
+`botlog._SafeFormatter` masks API keys in the query of any URL in a log line, tracebacks
+included, because request errors quote the whole URL.
+
 `botlog._SafeFormatter` strips C0 controls except TAB, DEL, and the C1 range
 (`\x80`-`\x9f`) from `record.msg` and every element of `record.args` before
 formatting. It works on a copy of the record so other handlers see the original,

@@ -493,3 +493,30 @@ class TestModuleExports:
 
     def test_valid_levels_constant(self):
         assert botlog.VALID_LEVELS == ("DEBUG", "INFO", "WARNING", "ERROR")
+
+
+class TestKeysInUrls:
+    @pytest.mark.parametrize("url", [
+        "https://api.nasa.gov/planetary/apod?api_key=S3CRETS3CRET",
+        "https://api.n2yo.com/rest/v1/satellite/visualpasses/1/2/3/&apiKey=S3CRETS3CRET",
+        "/data/2.5/weather?q=x&appid=S3CRETS3CRET&units=metric",
+        "https://x.example/a?id=7&key=S3CRETS3CRET",
+        "https://x.example/a?access_token=S3CRETS3CRET",
+        "https://x.example/a?client_id=7&client_secret=S3CRETS3CRET",
+    ])
+    def test_a_key_in_a_failed_request_is_masked_even_in_a_traceback(self, url):
+        import requests
+        try:
+            raise requests.ConnectionError(f"Max retries exceeded with url: {url} (Caused by x)")
+        except requests.ConnectionError as e:
+            rec = _record("lookup: %s", (e,))
+            rec.exc_info = sys.exc_info()
+        out = botlog._SafeFormatter("%(message)s").format(rec)
+        assert "S3CRET" not in out and "[REDACTED]" in out
+        assert "Traceback" in out and "id=[REDACTED]&key" not in out
+
+    @pytest.mark.parametrize("line", [
+        "cmd='w' arg='key=west' from a!b@c", "https://youtu.be/watch?v=abc&t=4",
+        "https://x.example/a?id=7", "is the api_key=foo set? yes"])
+    def test_other_text_is_left_alone(self, line):
+        assert botlog._SafeFormatter("%(message)s").format(_record(line)) == line

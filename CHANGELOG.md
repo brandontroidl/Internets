@@ -202,6 +202,8 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Security
 
+- **API keys no longer appear in the log when a request fails.** Older logs can still hold
+  them: search yours for `api_key=` and `apiKey=`, and replace any key you find.
 - **`[claude] max_calls_per_hour` limits what the Claude module can spend.** The default is
   120 requests an hour, for everybody together. Raise it if your channels need more.
 - **Links to Tailscale and carrier-internal addresses (`100.64.0.0/10`) are refused**, like

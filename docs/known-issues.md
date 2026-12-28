@@ -97,3 +97,4 @@ Regression tests for the December entries are in `tests/test_known_issue_fixes.p
 | - | `secret_store migrate` rewrote `config.ini` in place, so a full disk could destroy it | 2026-12-28 |
 | - | A crash of the main task exited with code 0, so `Restart=on-failure` left the bot down | 2026-12-28 |
 | - | The Claude module had no limit on paid calls: many nicks together could run up any bill | 2026-12-28 |
+| - | API keys appeared in the log when a request to NASA, N2YO and similar services failed | 2026-12-28 |

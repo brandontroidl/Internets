@@ -47,6 +47,12 @@ class _SafeFormatter(logging.Formatter):
     # tracebacks; strip everything else in the C0 range, DEL, and C1.
     _CONTROL_RE = re.compile(r"[\x00-\x08\x0a-\x1f\x7f-\x9f]")
 
+    # Request errors quote the whole URL, and many services take their key in
+    # it.  Applied to the finished line, so tracebacks are covered too.
+    _KEY_RE = re.compile(
+        r"(?i)\b((?:api|app|access|client|auth)?[_-]?(?:key|token|secret)|(?:app|client)_?id|password)"
+        r"=(?!\[)[^&\s'\")>\]]+")
+
     def _clean(self, val: Any) -> Any:
         return self._CONTROL_RE.sub("", val) if isinstance(val, str) else val
 
@@ -58,7 +64,15 @@ class _SafeFormatter(logging.Formatter):
                 safe.args = {k: self._clean(v) for k, v in safe.args.items()}
             elif isinstance(safe.args, tuple):
                 safe.args = tuple(self._clean(a) for a in safe.args)
-        return super().format(safe)
+        return self._mask_keys(super().format(safe))
+
+    @classmethod
+    def _mask_keys(cls, line: str) -> str:
+        """Mask key=value only where it is part of a URL's query."""
+        if "?" not in line and "&" not in line:
+            return line
+        return re.sub(r"[?&][^\s'\">]+",
+                      lambda m: cls._KEY_RE.sub(r"\1=[REDACTED]", m[0]), line)
 
 
 class DebugFilter(logging.Filter):
