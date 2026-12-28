@@ -311,25 +311,28 @@ def list_stored() -> dict[str, str]:
 # leaving the rest of the file byte-for-byte untouched.
 
 
-def _atomic_write_text(text: str) -> None:
-    """Write raw text to ``SECRETS_FILE`` with 0o600 perms, atomically."""
-    SECRETS_FILE.parent.mkdir(parents=True, exist_ok=True)
-    tmp = SECRETS_FILE.with_suffix(SECRETS_FILE.suffix + ".tmp")
+def _atomic_write_text(text: str, path: Path | None = None) -> None:
+    """Write raw text to *path* (``SECRETS_FILE``) with 0o600 perms, atomically."""
+    path = path or SECRETS_FILE
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_suffix(path.suffix + ".tmp")
     # Create tmp with 0o600 from the start to avoid a window where the
     # file is world-readable.
     fd = os.open(str(tmp), os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
     try:
         with os.fdopen(fd, "w", encoding="utf-8") as f:
             f.write(text)
+            f.flush()
+            os.fsync(f.fileno())
     except Exception:
         try:
             tmp.unlink()
         except OSError:
             pass
         raise
-    os.replace(tmp, SECRETS_FILE)
+    os.replace(tmp, path)
     if os.name != "nt":
-        os.chmod(SECRETS_FILE, 0o600)
+        os.chmod(path, 0o600)
 
 
 def _find_secrets_section(lines: list[str]) -> tuple[int | None, int]:
@@ -475,7 +478,7 @@ def _scrub_config_ini(cfg_path: Path, names: list[str]) -> None:
                 out_lines.append(f"{indent}{key} =\n")
                 continue
         out_lines.append(line)
-    cfg_path.write_text("".join(out_lines), encoding="utf-8")
+    _atomic_write_text("".join(out_lines), cfg_path)
 
 
 def migrate(config_path: Path = Path("config.ini"),

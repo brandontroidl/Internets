@@ -2,6 +2,7 @@
 
 import asyncio
 import configparser
+import os
 import logging
 import time
 from types import SimpleNamespace
@@ -162,6 +163,26 @@ def test_migrate_only_blanks_the_section_it_moved(tmp_path):
     cfg = configparser.ConfigParser()
     cfg.read(p)
     assert cfg["apod"]["api_key"] == "" and cfg["claude"]["api_key"] == "b"
+
+
+def test_migrate_keeps_the_config_when_the_disk_is_full(tmp_path, monkeypatch):
+    p = tmp_path / "config.ini"
+    before = "[apod]\napi_key = a\n[admin]\npassword_hash = h\n"
+    p.write_text(before)
+    real = os.fdopen
+
+    class Full:
+        def __init__(self, f): self.f = f
+        def __enter__(self): return self
+        def __exit__(self, *a): self.f.close()
+        def write(self, text): raise OSError(28, "No space left on device")
+
+    monkeypatch.setattr(secret_store.os, "fdopen", lambda *a, **k: Full(real(*a, **k)))
+    monkeypatch.setattr("pathlib.Path.write_text", lambda self, *a, **k: self.open("w").close())
+    with pytest.raises(OSError):
+        secret_store._scrub_config_ini(p, ["nasa_api_key"])
+    assert p.read_text() == before
+    assert [f.name for f in tmp_path.iterdir()] == ["config.ini"]
 
 
 def test_secret_name_and_section_edge_cases(monkeypatch):
