@@ -353,10 +353,10 @@ class LinkTitleModule(BotModule):
 
     def _should_skip(self, channel: str, url: str) -> bool:
         now = time.monotonic()
-        if now - self._last.get(channel, 0) < _COOLDOWN:
+        if now - self._last.get(channel, float("-inf")) < _COOLDOWN:
             return True
         url_key = f"{channel}\0{url}"
-        if now - self._seen_urls.get(url_key, 0) < _DEDUP_TTL:
+        if now - self._seen_urls.get(url_key, float("-inf")) < _DEDUP_TTL:
             return True
         if _host_of(url) in _IGNORE_HOSTS:
             return True

@@ -107,8 +107,23 @@ def test_link_titles_use_few_threads_and_drop_the_rest(drip, monkeypatch):
     assert after == 0
 
 
+@pytest.mark.parametrize("uptime", [0.5, 60.0, 1e6])
+def test_first_link_is_announced_however_recently_the_machine_booted(monkeypatch, uptime):
+    """monotonic() counts from boot, so "never seen" must not read as "seen at 0"."""
+    mod = linktitle.LinkTitleModule(SimpleNamespace(cfg={"bot": {}}, _nick="bot"))
+    monkeypatch.setattr("modules.base.cred", lambda *a, **k: "ua")
+    mod.on_load()
+    monkeypatch.setattr(linktitle, "time", SimpleNamespace(monotonic=lambda: uptime))
+    url = "https://example.com/a"
+    assert not mod._should_skip("#c", url)
+    mod._mark("#c", url)
+    assert mod._should_skip("#c", url)
+    mod.on_unload()
+
+
 def test_login_works_while_the_worker_pool_is_full(monkeypatch):
     """Password checks have their own threads."""
+    monkeypatch.setattr("sys.argv", ["internets"])   # importing the bot reads it
     import admin_cmds
     release = threading.Event()
 

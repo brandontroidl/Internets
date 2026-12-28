@@ -123,6 +123,8 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- **Link titles work right after a reboot.** For the first five minutes of uptime every
+  link was treated as already posted, and no title was shown.
 - **The defects listed in `docs/known-issues.md`**, which now records each one. The
   ones most likely to be noticed:
   - An empty answer from one weather provider no longer ends the search. A Tomorrow.io
