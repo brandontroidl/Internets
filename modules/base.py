@@ -1,7 +1,11 @@
 from __future__ import annotations
 
 import json as _json
+import logging
+import os
+import time
 from configparser import ConfigParser, Error as ConfigParserError
+from pathlib import Path
 from typing import Any, TYPE_CHECKING
 
 if TYPE_CHECKING:
@@ -87,6 +91,7 @@ def resolve_public(host: str, port: int = 0) -> list:
     """
     import socket  # noqa: PLC0415
     import ipaddress  # noqa: PLC0415
+    from ._netsafe import ip_is_blocked  # noqa: PLC0415
     host = (host or "").strip().rstrip(".")
     if not host or len(host) > 253:
         raise ValueError("invalid host")
@@ -102,10 +107,22 @@ def resolve_public(host: str, port: int = 0) -> list:
             addr = ipaddress.ip_address(ip)
         except ValueError:
             raise ValueError("unresolvable address")
-        if (addr.is_private or addr.is_loopback or addr.is_link_local
-                or addr.is_multicast or addr.is_reserved or addr.is_unspecified):
+        if ip_is_blocked(addr):
             raise ValueError("refusing non-public address")
     return infos
+
+
+def quarantine(path: Path) -> None:
+    """Move an unreadable state file aside so the next save cannot replace it."""
+    dest = path.with_name(f"{path.name}.corrupt.{int(time.time())}")
+    try:
+        os.replace(path, dest)
+        logging.getLogger("internets").error(
+            "%s could not be read - kept as %s, starting empty", path.name, dest.name)
+    except OSError as e:
+        logging.getLogger("internets").error(
+            "%s could not be read, and moving it aside failed: %s",
+            path.name, type(e).__name__)
 
 
 _PLACEHOLDER_MARKERS = (

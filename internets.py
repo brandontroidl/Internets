@@ -18,6 +18,7 @@ See modules/base.py for the interface.
 from __future__ import annotations
 
 import asyncio
+import concurrent.futures
 import ssl
 import re
 import sys
@@ -52,6 +53,7 @@ from config import (
 from botlog import log, log_filter  # noqa: F401 - log_filter used by tests
 from admin_cmds import AdminCommandsMixin
 from console import run_console, should_skip_console
+from modules.base import BotModule, quarantine
 from store import Store, RateLimiter
 from sender import Sender, redact_secrets
 
@@ -193,6 +195,7 @@ class IRCBot(AdminCommandsMixin):
     _PING_INTERVAL       = 90     # seconds between client-side PINGs
     _PONG_TIMEOUT        = 240    # seconds without a PONG → link is dead
     _NICKSERV_WAIT_TICKS = 40     # 40 * _NICKSERV_TICK = 10 s total
+    _WORKER_THREADS      = 32     # blocking calls that may run at once
     _NICKSERV_TICK       = 0.25   # seconds between identify polls
     _SHUTDOWN_DRAIN_S    = 2.0    # grace period for sender to flush QUIT
     _UNEXPECTED_SLEEP_S  = 5.0    # back-off on unexpected main-loop errors
@@ -278,6 +281,8 @@ class IRCBot(AdminCommandsMixin):
         # Loaded from shadow_bans.json (0600).  Keys lowercased.
         self._shadow_bans:          set[str]      = set()
         self._shadow_ban_reasons:   dict[str, str] = {}
+        self._shadow_save_lock      = threading.Lock()
+        self._modules_seen: set[str] = set()   # for the module_loaded gauge
         self._shadow_bans_file:     str = cfg["bot"].get("shadow_bans_file",
                                                          "shadow_bans.json")
         self._load_shadow_bans()
@@ -441,10 +446,17 @@ class IRCBot(AdminCommandsMixin):
                         str(k).lower(): str(v) for k, v in reasons.items()
                     }
         except Exception as e:
-            log.warning(f"shadow_bans: load failed: {type(e).__name__}: {e}")
+            # An empty list un-bans everyone: keep the file and say so loudly.
+            log.error("shadow_bans: could not read %s (%s) - NO shadow bans are active",
+                      self._shadow_bans_file, type(e).__name__)
+            quarantine(_Path(self._shadow_bans_file))
 
     def _save_shadow_bans(self) -> None:
         """Atomic write of the shadow-ban list to disk, 0600 perms."""
+        with self._shadow_save_lock:
+            self._write_shadow_bans()
+
+    def _write_shadow_bans(self) -> None:
         try:
             import json as _json
             import os as _os
@@ -453,14 +465,17 @@ class IRCBot(AdminCommandsMixin):
             p = _Path(self._shadow_bans_file)
             p.parent.mkdir(parents=True, exist_ok=True)
             payload = {
-                "bans":    sorted(self._shadow_bans),
-                "reasons": self._shadow_ban_reasons,
+                # Copies: commands change these on the event loop meanwhile.
+                "bans":    sorted(list(self._shadow_bans)),
+                "reasons": dict(self._shadow_ban_reasons),
             }
             fd, tmp_path = _tempfile.mkstemp(prefix=p.name + ".",
                                              dir=str(p.parent))
             try:
                 with _os.fdopen(fd, "w", encoding="utf-8") as f:
                     _json.dump(payload, f, indent=2, ensure_ascii=False)
+                    f.flush()
+                    _os.fsync(f.fileno())
                 _os.chmod(tmp_path, 0o600)
                 _os.replace(tmp_path, p)
             except Exception:
@@ -477,6 +492,29 @@ class IRCBot(AdminCommandsMixin):
 
     # ── Module management ────────────────────────────────────────────
 
+    def _import_module(self, name: str) -> Any:
+        """Execute ``modules/<name>.py`` and return the module object."""
+        path = MODULES_DIR / f"{name}.py"
+        spec = importlib.util.spec_from_file_location(f"modules.{name}", path)
+        mod  = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+        return mod
+
+    def module_import_error(self, name: str) -> str | None:
+        """Why a loaded module's file could not be imported now, or None.
+
+        Run before unloading for a reload, so a typo in the file leaves the
+        working version running.
+        """
+        try:
+            if not hasattr(self._import_module(name), "setup"):
+                return f"'{name}' not reloaded: no setup(). The old version is still running."
+        except Exception as e:
+            _LOG_MODULES.error("event=module_reload_refused name=%s err=%s", name, e)
+            return (f"'{name}' not reloaded: {type(e).__name__} in the file - see log. "
+                    "The old version is still running.")
+        return None
+
     def load_module(self, name: str) -> tuple[bool, str]:
         with self._mod_lock:
             if not re.match(r"^[a-z][a-z0-9_]*$", name):
@@ -491,30 +529,38 @@ class IRCBot(AdminCommandsMixin):
             except ValueError:
                 return False, f"'{name}' blocked - path escapes modules directory."
             try:
-                spec = importlib.util.spec_from_file_location(f"modules.{name}", path)
-                mod  = importlib.util.module_from_spec(spec)
-                spec.loader.exec_module(mod)
+                mod = self._import_module(name)
                 if not hasattr(mod, "setup"):
                     return False, f"'{name}' has no setup()."
-                inst = mod.setup(self)
-                # Stamp the registry key so the module can own tasks and
-                # receive lifecycle hooks without knowing how it was loaded.
-                try: inst._module_name = name
-                except Exception: pass  # nosec B110: a module may use __slots__
-                dupes = [c for c in inst.COMMANDS if c in self._commands and self._commands[c][0] != name]
-                if dupes:
-                    return False, f"'{name}' conflicts on: {', '.join(dupes)}"
-                inst.on_load()
-                self._modules[name] = inst
-                for cmd, method in inst.COMMANDS.items():
-                    self._commands[cmd] = (name, method)
-                _LOG_MODULES.info(
-                    "event=module_loaded name=%s commands=%d cmds=%s",
-                    name, len(inst.COMMANDS), ",".join(sorted(inst.COMMANDS)))
-                return True, f"'{name}' loaded ({len(inst.COMMANDS)} commands)."
+                return self._install_module(name, mod.setup(self))
             except Exception as e:
                 _LOG_MODULES.error("event=module_load_failed name=%s err=%s", name, e)
                 return False, f"Error loading '{name}' - see log for details."
+
+    def _install_module(self, name: str, inst: Any) -> tuple[bool, str]:
+        """Start *inst* and register its commands.  Caller holds _mod_lock."""
+        # Stamp the registry key so the module can own tasks and
+        # receive lifecycle hooks without knowing how it was loaded.
+        try: inst._module_name = name
+        except Exception: pass  # nosec B110: a module may use __slots__
+        dupes = [c for c in inst.COMMANDS if c in self._commands and self._commands[c][0] != name]
+        if dupes:
+            return False, f"'{name}' conflicts on: {', '.join(dupes)}"
+        # _dispatch() tries _CORE first, so such a command could never run.
+        hidden = sorted(set(inst.COMMANDS) & set(self._CORE))
+        if hidden:
+            _LOG_MODULES.warning(
+                "event=module_command_hidden name=%s cmds=%s note=core_command_wins",
+                name, ",".join(hidden))
+        inst.on_load()
+        self._modules[name] = inst
+        self._modules_seen.add(name)
+        for cmd, method in inst.COMMANDS.items():
+            self._commands[cmd] = (name, method)
+        _LOG_MODULES.info(
+            "event=module_loaded name=%s commands=%d cmds=%s",
+            name, len(inst.COMMANDS), ",".join(sorted(inst.COMMANDS)))
+        return True, f"'{name}' loaded ({len(inst.COMMANDS)} commands)."
 
     def create_module_task(self, module: str, coro: Any,
                            *, name: str | None = None) -> asyncio.Task:
@@ -604,8 +650,46 @@ class IRCBot(AdminCommandsMixin):
                 return False, f"Error unloading '{name}' - see log for details."
 
     def reload_module(self, name: str) -> tuple[bool, str]:
+        old = self._modules.get(name)
+        if old is not None:
+            err = self.module_import_error(name)
+            if err:
+                return False, err
         ok, msg = self.unload_module(name)
-        return (False, msg) if not ok else self.load_module(name)
+        if not ok:
+            return False, msg
+        ok, msg = self.load_module(name)
+        if ok or old is None:
+            return ok, msg
+        # The new version imported but would not start: put the old one back.
+        try:
+            with self._mod_lock:
+                restored, _ = self._install_module(name, type(old)(self))
+        except Exception as e:
+            _LOG_MODULES.error("event=module_restore_failed name=%s err=%s", name, e)
+            restored = False
+        return False, msg + (" The old version was restored." if restored
+                             else " The module is now unloaded.")
+
+    def _collect_metrics(self) -> None:
+        """Set the gauges that mirror live state.  Runs once per scrape."""
+        from metrics import registry as reg  # noqa: PLC0415
+        loaded = set(self._modules)
+        for name in self._modules_seen | loaded:
+            reg.module_loaded.set(name in loaded, {"module": name})
+        reg.authed_admins_count.set(len(self._authed))
+        reg.sender_queue_depth.set(self._sender._q.qsize() if self._sender else 0)
+        pool = getattr(self, "_executor", None)
+        reg.worker_queue_depth.set(pool._work_queue.qsize() if pool else 0)
+        try:
+            from weather_providers import provider_status  # noqa: PLC0415
+        except ImportError:
+            return
+        for s in provider_status():
+            for state in ("active", "failing", "cold", "unconfigured"):
+                reg.provider_active.set(str(s.get("state")) == state,
+                                        {"provider": s["id"], "state": state})
+            reg.provider_latency_ms.set(s.get("avg_latency") or 0, {"provider": s["id"]})
 
     def autoload_modules(self) -> None:
         for name in AUTO_LOAD:
@@ -984,6 +1068,8 @@ class IRCBot(AdminCommandsMixin):
         if not skip_module_fanout:
             with self._mod_lock: snapshot = list(self._modules.values())
             for inst in snapshot:
+                if getattr(type(inst), "on_raw", None) is BotModule.on_raw:
+                    continue   # inherits the no-op
                 try: inst.on_raw(line)
                 except Exception as e: log.debug(f"on_raw error in {type(inst).__name__}: {e}")
         if self._handle_cap(line): return
@@ -1086,7 +1172,11 @@ class IRCBot(AdminCommandsMixin):
             self.send(f"PRIVMSG {self._services_nick} :INVITE {m.group(1)}"); return True
         m = self._RE_JOIN_ERR.match(line)
         if m:
-            self.active_channels.discard(m.group(1).lower()); self._save_channels(); return True
+            chan = m.group(1).lower()
+            if chan in self.active_channels.snapshot():
+                log.warning("Cannot join %s (%s) - removed from the saved channels",
+                            chan, line.split(" ", 2)[1])
+            self.active_channels.discard(chan); self._save_channels(); return True
         if self._RE_381.match(line):
             log.info("OPER granted.")
             if OPER_MODES: self.send(f"MODE {self._nick} {OPER_MODES}")
@@ -1145,8 +1235,10 @@ class IRCBot(AdminCommandsMixin):
             # and refresh the cached hostmask so admin auth (which is keyed
             # on hostmask) stays accurate across rename/account events.
             acct_nick, account = m.group(1), m.group(2)
-            _LOG_DISPATCH.info("event=account_change nick=%s account=%s",
-                               acct_nick, account)
+            # The log is outside .forgetme's reach, so it must not pair a nick
+            # with the services account behind it.
+            _LOG_DISPATCH.debug("event=account_change nick=%s logged_in=%s",
+                                acct_nick, account != "*")
             # Touch the user record so we keep an up-to-date last_seen even
             # if no PRIVMSG/JOIN follows.  user_rename(old, old, hostmask)
             # is the existing way to refresh metadata in-place.
@@ -1298,6 +1390,12 @@ class IRCBot(AdminCommandsMixin):
             # On Windows the event-loop signal API is not supported; rely on
             # KeyboardInterrupt + the console task for shutdown.
             _LOG_SIGNAL.info("event=signal_handlers_skipped platform=windows")
+
+        # The default pool has as few as 5 threads on a small host, while up to
+        # _MAX_TASKS commands may each be waiting on a blocking call.
+        self._executor = concurrent.futures.ThreadPoolExecutor(
+            max_workers=self._WORKER_THREADS, thread_name_prefix="worker")
+        self._loop.set_default_executor(self._executor)
 
         self.autoload_modules()
         log.info("event=caps_requested caps=%s", ",".join(sorted(DESIRED_CAPS)))
@@ -1523,6 +1621,7 @@ async def _main(lock: ProcessLock | None = None) -> None:
         try:
             from metrics import registry as _mreg
             _mreg.enable()
+            _mreg.add_collector(bot._collect_metrics)
             host = cfg["metrics"].get("host", "127.0.0.1").strip()
             port = cfg["metrics"].getint("port", 9779)
             _mreg.expose(host, port)

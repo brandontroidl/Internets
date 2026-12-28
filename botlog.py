@@ -109,6 +109,24 @@ class DebugFilter(logging.Filter):
 
 # ── Setup ────────────────────────────────────────────────────────────
 
+class _PrivateRotatingFileHandler(logging.handlers.RotatingFileHandler):
+    """Rotating log readable by the bot user only: it holds nicks and hosts."""
+
+    def _open(self):  # type: ignore[no-untyped-def]
+        if os.name == "posix":
+            try:
+                # Create at 0600 rather than chmod after the fact.  A symlink
+                # or device such as /dev/stdout is left alone.
+                if not os.path.lexists(self.baseFilename):
+                    os.close(os.open(self.baseFilename,
+                                     os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600))
+                elif os.path.isfile(self.baseFilename):
+                    os.chmod(self.baseFilename, 0o600)
+            except OSError:
+                pass  # nosec B110: logging must start even if chmod is refused
+        return super()._open()
+
+
 def _setup_logging() -> DebugFilter:
     """Configure the internets logger with rotating file + console + optional debug file."""
     root = logging.getLogger("internets")
@@ -118,7 +136,7 @@ def _setup_logging() -> DebugFilter:
     fmt  = _SafeFormatter(LOG_FMT)
     filt = DebugFilter(getattr(logging, LOG_LEVEL, logging.INFO))
 
-    fh = logging.handlers.RotatingFileHandler(
+    fh = _PrivateRotatingFileHandler(
         LOG_FILE, maxBytes=LOG_MAX, backupCount=LOG_BACKUPS, encoding="utf-8")
     fh.setLevel(logging.DEBUG)
     fh.setFormatter(fmt)
@@ -132,7 +150,7 @@ def _setup_logging() -> DebugFilter:
     root.addHandler(ch)
 
     if LOG_DEBUG:
-        dh = logging.handlers.RotatingFileHandler(
+        dh = _PrivateRotatingFileHandler(
             LOG_DEBUG, maxBytes=LOG_MAX, backupCount=LOG_BACKUPS, encoding="utf-8")
         dh.setLevel(logging.DEBUG)
         dh.setFormatter(fmt)
@@ -213,8 +231,9 @@ _validate_hash()
 if os.name == "posix":
     try:
         _cfg_stat = os.stat(CONFIG_PATH)
-        if _cfg_stat.st_mode & 0o004:
-            log.warning("config.ini is world-readable - consider: chmod 640 config.ini")
+        if _cfg_stat.st_mode & 0o077:
+            log.warning("config.ini is readable by other users, so [secrets] "
+                        "will not be used - run: chmod 600 config.ini")
     except OSError:
         pass
 

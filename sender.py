@@ -110,6 +110,15 @@ class Sender:
             except asyncio.CancelledError:
                 pass
             self._task = None
+        # start() makes a new queue, so whatever is left here is never sent.
+        # Count it, or a reconnect hides the loss from the drop counters.
+        left = 0
+        while not self._q.empty():
+            self._q.get_nowait()
+            self._drop()
+            left += 1
+        if left:
+            log.warning("Send queue discarded %d unsent message(s)", left)
 
     def _drop(self) -> None:
         """Record one outbound drop: bump the Prometheus metric AND, if the bot

@@ -222,6 +222,12 @@ class AuditLog:
             return
         stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
         dest = self.path.with_name(f"{self.path.name}.{stamp}")
+        # rename() overwrites silently: a second rotation in the same second
+        # must not destroy the first segment.
+        n = 1
+        while dest.exists():
+            dest = self.path.with_name(f"{self.path.name}.{stamp}-{n}")
+            n += 1
         try:
             self.path.rename(dest)
             log.info("audit_log: rotated to %s", dest.name)
@@ -278,12 +284,21 @@ class AuditLog:
                                  os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o600)
                     with os.fdopen(fd, "a", encoding="utf-8") as f:
                         f.write(line)
+                        f.flush()
+                        os.fsync(f.fileno())
                 else:
                     with self.path.open("a", encoding="utf-8") as f:
                         f.write(line)
+                        f.flush()
+                        os.fsync(f.fileno())
                 self._enforce_perms()
             except OSError as e:
                 log.error("audit_log: write failed: %s", type(e).__name__)
+                try:
+                    from metrics import registry as _mreg  # noqa: PLC0415
+                    _mreg.audit_write_failures_total.inc()
+                except Exception:  # noqa: BLE001
+                    pass  # nosec B110: best-effort cleanup
                 raise
             self._tip = this_hash
             try:
@@ -298,7 +313,13 @@ class AuditLog:
 
         v2 records are verified with HMAC under the audit key; legacy
         records (no ``v`` field) fall back to plain SHA-256 so a log that
-        predates 3.0.0 still verifies.
+        predates 3.0.0 still verifies - but only before the first v2 record.
+        Accepting them later would let anyone who can write the file replace
+        the keyed tail with unkeyed records.
+
+        If this process has written a record, the chain must also end at that
+        record, which catches a truncated or wholesale-rewritten file.
+        Rotated segments are checked by ``verify_rotated()``.
 
         Returns:
             ``(True, -1)`` if the chain is intact (including the empty
@@ -310,44 +331,71 @@ class AuditLog:
         with self._lock:
             if not self.path.exists():
                 return True, -1
-            key = self._load_key()
-            prev = _GENESIS_HASH
-            idx = 0
-            try:
-                with self.path.open("r", encoding="utf-8") as f:
-                    for raw in f:
-                        line = raw.strip()
-                        if not line:
-                            # Blank lines are tolerated (don't advance idx).
-                            continue
-                        try:
-                            obj = json.loads(line)
-                        except json.JSONDecodeError:
-                            return False, idx
-                        if not isinstance(obj, dict):
-                            return False, idx
-                        if obj.get("prev_hash") != prev:
-                            return False, idx
-                        ts       = obj.get("ts", "")
-                        actor    = obj.get("actor", "")
-                        host     = obj.get("host", "")
-                        action   = obj.get("action", "")
-                        args_str = _stable_args_str(obj.get("args"))
-                        if obj.get("v") == _RECORD_VERSION:
-                            expected = _hmac_record(key, prev, ts, actor,
-                                                    host, action, args_str)
-                        else:  # legacy pre-3.0.0 record
-                            expected = _sha_record(prev, ts, actor, host,
-                                                   action, args_str)
-                        if obj.get("this_hash") != expected:
-                            return False, idx
-                        prev = expected
-                        idx += 1
-            except OSError as e:
-                log.warning("audit_log: verify read failed: %s",
-                            type(e).__name__)
+            ok, idx, tip = self._walk(self.path)
+            if ok and self._tip is not None and tip != self._tip:
                 return False, idx
-            return True, -1
+            return (True, -1) if ok else (False, idx)
+
+    def verify_rotated(self) -> list[tuple[str, bool, int]]:
+        """Verify every rotated segment: ``[(file name, intact, bad index)]``.
+
+        Each segment is its own chain, so a segment that was deleted outright
+        is not detectable here.
+        """
+        with self._lock:
+            out = []
+            for seg in sorted(self.path.parent.glob(f"{self.path.name}.2*")):
+                ok, idx, _ = self._walk(seg)
+                out.append((seg.name, ok, -1 if ok else idx))
+            return out
+
+    def _walk(self, path: Path) -> tuple[bool, int, str]:
+        """Check one file's chain; return (intact, index, last hash).
+
+        Caller must hold ``self._lock``.
+        """
+        key = self._load_key()
+        prev = _GENESIS_HASH
+        idx = 0
+        keyed = False
+        try:
+            with path.open("r", encoding="utf-8") as f:
+                for raw in f:
+                    line = raw.strip()
+                    if not line:
+                        # Blank lines are tolerated (don't advance idx).
+                        continue
+                    try:
+                        obj = json.loads(line)
+                    except json.JSONDecodeError:
+                        return False, idx, prev
+                    if not isinstance(obj, dict):
+                        return False, idx, prev
+                    if obj.get("prev_hash") != prev:
+                        return False, idx, prev
+                    ts       = obj.get("ts", "")
+                    actor    = obj.get("actor", "")
+                    host     = obj.get("host", "")
+                    action   = obj.get("action", "")
+                    args_str = _stable_args_str(obj.get("args"))
+                    if obj.get("v") == _RECORD_VERSION:
+                        keyed = True
+                        expected = _hmac_record(key, prev, ts, actor,
+                                                host, action, args_str)
+                    elif keyed:
+                        return False, idx, prev
+                    else:  # legacy pre-3.0.0 record
+                        expected = _sha_record(prev, ts, actor, host,
+                                               action, args_str)
+                    if obj.get("this_hash") != expected:
+                        return False, idx, prev
+                    prev = expected
+                    idx += 1
+        except OSError as e:
+            log.warning("audit_log: verify read failed: %s",
+                        type(e).__name__)
+            return False, idx, prev
+        return True, idx, prev
 
     def count(self) -> int:
         """Return number of records currently on disk (cheap line count)."""

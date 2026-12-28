@@ -23,7 +23,7 @@ import time
 from datetime import datetime, timezone
 from pathlib import Path
 
-from .base import BotModule, help_row, strip_ctrl
+from .base import BotModule, help_row, quarantine, strip_ctrl
 
 log = logging.getLogger("internets.tell")
 
@@ -60,6 +60,7 @@ class TellModule(BotModule):
         "tell-cancel": "cmd_tell_cancel",
         "tell-list":   "cmd_tell_list",
     }
+    SECRET_ARGS = frozenset({"tell"})   # message text must not reach the log
 
     def on_load(self) -> None:
         sect = self.bot.cfg["tell"] if "tell" in self.bot.cfg else {}
@@ -79,6 +80,7 @@ class TellModule(BotModule):
                                 self._tells[k.lower()] = clean
         except Exception as e:
             log.warning(f"tell: failed to load {self._file}: {e}")
+            quarantine(self._file)
             self._tells = {}
         self._expire_locked_unsafe()  # caller holds no lock; safe at startup
 
@@ -113,6 +115,8 @@ class TellModule(BotModule):
             try:
                 with os.fdopen(fd, "w") as f:
                     json.dump(snapshot, f, indent=2)
+                    f.flush()
+                    os.fsync(f.fileno())
                 os.chmod(tmp, 0o600)
                 os.replace(tmp, self._file)
             except Exception:

@@ -23,7 +23,7 @@ import time
 from datetime import datetime, timezone
 from pathlib import Path
 
-from .base import BotModule, help_row, strip_ctrl
+from .base import BotModule, help_row, quarantine, strip_ctrl
 
 log = logging.getLogger("internets.notes")
 
@@ -54,11 +54,13 @@ class NotesModule(BotModule):
     """Per-nick sticky-notes store."""
 
     COMMANDS: dict[str, str] = {"notes": "cmd_notes"}
+    SECRET_ARGS = frozenset({"notes"})   # note text must not reach the log
 
     def on_load(self) -> None:
         sect = self.bot.cfg["notes"] if "notes" in self.bot.cfg else {}
         self._notes_file = Path(sect.get("file", "notes.json"))
-        self._lock = threading.Lock()
+        self._lock = threading.Lock()        # guards _notes
+        self._save_lock = threading.Lock()   # one writer at a time
         self._clear_pending: dict[str, float] = {}
         try:
             if self._notes_file.exists():
@@ -78,6 +80,7 @@ class NotesModule(BotModule):
                 self._notes = {}
         except Exception as e:
             log.warning(f"notes: failed to load {self._notes_file}: {e}")
+            quarantine(self._notes_file)
             self._notes = {}
 
     def is_configured(self) -> bool:
@@ -94,7 +97,9 @@ class NotesModule(BotModule):
 
     def _save_notes(self) -> None:
         """Atomic write: tempfile + os.replace, mode 0o600."""
-        with self._lock:
+        with self._save_lock:
+            with self._lock:
+                snapshot = {k: list(v) for k, v in self._notes.items()}
             try:
                 parent = self._notes_file.parent if self._notes_file.parent.as_posix() else Path(".")
                 parent.mkdir(parents=True, exist_ok=True)
@@ -103,7 +108,9 @@ class NotesModule(BotModule):
                 )
                 try:
                     with os.fdopen(fd, "w") as f:
-                        json.dump(self._notes, f, indent=2)
+                        json.dump(snapshot, f, indent=2)
+                        f.flush()
+                        os.fsync(f.fileno())
                     os.chmod(tmp_path, 0o600)
                     os.replace(tmp_path, self._notes_file)
                 except Exception:
@@ -176,7 +183,7 @@ class NotesModule(BotModule):
             prefix = self.bot.cfg["bot"]["command_prefix"]
             self.bot.privmsg(reply_to, f"{nick}: usage: {prefix}notes add <text>")
             return
-        notes = self._notes.setdefault(key, [])
+        notes = self._notes.get(key, [])
         if len(notes) >= _MAX_NOTES:
             self.bot.privmsg(
                 reply_to,
@@ -188,8 +195,10 @@ class NotesModule(BotModule):
             self.bot.privmsg(reply_to, f"{nick}: note text is empty")
             return
         truncated = len(rest) > _MAX_LEN
-        notes.append({"text": clean, "ts": int(time.time())})
-        n_num = len(notes)
+        with self._lock:
+            notes = self._notes.setdefault(key, [])
+            notes.append({"text": clean, "ts": int(time.time())})
+            n_num = len(notes)
         suffix = f" (truncated to {_MAX_LEN} chars)" if truncated else ""
         self.bot.privmsg(reply_to, f"{nick}: added note #{n_num}{suffix}")
 
@@ -213,10 +222,11 @@ class NotesModule(BotModule):
                 f"{nick}: no note #{n} (you have {len(notes)})",
             )
             return False
-        removed = notes.pop(n - 1)
-        if not notes:
-            # keep the dict tidy
-            self._notes.pop(key, None)
+        with self._lock:
+            removed = notes.pop(n - 1)
+            if not notes:
+                # keep the dict tidy
+                self._notes.pop(key, None)
         self.bot.privmsg(
             reply_to,
             f'{nick}: deleted note #{n}: "{removed.get("text", "")}"',
@@ -260,7 +270,8 @@ class NotesModule(BotModule):
         pending = self._clear_pending.get(key)
         prefix = self.bot.cfg["bot"]["command_prefix"]
         if pending and (now - pending) <= _CLEAR_WINDOW:
-            self._notes.pop(key, None)
+            with self._lock:
+                self._notes.pop(key, None)
             self._clear_pending.pop(key, None)
             self.bot.privmsg(reply_to, f"{nick}: cleared {count} notes")
             return True

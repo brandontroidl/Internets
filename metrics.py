@@ -28,7 +28,7 @@ import logging
 import re
 import threading
 from http.server import BaseHTTPRequestHandler, HTTPServer
-from typing import Iterable
+from typing import Callable, Iterable
 
 log = logging.getLogger("internets.metrics")
 
@@ -146,7 +146,14 @@ class MetricsRegistry:
         self._enabled: bool = False
         self._server: HTTPServer | None = None
         self._server_thread: threading.Thread | None = None
+        self._collectors: list[Callable[[], None]] = []
         self._register_defaults()
+
+    def add_collector(self, fn: Callable[[], None]) -> None:
+        """Call *fn* before each render, to set gauges from live state."""
+        with self._lock:
+            if fn not in self._collectors:
+                self._collectors.append(fn)
 
     # ── lifecycle gate ─────────────────────────────────────────────
 
@@ -213,6 +220,9 @@ class MetricsRegistry:
         self.audit_records_total = self.counter(
             "internets_audit_records_total",
             "Records appended to the audit log since process start.")
+        self.audit_write_failures_total = self.counter(
+            "internets_audit_write_failures_total",
+            "Audit records that could not be written to disk.")
         # Gauges
         self.module_loaded = self.gauge(
             "internets_module_loaded",
@@ -220,6 +230,12 @@ class MetricsRegistry:
         self.provider_active = self.gauge(
             "internets_provider_active",
             "1 if the named provider is in the labeled state, else 0.")
+        self.provider_latency_ms = self.gauge(
+            "internets_provider_latency_ms",
+            "Average response time of the named provider in milliseconds.")
+        self.worker_queue_depth = self.gauge(
+            "internets_worker_queue_depth",
+            "Blocking calls waiting for a free worker thread.")
         self.sender_queue_depth = self.gauge(
             "internets_sender_queue_depth",
             "Current depth of the outbound sender queue.")
@@ -231,6 +247,11 @@ class MetricsRegistry:
 
     def render(self) -> str:
         """Return the registry contents in Prometheus text exposition format."""
+        for fn in list(self._collectors):
+            try:
+                fn()
+            except Exception as e:  # noqa: BLE001 - never fail a scrape
+                log.debug("metrics collector failed: %s", type(e).__name__)
         out: list[str] = []
         # Iterate in stable name order so diffs are readable.
         with self._lock:

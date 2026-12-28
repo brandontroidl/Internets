@@ -345,8 +345,11 @@ class TestReimportParsing:
     def test_modules_dir_defaults_when_absent(self, tmp_path, reimport):
         cfg_no_mods = MINIMAL_CFG.replace("modules_dir = mymods\n", "")
         _write_cfg(tmp_path, cfg_no_mods)
+        # No ./modules here, so the installed copy next to config.py is used.
         m = reimport(tmp_path)
-        assert m.MODULES_DIR == Path("modules")
+        assert m.MODULES_DIR == Path(m.__file__).resolve().parent / "modules"
+        (tmp_path / "modules").mkdir()
+        assert reimport(tmp_path).MODULES_DIR == Path("modules")
 
     def test_autoload_empty_when_absent(self, tmp_path, reimport):
         cfg_no_auto = MINIMAL_CFG.replace("autoload = a, b ,,c\n", "")

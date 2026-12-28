@@ -117,6 +117,7 @@ class AdminCommandsMixin:
     def unload_module(self, name: str) -> tuple[bool, str]: ...
     async def drain_module_tasks(self, module: str, timeout: float = 5.0) -> int: ...
     def reload_module(self, name: str) -> tuple[bool, str]: ...
+    def module_import_error(self, name: str) -> str | None: ...
     def request_shutdown(self, reason: str = "Shutting down") -> None: ...
 
     # ── Helpers ──────────────────────────────────────────────────────
@@ -507,6 +508,13 @@ class AdminCommandsMixin:
         if not arg:
             self.preply(nick, reply_to, f"usage: {CMD_PREFIX}reload <module>"); return
         mod = arg.strip().lower()
+        # Checked before draining: a refused reload must leave the running
+        # version with its background tasks.
+        err = self.module_import_error(mod) if mod in self._modules else None
+        if err:
+            self.preply(nick, reply_to, err)
+            self._audit(nick, "reload", mod)
+            return
         await self.drain_module_tasks(mod)
         _, msg = self.reload_module(mod)
         self.preply(nick, reply_to, msg)
@@ -522,6 +530,9 @@ class AdminCommandsMixin:
         self.preply(nick, reply_to, f"Reloading: {', '.join(names)}")
         ok, fail = [], []
         for n in names:
+            if self.module_import_error(n):
+                fail.append(n)
+                continue
             await self.drain_module_tasks(n)
             (ok if self.reload_module(n)[0] else fail).append(n)
         parts = ([f"OK: {', '.join(ok)}"] if ok else []) + \
@@ -554,13 +565,15 @@ class AdminCommandsMixin:
             self.preply(nick, reply_to, f"{nick}: failed to read config - see log for details.")
             return
 
-        new_level = cfg["logging"].get("level", "INFO").upper()
-        lvl = getattr(logging, new_level, None)
-        if lvl:
-            log_filter.set_base_level(lvl)
-            log_filter.global_debug = False
-            log_filter.clear_subsystems()
-            self.preply(nick, reply_to, f"Log level: {new_level}")
+        new_level = cfg["logging"].get("level", "INFO").strip().upper()
+        if new_level in ("DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"):
+            log_filter.set_base_level(getattr(logging, new_level))
+            level_msg = f"Log level: {new_level}"
+        else:
+            level_msg = "[logging] level is not valid - log level unchanged"
+        log_filter.global_debug = False
+        log_filter.clear_subsystems()
+        self.preply(nick, reply_to, level_msg)
 
         h = get_hash()
         if not h:
@@ -854,6 +867,7 @@ class AdminCommandsMixin:
             return
         target = arg.strip().split()[0]
         tlow = target.lower()
+        self._audit(nick, "fingerprint", target)
 
         lines = [f"── \x02fingerprint:\x02 {target} ──"]
 

@@ -58,6 +58,18 @@ def reload_config() -> list[str]:
 
     Returns the list of files actually read (for caller logging).
     """
+    if cfg.sections():
+        # A live reload.  Startup refuses these values, so a rehash must too,
+        # before anything in the running config changes.
+        trial = configparser.ConfigParser(inline_comment_prefixes=(";", "#"))
+        trial.read_dict(cfg)
+        trial.read(CONFIG_PATH, encoding="utf-8")
+        if _LOCAL_CONFIG.exists():
+            trial.read(str(_LOCAL_CONFIG), encoding="utf-8")
+        if not trial.get("bot", "command_prefix", fallback="unset"):
+            raise ValueError("[bot] command_prefix must be non-empty")
+        int(trial.get("bot", "api_cooldown", fallback="10"))
+        int(trial.get("bot", "flood_cooldown", fallback="3"))
     files = cfg.read(CONFIG_PATH, encoding="utf-8")
     if _LOCAL_CONFIG.exists():
         files += cfg.read(str(_LOCAL_CONFIG), encoding="utf-8")
@@ -102,6 +114,9 @@ if not CMD_PREFIX:
 API_CD      = max(1, int(cfg["bot"]["api_cooldown"]))
 FLOOD_CD    = max(1, int(cfg["bot"].get("flood_cooldown", "3")))
 MODULES_DIR = Path(cfg["bot"].get("modules_dir", "modules"))
+if not MODULES_DIR.is_dir() and str(MODULES_DIR) == "modules":
+    # Installed as a package and run from another directory.
+    MODULES_DIR = Path(__file__).resolve().parent / "modules"
 AUTO_LOAD   = [m.strip() for m in cfg["bot"].get("autoload", "").split(",") if m.strip()]
 
 # All optional - the bot works fine if the server supports none of these.

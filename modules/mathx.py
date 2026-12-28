@@ -4,7 +4,7 @@
     .factor <n>             prime factorization (trial division + Pollard rho)
     .gcd <a> <b> [..]       GCD and LCM of two or more integers
     .base <n> <from> <to>   convert an integer between bases 2..36
-    .stats <numbers>        count/mean/median/stdev/min/max/sum of a list
+    .stat <numbers>         count/mean/median/stdev/min/max/sum of a list
     .roman <n|numeral>      Arabic <-> Roman (1..3999), auto-detect
     .pct <expr>             "20% of 150" | "50 to 75" | "30 of 120"
     .bignum <expr>          exact "n!" | "fib(n)" | "2^n" (big-result summary)
@@ -273,7 +273,7 @@ def _stats(arg: str) -> str:
     toks = re.split(r"[\s,]+", arg.strip())
     toks = [t for t in toks if t]
     if not toks:
-        return "usage: .stats <n1 n2 ...>  (whitespace or comma separated)"
+        return "usage: .stat <n1 n2 ...>  (whitespace or comma separated)"
     if len(toks) > _MAX_STATS_NUMS:
         return f"too many numbers - cap is {_MAX_STATS_NUMS}"
     nums: list[float] = []
@@ -506,7 +506,7 @@ def _const(arg: str) -> str:
 # ── module ────────────────────────────────────────────────────────────
 
 class MathxModule(BotModule):
-    """`.isprime` / `.factor` / `.gcd` / `.base` / `.stats` / `.roman` /
+    """`.isprime` / `.factor` / `.gcd` / `.base` / `.stat` / `.roman` /
     `.pct` / `.bignum` / `.const` - offline math toolbox."""
 
     COMMANDS: dict[str, str] = {
@@ -514,7 +514,7 @@ class MathxModule(BotModule):
         "factor": "cmd_factor",
         "gcd": "cmd_gcd",
         "base": "cmd_base",
-        "stats": "cmd_stats",
+        "stat": "cmd_stats",   # .stats is a core admin command
         "roman": "cmd_roman",
         "pct": "cmd_pct",
         "bignum": "cmd_bignum",
@@ -575,7 +575,7 @@ class MathxModule(BotModule):
             return
         if not arg or not arg.strip():
             p = self.bot.cfg["bot"]["command_prefix"]
-            self.bot.privmsg(reply_to, f"{nick}: {p}stats <n1 n2 ...>")
+            self.bot.privmsg(reply_to, f"{nick}: {p}stat <n1 n2 ...>")
             return
         self.bot.privmsg(reply_to, strip_ctrl(_stats(arg[:_MAX_INPUT])))
 
@@ -624,7 +624,7 @@ class MathxModule(BotModule):
             help_row(prefix, "factor <n>", "Prime factorization"),
             help_row(prefix, "gcd <a> <b> [..]", "GCD and LCM"),
             help_row(prefix, "base <n> <from> <to>", "Convert between bases 2..36"),
-            help_row(prefix, "stats <n1 n2 ...>", "Mean/median/stdev/min/max/sum"),
+            help_row(prefix, "stat <n1 n2 ...>", "Mean/median/stdev/min/max/sum"),
             help_row(prefix, "roman <n|numeral>", "Arabic <-> Roman (1..3999)"),
             help_row(prefix, "pct <expr>", "20% of 150 | 50 to 75 | 30 of 120"),
             help_row(prefix, "bignum <expr>", "Exact n! / fib(n) / 2^n"),

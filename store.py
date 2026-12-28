@@ -201,6 +201,8 @@ class Store:
                 envelope = _wrap_v2(data)
                 with os.fdopen(fd, "w", encoding="utf-8") as f:
                     json.dump(envelope, f, indent=2)
+                    f.flush()
+                    os.fsync(f.fileno())
                 # Tighten perms BEFORE the atomic replace so the final
                 # file is never world-readable, even momentarily.
                 # locations.json holds user-supplied ZIPs, users.json
@@ -217,7 +219,12 @@ class Store:
                 # the write (p stays intact until os.replace).
                 if p.exists():
                     try:
-                        Path(str(p) + ".bak").write_bytes(p.read_bytes())
+                        bak = str(p) + ".bak"
+                        bfd = os.open(bak, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+                        with os.fdopen(bfd, "wb") as bf:
+                            if os.name != "nt":
+                                os.chmod(bak, 0o600)   # an existing, looser copy
+                            bf.write(p.read_bytes())
                     except OSError as e:
                         log.warning(f"Store backup {p}: {e!r}")
                 os.replace(tmp_path, p)
@@ -381,7 +388,8 @@ class Store:
     def user_purge(self, nick: str) -> int:
         """Hard-delete every tracked record of *nick* across all channels.
 
-        Returns the number of channel rows removed.  Used by .forgetme
+        Returns the number of channel rows removed, not counting the ``"*"``
+        row that only holds an opt-out.  Used by .forgetme
         (modules/privacy.py) to honour user data-deletion requests.
         Unlike user_quit() which only stamps last_seen, this drops the
         entry entirely; it will not reappear until the user re-joins.
@@ -389,10 +397,10 @@ class Store:
         key = nick.lower()
         removed = 0
         with self._user_lock:
-            for ch in list(self._users.values()):
+            for name, ch in list(self._users.items()):
                 if key in ch:
                     del ch[key]
-                    removed += 1
+                    removed += name != "*"
                     self._dirty_users = True
             # Clean up any channels left empty.
             empty = [c for c, members in self._users.items() if not members]
@@ -439,6 +447,8 @@ class Store:
                 if (entry := ch.get(key)) is not None:
                     entry["opted_out"] = bool(value)
                     seen = True
+            if not seen and not value:
+                return   # nothing stored already means "not opted out"
             if not seen:
                 # No tracked record - create a sentinel one so the
                 # preference survives a restart.

@@ -23,6 +23,7 @@ class LocationModule(BotModule):
         "myloc":             "cmd_myloc",
         "delloc":            "cmd_delloc",
     }
+    SECRET_ARGS = frozenset({"regloc", "register_location"})
 
     def on_load(self) -> None:
         """Load geocoding user agent - secret_store overrides config."""
@@ -47,7 +48,7 @@ class LocationModule(BotModule):
         _, _, display, _ = geo
         self.bot.loc_set(nick, arg)
         self.bot.privmsg(reply_to, f"{nick}: location set to {strip_ctrl(display)}")
-        log.info(f"regloc {nick} -> {arg!r} ({display})")
+        log.info("regloc: location saved")   # .forgetme cannot reach the log
 
     async def cmd_myloc(self, nick: str, reply_to: str, arg: str | None) -> None:
         """Display the user's saved location."""

@@ -1,12 +1,10 @@
-"""`.health` and `.uptime` - operator introspection for the bot.
+"""`.health` - operator introspection for the bot.
 
 `.health` is admin-only and surfaces every subsystem we can cheaply
 reach from a module: load list, weather provider states, sender queue
 depth, store dirty flags, and audit log chain integrity.  Each piece is
 emitted as its own privmsg so we never butt up against IRC's 512-byte
 line cap.
-
-`.uptime` is the public companion: just process uptime, no internals.
 """
 
 from __future__ import annotations
@@ -51,7 +49,6 @@ class HealthModule(BotModule):
 
     COMMANDS: dict[str, str] = {
         "health": "cmd_health",
-        "uptime": "cmd_uptime",
     }
 
     def on_load(self) -> None:
@@ -62,14 +59,6 @@ class HealthModule(BotModule):
     def is_configured(self) -> bool:
         return True
 
-    # ── public command ─────────────────────────────────────────────
-
-    async def cmd_uptime(self, nick: str, reply_to: str,
-                         arg: str | None) -> None:
-        """Public: bot uptime, no internals."""
-        up = _fmt_duration(time.time() - self._started_at)
-        self.bot.privmsg(reply_to, f"{nick}: uptime {up}")
-
     # ── admin command ──────────────────────────────────────────────
 
     async def cmd_health(self, nick: str, reply_to: str,
@@ -77,7 +66,7 @@ class HealthModule(BotModule):
         """Admin: per-subsystem state snapshot, one privmsg per line."""
         if not self.bot.is_admin(nick):
             self.bot.privmsg(reply_to,
-                f"{nick}: .health is admin-only - try .uptime instead.")
+                f"{nick}: .health is admin-only.")
             return
 
         # Admin diagnostics are private: preply() routes them as a NOTICE to
@@ -131,8 +120,8 @@ class HealthModule(BotModule):
 
         # 5. Store dirty flags ─────────────────────────────────────
         store = getattr(self.bot, "_store", None)
-        dirty_loc  = getattr(store, "_dirty_locations", "?")
-        dirty_chan = getattr(store, "_dirty_channels",  "?")
+        dirty_loc  = getattr(store, "_dirty_locs", "?")
+        dirty_chan = getattr(store, "_dirty_chans", "?")
         dirty_user = getattr(store, "_dirty_users",     "?")
         send(f"[health] store dirty: locations={dirty_loc} "
              f"channels={dirty_chan} users={dirty_user}")
@@ -160,6 +149,10 @@ class HealthModule(BotModule):
         else:
             send("[health] audit log: unavailable")
 
+        for name, ok, idx in _safe(self._verify_rotated, []) or []:
+            if not ok:
+                send(f"[health] rotated {name}: BROKEN at record index {idx}")
+
         # 8. Bot counters (if exposed) ─────────────────────────────
         m = getattr(self.bot, "_metrics", None)
         if isinstance(m, dict) and m:
@@ -182,12 +175,15 @@ class HealthModule(BotModule):
         import audit_log  # noqa: PLC0415
         return audit_log.default().verify()
 
+    def _verify_rotated(self) -> list[tuple[str, bool, int]]:
+        import audit_log  # noqa: PLC0415
+        return audit_log.default().verify_rotated()
+
     # ── help ───────────────────────────────────────────────────────
 
     def help_lines(self, prefix: str) -> list[str]:
         return [
             help_row(prefix, "health", "Per-subsystem health snapshot  [admin]"),
-            help_row(prefix, "uptime", "Show bot uptime"),
         ]
 
 

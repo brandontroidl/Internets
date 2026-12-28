@@ -33,7 +33,7 @@ from typing import Any
 
 from .base import strip_ctrl
 
-from .base import BotModule, help_row
+from .base import BotModule, help_row, quarantine
 
 log = logging.getLogger("internets.remind")
 
@@ -136,6 +136,7 @@ class RemindModule(BotModule):
         "remind-list": "cmd_remind_list",
         "remind-cancel": "cmd_remind_cancel",
     }
+    SECRET_ARGS = frozenset({"remind"})   # reminder text must not reach the log
 
     def on_load(self) -> None:
         sect = self.bot.cfg["remind"] if "remind" in self.bot.cfg else {}
@@ -197,6 +198,7 @@ class RemindModule(BotModule):
             raw = json.loads(self._file.read_text())
         except Exception as e:
             log.warning(f"remind: failed to read {self._file}: {e}")
+            quarantine(self._file)
             return
         try:
             rems = raw.get("reminders", {}) if isinstance(raw, dict) else {}
@@ -227,6 +229,7 @@ class RemindModule(BotModule):
             log.info(f"remind: loaded {len(loaded)} reminder(s) from {self._file}")
         except Exception as e:
             log.warning(f"remind: malformed {self._file}: {e}")
+            quarantine(self._file)
             self._reminders = {}
             self._next_id = 1
 
@@ -246,6 +249,8 @@ class RemindModule(BotModule):
             try:
                 with os.fdopen(fd, "w") as f:
                     json.dump(payload, f, indent=2)
+                    f.flush()
+                    os.fsync(f.fileno())
                 os.chmod(tmp_path, 0o600)
                 os.replace(tmp_path, self._file)
             except Exception:

@@ -10,7 +10,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
-from .base import BotModule, fetch_json, help_row, strip_ctrl
+from .base import BotModule, fetch_json, help_row, quarantine, strip_ctrl
 
 log = logging.getLogger("internets.steam")
 
@@ -168,14 +168,23 @@ class SteamModule(BotModule):
         # Nick → steamid mapping (own JSON file - not a secret, just storage path)
         sect = self.bot.cfg["steam"] if "steam" in self.bot.cfg else {}
         self._ids_file = Path(sect.get("steamids_file", "steamids.json"))
-        self._lock = threading.Lock()
-        try:
-            self._ids: dict[str, str] = json.loads(self._ids_file.read_text()) if self._ids_file.exists() else {}
-        except Exception:
-            self._ids = {}
+        self._lock = threading.Lock()        # guards _ids
+        self._save_lock = threading.Lock()   # one writer at a time
+        self._ids: dict[str, str] = {}
+        if self._ids_file.exists():
+            try:
+                data = json.loads(self._ids_file.read_text(encoding="utf-8"))
+                if not isinstance(data, dict):
+                    raise ValueError("not a JSON object")
+                self._ids = data
+            except Exception:
+                quarantine(self._ids_file)
 
     def _save_ids(self) -> None:
-        with self._lock:
+        with self._save_lock:
+            with self._lock:
+                snapshot = dict(self._ids)
+            tmp = ""
             try:
                 fd, tmp = tempfile.mkstemp(
                     dir=str(self._ids_file.parent),
@@ -183,14 +192,17 @@ class SteamModule(BotModule):
                     suffix=".tmp",
                 )
                 with os.fdopen(fd, "w", encoding="utf-8") as f:
-                    json.dump(self._ids, f, indent=2)
+                    json.dump(snapshot, f, indent=2)
+                    f.flush()
+                    os.fsync(f.fileno())
                 os.chmod(tmp, 0o600)
                 os.replace(tmp, self._ids_file)
             except Exception as e:
-                try:
-                    os.unlink(tmp)
-                except OSError:
-                    pass
+                if tmp:   # unset when mkstemp itself failed
+                    try:
+                        os.unlink(tmp)
+                    except OSError:
+                        pass
                 log.warning(f"steam: failed to save IDs: {e}")
 
     def forget(self, nick: str) -> int:
@@ -261,7 +273,8 @@ class SteamModule(BotModule):
             return
         sid, display = await asyncio.to_thread(_register_sync, arg.strip().split()[0], self._key, self._ua)
         if sid:
-            self._ids[nick.lower()] = sid
+            with self._lock:
+                self._ids[nick.lower()] = sid
             await asyncio.to_thread(self._save_ids)
             self.bot.notice(nick, f"Steam ID registered - current persona: {strip_ctrl(display)}")
         else:

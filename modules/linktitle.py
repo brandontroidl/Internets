@@ -285,7 +285,7 @@ def _fetch_title_sync(url: str, ua: str) -> str | None:
                        timeout=_FETCH_TIMEOUT) as resp:
             if resp.status_code >= 400:
                 # An error or bot-block page's title says nothing about the link.
-                log.info("linktitle: %s returned HTTP %d", url, resp.status_code)
+                log.info("linktitle: %s returned HTTP %d", _host_of(url), resp.status_code)
                 return _slug_title(url) if resp.status_code in _REFUSED else None
             ct = resp.headers.get("content-type", "")
             if "text/html" not in ct and "application/xhtml" not in ct:
@@ -295,7 +295,7 @@ def _fetch_title_sync(url: str, ua: str) -> str | None:
     except SSRFBlocked:
         return None
     except requests.RequestException as e:
-        log.info("linktitle: fetch %s: %s", url, type(e).__name__)
+        log.info("linktitle: fetch %s: %s", _host_of(url), type(e).__name__)
         return _slug_title(url)   # some sites just drop the connection
     parser = _TitleParser()
     try:
@@ -383,10 +383,10 @@ class LinkTitleModule(BotModule):
                 return
             for url in urls[:_MAX_URLS_PER_MSG]:
                 if self._should_skip(target, url):
-                    log.info("linktitle: skipping %s (cooldown/dedup)", url)
+                    log.info("linktitle: skipping %s (cooldown/dedup)", _host_of(url))
                     continue
                 self._mark(target, url)
-                log.info("linktitle: announcing %s in %s", url, target)
+                log.info("linktitle: announcing a link to %s", _host_of(url))
                 task = asyncio.ensure_future(self._announce(target, url))
                 task.add_done_callback(self._task_done)
         except Exception as e:

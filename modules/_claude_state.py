@@ -27,6 +27,8 @@ from collections import OrderedDict
 from pathlib import Path
 from typing import Any
 
+from .base import quarantine
+
 log = logging.getLogger("internets.claude")
 
 MAX_FACTS = 50
@@ -76,6 +78,7 @@ class ClaudeState:
                 data = json.load(f)
         except Exception as e:
             log.warning("claude: state load failed: %s", type(e).__name__)
+            quarantine(self._path)
             return
         if not isinstance(data, dict):
             return
@@ -101,6 +104,8 @@ class ClaudeState:
         try:
             with os.fdopen(fd, "w", encoding="utf-8") as f:
                 json.dump(snapshot, f, ensure_ascii=False)
+                f.flush()
+                os.fsync(f.fileno())
             os.chmod(tmp, 0o600)
             os.replace(tmp, self._path)
         except Exception as e:

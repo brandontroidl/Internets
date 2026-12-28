@@ -21,7 +21,7 @@ import time
 from pathlib import Path
 from typing import Any
 
-from .base import BotModule, help_row, strip_ctrl
+from .base import BotModule, help_row, quarantine, strip_ctrl
 
 log = logging.getLogger("internets.seen")
 
@@ -91,6 +91,7 @@ class SeenModule(BotModule):
                     }
         except Exception as e:
             log.warning(f"seen: failed to load {self._file}: {e!r}")
+            quarantine(self._file)
             self._seen = {}
 
         # Prune stale entries on startup (single-threaded here).
@@ -278,6 +279,8 @@ class SeenModule(BotModule):
         try:
             with os.fdopen(fd, "w", encoding="utf-8") as f:
                 json.dump(snapshot, f, ensure_ascii=False)
+                f.flush()
+                os.fsync(f.fileno())
             os.replace(tmp, self._file)
         except Exception as e:
             try:

@@ -2,12 +2,12 @@
 
 Outbound credentials (NickServ password, SASL password, server password,
 oper password, weather API keys, etc.) MUST be reversible - the bot has
-to send them on the wire - so this module provides encryption-at-rest,
-not hashing.  Hashing is one-way and would break authentication.
+to send them on the wire - so they are stored in plaintext, protected only
+by file mode.  Hashing is one-way and would break authentication.
 
 Lookup order for ``get(name)``:
     1. Environment variable ``INTERNETS_<NAME_UPPER>`` if set.
-    2. ``config.ini`` ``[secrets]`` section, file mode strictly 0o600.
+    2. ``config.ini`` ``[secrets]`` section, no group/other access.
     3. Empty string default.
 
 OS keyring support was removed in v3.0.0: this bot's primary target is
@@ -81,6 +81,8 @@ KNOWN_SECRETS: tuple[str, ...] = (
     "brave_key",
     # IP reputation (.ip / .rep) - optional; the command is keyless without it
     "abuseipdb_key",
+    # NASA APIs (.apod / .neo) - optional; DEMO_KEY is used without it
+    "nasa_api_key",
     # Claude chat (.claude) - paid Anthropic API key
     "anthropic_api_key",
     # Chatbot (modules/chatbot.py) - one per provider; claude reuses the above
@@ -132,6 +134,7 @@ CONFIG_LOCATIONS: dict[str, tuple[str, str]] = {
     "twitch_client_secret":    ("twitch", "twitch_client_secret"),
     "brave_key":               ("search", "brave_key"),
     "abuseipdb_key":           ("ipintel", "abuseipdb_key"),
+    "nasa_api_key":            ("apod", "api_key"),
 }
 
 # Placeholders that mean "not set" - never migrated, never returned.
@@ -165,7 +168,7 @@ def _safe_exc(e: BaseException) -> str:
 
 
 def perms_ok(path: Path = SECRETS_FILE) -> tuple[bool, str]:
-    """Check that ``path`` is 0o600 (owner rw only).  Returns (ok, reason)."""
+    """Check that only the owner can access ``path``.  Returns (ok, reason)."""
     if not path.exists():
         return True, "absent"
     try:
@@ -176,9 +179,9 @@ def perms_ok(path: Path = SECRETS_FILE) -> tuple[bool, str]:
         # POSIX modes are advisory on Windows; rely on filesystem ACLs.
         return True, "windows (acl-based)"
     mode = stat.S_IMODE(st.st_mode)
-    if mode != 0o600:
+    if mode & 0o077:
         return False, f"mode is {oct(mode)}, expected 0o600 - run `chmod 600 {path}`"
-    return True, "0o600"
+    return True, oct(mode)
 
 
 # ── Public API ───────────────────────────────────────────────────────
@@ -613,13 +616,14 @@ def _cmd_init(args: argparse.Namespace) -> int:
               file=sys.stderr)
         return 1
     text = src.read_text(encoding="utf-8")
+    size = len(text.encode("utf-8"))
     SECRETS_FILE.parent.mkdir(parents=True, exist_ok=True)
     if SECRETS_FILE.exists() and args.force:
         # Replace existing config.ini wholesale.  Use the atomic writer so
         # we never leave a half-written file or loose perms behind.
         _atomic_write_text(text)
         print(f"overwrote {SECRETS_FILE} from {src.name} (mode 0600, "
-              f"{len(text)} bytes)")
+              f"{size} bytes)")
         print("any local edits in the old file are gone; rotate any "
               "secrets that were stored there.", file=sys.stderr)
         return 0
@@ -636,7 +640,7 @@ def _cmd_init(args: argparse.Namespace) -> int:
         raise
     if os.name != "nt":
         os.chmod(SECRETS_FILE, 0o600)
-    print(f"created {SECRETS_FILE} (mode 0600, {len(text)} bytes)")
+    print(f"created {SECRETS_FILE} (mode 0600, {size} bytes)")
     print(f"edit it with your real values, or run "
           f"`python -m secret_store set <name>`")
     return 0

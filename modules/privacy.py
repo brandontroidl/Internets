@@ -138,7 +138,7 @@ class PrivacyModule(BotModule):
         #    legacy key so the opt-in/opt-out cycle stays truthful after
         #    a purge.  Not surfaced in the user confirmation: it's
         #    bookkeeping, not user data per se.
-        self._store_set_opt_out(nick, False)
+        #    user_purge() below removes the canonical flag with the rows.
         self.bot.loc_del(_legacy_optout_key(nick))
 
         # 3. Channel-tracking entries.  We snapshot the channels we care
