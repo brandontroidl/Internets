@@ -64,7 +64,8 @@ reach `on_raw` (fanout skip in `internets.py - _process()`).
    (`_slug_title()`). Links without at least three words, and other errors such
    as 404, announce nothing.
 
-All workers run via `asyncio.to_thread`; every emitted string passes
+Fetches run on the module's own `_MAX_FETCHES` (4) threads, and links posted while all four
+are busy are skipped; every emitted string passes
 `base.strip_ctrl` (title 300 chars, channel 80), so a hostile page title
 cannot inject IRC formatting or control bytes into the bot-attributed
 announcement.

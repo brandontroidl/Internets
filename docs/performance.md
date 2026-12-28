@@ -66,47 +66,21 @@ takes the whole bot with it.
 > 2026-08-16: it factored on the loop with no bound, so one long number stalled
 > the bot for everyone. It now runs in a thread with an iteration budget.
 
-### 1.4 The thread pool behind `to_thread`
+### 1.4 The thread pools
 
-Nothing in the codebase calls `loop.set_default_executor()` or constructs a
-`ThreadPoolExecutor`. `to_thread` therefore uses CPython's default executor,
-and **the sizing formula differs across the supported Python range**:
-
-| Python | Default `max_workers` |
-| --- | --- |
-| 3.10 - 3.12 | `min(32, (os.cpu_count() or 1) + 4)` |
-| 3.13 - 3.14 | `min(32, (os.process_cpu_count() or 1) + 4)` |
-
-The two agree on an unrestricted host. They diverge when the process is
-constrained: `process_cpu_count()` honors CPU affinity and the
-`PYTHON_CPU_COUNT` / `-X cpu_count` override, so a `taskset`-pinned bot on
-3.13+ sizes its pool from the CPUs it may actually use while the same bot on
-3.12 sizes from the machine's total. Neither reads a cgroup CPU quota, so a
-container limited with `--cpus` is sized for the host on every supported
-version.
-
-Either way it is a host-dependent number, and on the small hosts this bot
-typically runs on it is small (the table reads the same under both formulas
-for an unconstrained host):
-
-| Host cores | Worker threads | Task slots |
+| Pool | Threads | Used by |
 | --- | --- | --- |
-| 1 | 5 | 50 |
-| 2 | 6 | 50 |
-| 4 | 8 | 50 |
-| 8 | 12 | 50 |
-| 28 or more | 32 | 50 |
+| Shared (`IRCBot._WORKER_THREADS`) | 32 | everything that calls `to_thread` |
+| Link titles (`modules/linktitle.py - _MAX_FETCHES`) | 4 | page titles; extra links are skipped |
+| Passwords (`admin_cmds.py - _PASSWORD_POOL`) | 2 | `.auth`, so a login works when the shared pool is full |
 
-The task cap is a fixed 50 while the pool that serves blocking work is a
-function of the hardware. On a 2-core VPS, the seventh concurrent
-`to_thread` call queues behind the pool. Nothing reports this: there is no
-metric, no log line, and no admin command that shows executor depth. It
-presents as unexplained latency.
+Work for the shared pool waits when all 32 threads are busy, and
+`internets_worker_queue_depth` shows how much is waiting. A command that times out does
+not free its thread. Requests to addresses that users choose are limited to 20 s in total
+(`modules/_netsafe.py - DEFAULT_TOTAL`). Requests to fixed services have a timeout per
+read only.
 
-The blocking work that lands there is real, not hypothetical: `modules/geocode.py`
-runs every `requests` call through `asyncio.to_thread`, `internets.py -
-_save_shadow_bans()` serializes in a worker, and several modules do the same
-for their own JSON stores.
+At shutdown the bot waits 5 s for threads that are still busy, then exits without them.
 
 **Weather provider HTTP may or may not consume pool workers, depending on
 whether an optional package is installed.** `weather_providers/_http.py` sets

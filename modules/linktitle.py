@@ -17,6 +17,7 @@ import html
 import logging
 import re
 import time
+from concurrent.futures import ThreadPoolExecutor
 from html.parser import HTMLParser
 
 import requests
@@ -36,6 +37,7 @@ _RE_ABUSEIPDB_USER = re.compile(
     r"^https?://(?:www\.)?abuseipdb\.com/user/(\d{1,12})(?:[/?#]|$)", re.IGNORECASE)
 _RE_BADGE_COUNT = re.compile(r">\s*([\d,]+)\s+IPs?\s+Reported\s*<")
 
+_MAX_FETCHES = 4   # at once; further links are skipped, not queued
 _TITLE_MAX_BYTES = 768 * 1024
 _BADGE_MAX_BYTES = 64 * 1024
 
@@ -341,6 +343,13 @@ class LinkTitleModule(BotModule):
         self._prefix: str = self.bot.cfg["bot"].get("command_prefix", ".")
         self._last: dict[str, float] = {}
         self._seen_urls: dict[str, float] = {}
+        # Its own threads: anyone can post links, and logins, state files and
+        # every other lookup need the shared pool.
+        self._fetching = 0
+        self._pool = ThreadPoolExecutor(_MAX_FETCHES, thread_name_prefix="linktitle")
+
+    def on_unload(self) -> None:
+        self._pool.shutdown(wait=False, cancel_futures=True)
 
     def _should_skip(self, channel: str, url: str) -> bool:
         now = time.monotonic()
@@ -385,15 +394,22 @@ class LinkTitleModule(BotModule):
                 if self._should_skip(target, url):
                     log.info("linktitle: skipping %s (cooldown/dedup)", _host_of(url))
                     continue
+                if self._fetching >= _MAX_FETCHES:
+                    log.info("linktitle: busy, skipping %s", _host_of(url))
+                    continue
                 self._mark(target, url)
                 log.info("linktitle: announcing a link to %s", _host_of(url))
                 task = asyncio.ensure_future(self._announce(target, url))
+                self._fetching += 1
                 task.add_done_callback(self._task_done)
         except Exception as e:
             log.warning("linktitle: on_raw error: %s", e)
 
-    @staticmethod
-    def _task_done(task: asyncio.Task) -> None:
+    async def _fetch(self, fn, *args):
+        return await asyncio.get_running_loop().run_in_executor(self._pool, fn, *args)
+
+    def _task_done(self, task: asyncio.Task) -> None:
+        self._fetching -= 1
         if task.cancelled():
             return
         exc = task.exception()
@@ -404,12 +420,12 @@ class LinkTitleModule(BotModule):
         yt_match = _RE_YT.search(url)
         if yt_match:
             if self._yt_key:
-                result = await asyncio.to_thread(
+                result = await self._fetch(
                     _fetch_yt_api, yt_match.group(1), self._yt_key, self._ua)
                 if result:
                     self.bot.privmsg(channel, result)
                     return
-            result = await asyncio.to_thread(_fetch_yt_oembed, url, self._ua)
+            result = await self._fetch(_fetch_yt_oembed, url, self._ua)
             if result:
                 self.bot.privmsg(channel, result)
                 return
@@ -417,13 +433,13 @@ class LinkTitleModule(BotModule):
         title = None
         endpoint = next((e for d, e in _OEMBED.items() if _on_site(host, d)), None)
         if endpoint:
-            title = await asyncio.to_thread(_fetch_oembed, endpoint, url, self._ua)
+            title = await self._fetch(_fetch_oembed, endpoint, url, self._ua)
         abuse_user = _RE_ABUSEIPDB_USER.match(url)
         if abuse_user:
-            title = await asyncio.to_thread(
+            title = await self._fetch(
                 _fetch_abuseipdb_user, abuse_user.group(1), self._ua)
         if not title:
-            title = await asyncio.to_thread(_fetch_title_sync, url, self._ua)
+            title = await self._fetch(_fetch_title_sync, url, self._ua)
         if title:
             self.bot.privmsg(channel, f"\x02Link\x02 {title}")
 

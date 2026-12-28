@@ -11,6 +11,7 @@ import asyncio
 import re
 import time
 import logging
+from concurrent.futures import ThreadPoolExecutor
 from typing import Any
 
 from config import (
@@ -23,6 +24,10 @@ from botlog import (
 from hashpw import MAX_PASSWORD_BYTES, verify_password
 from sender import redact_secrets
 from audit_log import default as _audit
+
+# Password checks run on their own threads, so a login still works when every
+# shared worker is busy.  Two, because one argon2 check can take 128 MiB.
+_PASSWORD_POOL = ThreadPoolExecutor(2, thread_name_prefix="password")
 
 # C0/C1 control bytes, stripped from anything attacker-influenced that lands in
 # a durable audit record.  Local to admin_cmds so this module stays independent
@@ -210,7 +215,8 @@ class AdminCommandsMixin:
         pre_hostmask = self._nick_hosts.get(k)
 
         try:
-            ok = await asyncio.to_thread(verify_password, arg.strip(), h)
+            ok = await asyncio.get_running_loop().run_in_executor(
+                _PASSWORD_POOL, verify_password, arg.strip(), h)
         except ValueError as e:
             # ValueError comes from hashpw for known config issues
             # ("No password hash configured" / "Unrecognised hash format"

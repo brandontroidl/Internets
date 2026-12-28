@@ -72,15 +72,16 @@ outer wrapper forwards the literal IP.
 
 ## The algorithm and what each step stops
 
-`safe_open(method, url, ua, *, follow_redirects=True, timeout=10, max_redirects=5)`
+`safe_open(method, url, ua, *, follow_redirects=True, timeout=10, max_redirects=5,
+total=None)`
 is a `@contextmanager`. Per hop (at most `max_redirects + 1` iterations):
 
-1. **Parse + scheme allowlist** - only `http` / `https`; anything else
+1. **`_canonical()` + scheme allowlist** - only `http` / `https`; anything else
    (`file://`, `gopher://`, `ftp://`) raises `SSRFBlocked`. Stops protocol-smuggling
    into local files or non-HTTP services.
    (`test_netsafe.py - TestSafeOpen.test_bad_scheme_raises`)
-2. **Zone-id strip** - `host.split("%", 1)[0]`; an IPv6 zone suffix
-   (`fe80::1%eth0`) cannot smuggle a different interpretation past the parser.
+2. **Plain host** - a host containing `%` is refused: a zone suffix or an encoded
+   character could be read differently further down.
 3. **Metadata-name blocklist** - `METADATA_HOSTS` (`169.254.169.254`,
    `fd00:ec2::254`, `metadata.google.internal`) rejected by name before resolution.
    Defense-in-depth: each of these also fails the IP check after resolution, but the
@@ -146,11 +147,18 @@ bot from laundering internal-address URLs through its shortener credential. By
 nature TOCTOU-open (resolution can change after the check); acceptable because the
 subsequent fetch is done by the third party from their network, not the bot's.
 
+## Total deadline
+
+`timeout` restarts with every byte received, so on its own it does not limit a server
+that sends one byte at a time. `total` (`DEFAULT_TOTAL`, 20 s) covers the request, its
+redirects and the caller's read of the body: a timer shuts the socket down, which ends a
+blocked read. It does not cover DNS lookups, which the system resolver limits.
+
 ## Failure behavior
 
 `SSRFBlocked` for every guard refusal (unparseable URL, bad scheme, metadata name,
 non-public or unresolvable host, missing Location, hop-limit). Transport errors
-surface as `requests.RequestException`. Callers (all module code) catch both and
+surface as `requests.RequestException`, including those raised while the body is read. Callers (all module code) catch both and
 degrade to a user-facing error string. `resolve_safe_ip` never raises - `None` is
 its only failure signal.
 
@@ -175,8 +183,3 @@ Documented so a maintainer does not mistake them for oversights:
   (`redirect limit exceeded`) and the redirect-without-Location branch are untested;
   `test_netsafe.py` covers internal literal, bad scheme, and one redirect-to-internal
   hop only.
-- questionable | `_netsafe.py - safe_open()` | Scalar `timeout` bounds connect and
-  per-read socket waits, not total duration, and it applies per hop - a slow
-  redirect chain can take up to ~`(max_redirects + 1) * timeout` before the
-  dispatcher's 60 s command timeout fires (same accumulation pattern flagged for
-  `base.fetch_json`).

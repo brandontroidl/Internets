@@ -398,31 +398,9 @@ visible only as a repeated ERROR line.
 
 ### 5.5 Thread-pool saturation
 
-**What it catches.** Blocking work queueing behind a pool smaller than the task
-cap. Nothing in the codebase calls `loop.set_default_executor()` or constructs a
-`ThreadPoolExecutor`, so `asyncio.to_thread` uses the default executor, whose
-size CPython computes itself - and the formula changed inside the supported
-matrix:
-
-| Python | `ThreadPoolExecutor` default `max_workers` |
-|---|---|
-| 3.10 - 3.12 | `min(32, (os.cpu_count() or 1) + 4)` |
-| 3.13 - 3.14 | `min(32, (os.process_cpu_count() or 1) + 4)` |
-
-On a 2-core VPS both give **6 workers** against a 50-slot task cap. They diverge
-when the process is restricted: `process_cpu_count()` respects CPU affinity and
-the `PYTHON_CPU_COUNT` / `-X cpu_count` override, so on 3.13+ a `taskset`-pinned
-bot sizes its pool from the CPUs it may actually use, while on 3.12 and below it
-sizes from the machine's total. Neither reads a cgroup CPU quota, so a container
-limited with `--cpus` gets a pool sized for the host on every supported version.
-
-Either way, seven concurrent `.g` lookups (blocking `requests` calls offloaded
-via `to_thread`) put the seventh in a queue that no metric, log line, or admin
-command reveals.
-
-**Shape.** A gauge of active workers and of queued work items, sampled from the
-executor. Alternatively, set the executor size explicitly at startup so at
-least the number is a deliberate choice rather than a function of the host.
+In place: `internets_worker_queue_depth` is the number of blocking calls waiting for one
+of the 32 shared threads. Alert when it stays above zero for a minute. See
+[performance](performance.md).
 
 ### 5.6 Audit write failures
 

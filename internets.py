@@ -172,6 +172,8 @@ _DEFAULT_CHANMODE_TYPES: dict[str, str] = {
     "b": "A", "e": "A", "I": "A", "k": "B", "l": "C",
     "i": "D", "m": "D", "n": "D", "p": "D", "s": "D", "t": "D",
 }
+# How long shutdown waits for worker threads before leaving them behind.
+_WORKER_GRACE_S = 5.0
 _DEFAULT_PREFIX_MODES: frozenset[str] = frozenset("qaohv")
 
 
@@ -1702,6 +1704,8 @@ async def _main(lock: ProcessLock | None = None) -> None:
     for h in logging.getLogger("internets").handlers:
         try: h.flush()
         except Exception: pass  # nosec B110: best-effort cleanup
+    if not bot._restart_flag:
+        _leave_stuck_workers(bot, lock)
     if bot._restart_flag:
         log.info("event=restart_exec argv=%s", sys.argv)
         # Close all logging file handlers before exec to ensure clean log
@@ -1734,6 +1738,31 @@ async def _main(lock: ProcessLock | None = None) -> None:
             # See nosec rationale above (B404/B603): self-relaunch, args are
             # the running interpreter's own executable + argv, not user input.
             os.execv(sys.executable, [sys.executable] + sys.argv)  # nosec B606
+
+
+def _leave_stuck_workers(bot: "IRCBot", lock: Any) -> None:
+    """Exit now if a worker thread is still blocked after a short wait.
+
+    asyncio.run() and the interpreter both wait for worker threads, so one
+    request to a server that never finishes would keep a stopped bot running
+    for minutes, holding no lock.  By this point all state is on disk.
+    """
+    pool = getattr(bot, "_executor", None)
+    if pool is not None:
+        pool.shutdown(wait=False)   # queued saves still run
+    deadline = time.monotonic() + _WORKER_GRACE_S
+    workers = [t for t in threading.enumerate()
+               if t is not threading.current_thread() and not t.daemon]
+    for t in workers:
+        t.join(max(0.0, deadline - time.monotonic()))
+    stuck = [t.name for t in workers if t.is_alive()]
+    if not stuck:
+        return
+    log.warning("event=exit_with_stuck_workers count=%d", len(stuck))
+    if lock is not None:
+        lock.release()
+    logging.shutdown()
+    os._exit(0)
 
 
 def _entry() -> None:

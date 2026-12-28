@@ -32,6 +32,10 @@ from contextlib import contextmanager
 from urllib.parse import urljoin
 
 import requests
+from requests.adapters import HTTPAdapter
+from urllib3.connection import HTTPConnection, HTTPSConnection
+from urllib3.connectionpool import HTTPConnectionPool, HTTPSConnectionPool
+from urllib3.exceptions import HTTPError as _TransportError
 from urllib3.util import parse_url
 
 import ipaddress
@@ -39,7 +43,8 @@ import ipaddress
 log = logging.getLogger("internets.netsafe")
 
 DEFAULT_MAX_REDIRECTS = 5
-DEFAULT_TIMEOUT = 10
+DEFAULT_TIMEOUT = 10   # connecting, and each read
+DEFAULT_TOTAL = 20     # the whole request, redirects included
 METADATA_HOSTS = frozenset({"169.254.169.254", "fd00:ec2::254", "metadata.google.internal"})
 
 
@@ -149,25 +154,101 @@ def url_is_safe(url: str) -> bool:
     return resolve_safe_ip(host) is not None
 
 
+# ── total deadline ────────────────────────────────────────────────────────
+# A read timeout restarts with every byte, so a server that sends one byte at
+# a time can hold a thread for hours.  A timer closes the socket instead, which
+# ends a blocked read of the headers or the body.
+
+class _Watch:
+    def __init__(self, seconds: float) -> None:
+        self._lock = threading.Lock()
+        self._sock: socket.socket | None = None
+        self.expired = False
+        self._timer = threading.Timer(seconds, self._expire)
+        self._timer.daemon = True
+        self._timer.start()
+
+    def connected(self, sock: socket.socket) -> None:
+        with self._lock:
+            self._sock = sock
+            if self.expired:
+                self._close()
+
+    def _expire(self) -> None:
+        with self._lock:
+            self.expired = True
+            self._close()
+
+    def _close(self) -> None:
+        try:
+            if self._sock is not None:
+                # The base method: SSLSocket's would drop the TLS state that
+                # another thread is reading from.
+                socket.socket.shutdown(self._sock, socket.SHUT_RDWR)
+        except OSError:
+            pass   # already closed
+
+    def cancel(self) -> None:
+        self._timer.cancel()
+
+
+class _Watched:
+    """Connection mixin: tell this thread's watch which socket to close."""
+
+    def connect(self) -> None:
+        super().connect()   # type: ignore[misc]
+        watch = getattr(_pin, "watch", None)
+        if watch is not None:
+            watch.connected(self.sock)   # type: ignore[attr-defined]
+
+
+class _WatchedAdapter(HTTPAdapter):
+    @staticmethod
+    def _use_watched(manager):
+        manager.pool_classes_by_scheme = {
+            "http": type("Pool", (HTTPConnectionPool,), {
+                "ConnectionCls": type("Conn", (_Watched, HTTPConnection), {})}),
+            "https": type("SPool", (HTTPSConnectionPool,), {
+                "ConnectionCls": type("SConn", (_Watched, HTTPSConnection), {})}),
+        }
+
+    def init_poolmanager(self, *a, **k):
+        super().init_poolmanager(*a, **k)
+        self._use_watched(self.poolmanager)
+
+    def proxy_manager_for(self, *a, **k):
+        manager = super().proxy_manager_for(*a, **k)
+        self._use_watched(manager)
+        return manager
+
+
 @contextmanager
 def safe_open(method: str, url: str, ua: str, *, follow_redirects: bool = True,
-              timeout: int = DEFAULT_TIMEOUT, max_redirects: int = DEFAULT_MAX_REDIRECTS):
+              timeout: int = DEFAULT_TIMEOUT, max_redirects: int = DEFAULT_MAX_REDIRECTS,
+              total: float | None = None):
     """Context manager yielding a streaming Response fetched with per-hop SSRF
     validation + DNS pinning.  Raises ``SSRFBlocked`` for an unsafe/unresolvable
     host, bad scheme, or hop-limit overrun, or ``requests.RequestException`` on
-    transport error.  Read the body INSIDE the with-block; session closed on exit.
+    transport error, including one raised while the caller reads the body.
+    Read the body INSIDE the with-block; session closed on exit.  *total* bounds
+    everything from the first connection to the end of the with-block.
     """
     session: requests.Session | None = None
+    watch = _Watch(DEFAULT_TOTAL if total is None else total)
     try:
         current = url
         for _ in range(max_redirects + 1):
             current, host = _canonical(current)
             pinned = resolve_safe_ip(host)
+            if watch.expired:
+                raise requests.Timeout("request took too long")
             if pinned is None:
                 raise SSRFBlocked("refusing non-public or unresolvable host")
             if session is not None:
                 session.close()
             session = requests.Session()
+            for scheme in ("http://", "https://"):
+                session.mount(scheme, _WatchedAdapter())
             # Pin this thread's DNS for the request: urllib3 will resolve `host`
             # to exactly `pinned` (the validated IP), so it cannot rebind to an
             # internal address.  Cleared right after the connection is made
@@ -175,11 +256,13 @@ def safe_open(method: str, url: str, ua: str, *, follow_redirects: bool = True,
             # A configured proxy has to be looked up too, so the lock is off then.
             _pin.strict = not requests.utils.get_environ_proxies(current)
             _pin.map = {host: pinned}
+            _pin.watch = watch
             try:
                 resp = session.request(method, current, headers={"User-Agent": ua},
                                        allow_redirects=False, timeout=timeout, stream=True)
             finally:
                 _pin.map = {}
+                _pin.watch = None
             if resp.is_redirect or resp.is_permanent_redirect:
                 if not follow_redirects:
                     yield resp
@@ -193,6 +276,12 @@ def safe_open(method: str, url: str, ua: str, *, follow_redirects: bool = True,
             yield resp
             return
         raise SSRFBlocked("redirect limit exceeded")
+    except (_TransportError, OSError) as e:
+        if isinstance(e, requests.RequestException):
+            raise
+        # Reading resp.raw raises urllib3 errors, which callers do not expect.
+        raise requests.ConnectionError(type(e).__name__) from e
     finally:
+        watch.cancel()
         if session is not None:
             session.close()

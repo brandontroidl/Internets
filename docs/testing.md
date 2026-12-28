@@ -30,7 +30,7 @@ testing. Never commit a populated `config.ini`.
 ## Running the suites
 
 Both runners must be run. Neither is a superset of the other. The pytest suite
-is 51 files (`tests/test_*.py`, discovered via
+is 52 files (`tests/test_*.py`, discovered via
 `pyproject.toml [tool.pytest.ini_options] testpaths = ["tests"]`); the
 standalone runner is one 2705-line file.
 

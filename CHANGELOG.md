@@ -198,6 +198,10 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Security
 
+- **Slow servers can no longer tie up the bot.** Requests to links have a 20 s limit in
+  total, titles use at most four threads, and logins have their own. The process exits
+  within seconds even if a request is stuck. Only two passwords are checked at a time,
+  so a flood of `.auth` no longer uses gigabytes of memory.
 - **A crafted link can no longer reach internal addresses.** The address check and the
   HTTP library could read a different host from the same URL. Update if you load
   `linktitle`, `urls`, `probe` or `scinews`.
