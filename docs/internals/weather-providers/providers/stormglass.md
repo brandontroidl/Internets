@@ -39,12 +39,8 @@ the tightest quota in the tree, and it is one of the few limits in
 | hourly | `get_hourly` | 14 (last) |
 | current | `get_weather` | unranked, effectively 99 |
 
-`_dispatch.DEFAULT_RELIABILITY["current"]` has no `stormglass` entry, so
-`Dispatcher.sort_chain()`'s `reliability.get(pid, 99)` puts it behind every
-ranked provider for current conditions. That is confirmed by reading the
-`current` table: it lists 14 ids, none of them `stormglass`. Given the 10-call
-daily quota this is defensible, but it is an implicit ranking rather than a
-declared one (see Findings). Flags: `-stormglass`, `-sg`.
+It is ranked last (15) for current conditions, because of the 10-call daily quota.
+Flags: `-stormglass`, `-sg`.
 
 ## Endpoint and request shape
 
@@ -135,23 +131,6 @@ callers cannot mutate shared state. New capabilities must match
 
 ## Findings
 
-- **questionable** | `_dispatch.DEFAULT_RELIABILITY["current"]` vs
-  `stormglass/__init__.py - StormglassProvider.get_weather()` - the provider
-  implements `current` but is absent from the current ranking table, so it
-  silently inherits rank 99 and sorts behind everything, including providers the
-  ranking comment calls less accurate. Whether that is intended (a 10-call daily
-  budget reserved for marine) is not recorded anywhere; the same table ranks
-  stormglass explicitly for hourly (14), so the omission reads as an oversight
-  rather than a decision.
-- **questionable** | `stormglass/current.py - fetch()` - `description` is the
-  literal `"Current"`. `description` is in `base._CURRENT_GAP_FIELDS`, so a
-  non-empty placeholder blocks `WeatherResult.fill_gaps()` from importing a real
-  conditions string from another provider. Same defect as
-  `meteomatics/current.py`.
-- **questionable** | `stormglass/hourly.py - fetch()` - when the timestamp fails
-  to parse, the `except` branch sets `tm = ts` and falls through to append the
-  entry, so an unparseable (possibly past) hour bypasses the future-only filter
-  and is labelled with a raw ISO string.
 - **questionable** | `stormglass/_codes.py - _sg_val()` - the final
   `list(obj.values())[0]` fallback picks an arbitrary model's value in dict
   order with no record of which source supplied it, so two fields in one result

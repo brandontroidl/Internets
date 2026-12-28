@@ -190,8 +190,8 @@ register (see
 
 **Decision.** Every outbound credential resolves through `secret_store.py - get()`:
 the `INTERNETS_<NAME>` environment variable first, then the `[secrets]` section of
-`config.ini`, then the caller's default. The file tier is refused unless the mode is
-exactly 0600. Template placeholders are filtered at both tiers.
+`config.ini`, then the caller's default. The file tier is refused if group or
+others have access. Template placeholders are filtered at both tiers.
 
 **Context.** These values must be recoverable because the bot transmits them, so
 hashing is not available (that boundary is `hashpw.py`, which handles the one
@@ -266,21 +266,7 @@ unreadable existing key, because regeneration would silently void every prior
 record's HMAC. Pure tail truncation by an attacker with write access to both files
 is acknowledged as undetectable from the files alone. Rotated segments verify
 independently but are not linked to each other, so deleting a whole rotated segment
-is invisible to `verify()`. There is no `fsync`, so a power loss can lose the most
-recent records.
-
-:::{danger}
-**Known defect: legacy verification downgrade.**
-
-`AuditLog.verify()` picks the hash scheme from each record's own `v` field, so a
-record written without `v` is verified with unkeyed SHA-256 at **any** chain
-position. A writer to `audit.log` can therefore truncate at any record and append
-forged legacy-format records that chain correctly, and `verify()` reports the chain
-intact. This reduces the effective tamper evidence to the pre-3.0.0 scheme and
-contradicts the module docstring. Verified; recorded in [known issues](known-issues.md).
-Candidate fixes: accept legacy records only before the first v2 record, or pin a
-cutover index.
-:::
+is invisible.
 
 **Constraints.** The record shape and `_canonical()` field order are load-bearing:
 adding a field to the hash input breaks verification of every existing record unless
@@ -316,20 +302,8 @@ different corruption-recovery model for three small JSON files). WAL or journali
 (complexity unjustified by the data volume).
 
 **Tradeoffs.** A quarantine event loses up to 30 s of tracking plus whatever was in
-that dataset, and recovery is a manual rename-back or a `.bak` restore. There is no
-`fsync` before `os.replace`, so a power loss can still lose the newest version; the
-envelope turns that into a detected, recoverable event rather than silent
-corruption. Legacy v1 bare payloads are accepted on read and upgraded on the next
+that dataset, and recovery is a manual rename-back or a `.bak` restore. Legacy v1 bare payloads are accepted on read and upgraded on the next
 flush, which means they carry no integrity check while they exist.
-
-:::{warning}
-**Known defect: the .bak copy is not permission-tightened.**
-
-`Store._write()` creates `<path>.bak` with `Path.write_bytes` and never chmods it,
-so on first creation it takes umask-default permissions, commonly 0644. The PII the
-0600-before-rename sequence protects in `users.json` is world-readable in
-`users.json.bak`. Verified; recorded in [known issues](known-issues.md).
-:::
 
 **Constraints.** Any new dataset must follow the whole pattern (own lock, own dirty
 flag, `_read` with a matching-type default, a branch in `flush()`) or it silently
@@ -410,10 +384,9 @@ answered". That is the intent, but it means a provider can be perfectly healthy 
 still never return data for a given region.
 
 **Constraints.** Every regional provider (NWS, AirNow, ECCC, NOAA CO-OPS,
-Pollen.com) must follow the same pattern. Returning empty must not stop the chain:
-`weather_providers/nifc` currently violates this by ending the dispatch outside US
-coverage so non-US queries never fall through to `firms` (recorded in
-[known issues](known-issues.md)).
+Pollen.com) must follow the same pattern. Returning empty does not stop the
+chain, and `NoData` (`weather_providers/_http.py`) says "nothing for this place"
+without counting as a failure.
 
 ---
 
@@ -476,7 +449,7 @@ temperature" indistinguishable.
 
 **Decision.** `IRCBot.load_module()` builds each module with
 `spec_from_file_location` plus `module_from_spec` plus `exec_module`, and never
-registers the result in `sys.modules`. Reload is strictly unload then load.
+registers the result in `sys.modules`. Reload imports the new file, then unloads and loads.
 
 **Context.** Modules are hot-loadable at runtime by an admin (`.load`, `.reload`,
 `.reloadall`) and at startup from the `autoload` config key.
@@ -650,7 +623,7 @@ be a real conditional, not an `assert`, so it survives `python -O`.
 
 **Decision.** Every file the bot creates that holds a credential or PII is created
 or tightened to 0600 before it becomes visible under its final name. The secrets
-file is refused unless its mode is exactly 0600.
+file is refused if group or others can access it.
 
 **Context.** The process writes `config.ini` (secrets), `users.json` (nick,
 hostmask, activity timestamps), `locations.json` (user-supplied location strings),
@@ -681,18 +654,7 @@ leaked credential must not be told it was already gone. The check is equality, n
 "no group or world bits", so a **stricter** 0400 is also refused and silently makes
 `get()` return defaults.
 
-:::{warning}
-**Known inconsistency: 640 versus 600.**
-
-`botlog.py` warns when `config.ini` is world-readable and advises
-`chmod 640 config.ini`, while `secret_store.py - perms_ok()` requires exactly 0600.
-An operator who follows the log's own advice makes the `[secrets]` section
-unreadable and the bot runs keyless with only an error line. Verified against both
-sources.
-:::
-
-**Constraints.** `Store._write()`'s `.bak` copy is currently exempt and takes
-umask-default permissions (see ADR-007). Windows is out of scope for all of this:
+**Constraints.** Windows is out of scope for all of this:
 POSIX mode bits are advisory there, `perms_ok()` returns true with reason
 `"windows (acl-based)"`, and NTFS ACLs are the operator's responsibility.
 
@@ -731,12 +693,9 @@ No guard at all is the failure this exists to prevent.
 **Tradeoffs.** A reused PID is indistinguishable from a live holder, so the lock is
 refused and recovery is manual deletion; the recorded `start_time` is the lock
 acquisition wall clock, not the process start time, so it cannot disambiguate.
-The stale-reclaim path (examine, unlink, `O_EXCL` create) is not atomic: two
-processes started simultaneously over the same stale file can interleave so that
-the second unlinks the first's fresh lockfile and both acquire. The window is
-microseconds and only reachable after a crash left a stale file. `release()`
-re-reads the file and unlinks only if the recorded PID is still ours, which contains
-the damage at exit but not during the run.
+A stale file is renamed aside and compared before it is removed, so two processes
+starting together cannot both win. `release()` re-reads the file and unlinks only if
+the recorded PID is still ours.
 
 **Constraints.** The restart path must release the lock **before** `os.execv`.
 `execv` preserves the PID and the `with` block's `__exit__` never runs after a

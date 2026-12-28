@@ -28,11 +28,10 @@ preference; it reflects how each source can go wrong.
 Two qualifications that matter more than the ordering itself.
 
 **A test can be wrong in a specific, dangerous way.** A test written after the
-implementation asserts what the code does, not what it should do. This repo has a
-confirmed instance: `tests/test_physcalc.py - test_five_band` asserts the value
-produced by a defective resistor-code calculation in
-`modules/physcalc.py - _rc_from_bands()`. The test is green and the behavior is
-wrong. So a passing test proves the code and the test agree, not that either is
+implementation asserts what the code does, not what it should do. This repo had one
+until 2026-12-27: the 5-band test in `tests/test_physcalc.py` asserted the wrong value
+that a faulty resistor-code calculation in `modules/physcalc.py - _rc_from_bands()`
+produced, and stayed green. So a passing test proves the code and the test agree, not that either is
 correct. When a test looks like it merely restates the implementation, treat it
 as a change detector and go to the source.
 
@@ -90,7 +89,7 @@ Module files, and the module and command counts:
 
 ```
 ls modules/*.py | wc -l                      # 80
-scripts/gen-command-reference.py | tail -1   # 175 / 4 / 23
+scripts/gen-command-reference.py | tail -1   # 174 / 4 / 23
 ```
 
 Weather providers, three independent ways, which is why the number is trusted:

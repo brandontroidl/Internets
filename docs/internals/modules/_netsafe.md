@@ -197,6 +197,3 @@ Nothing unreachable; every branch is on the guard or cleanup path.
   requested), but a future caller pinning host A while urllib3 resolves host B
   would silently connect unpinned - the no-op-by-default design trades strictness
   for zero blast radius, and that tradeoff should be preserved knowingly.
-- doc-drift | `_netsafe.py - module docstring` | Cites "probe.py .headers/.down,
-  scinews.py article reader" as the users; the actual dependent set is larger
-  (`urls.py`, `linktitle.py`, `ipintel.py` also import it).

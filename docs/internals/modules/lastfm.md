@@ -57,10 +57,4 @@ HTTP via `fetch_json`; output sanitized per field with `strip_ctrl`.
 
 ## Findings
 
-- questionable | lastfm.py - `_lookup_sync()` | a failure in the second
-  (recenttracks) fetch throws away the successful user.getinfo result and
-  reports a total `lookup failed`; degrading to profile-only output would be
-  strictly better.
-- questionable | lastfm.py - `_lookup_sync()` | `log.warning` on failure embeds
-  the request URL including `api_key=<key>` in the bot log (log-only leak;
-  batch-wide pattern, see imdb.md).
+None open.

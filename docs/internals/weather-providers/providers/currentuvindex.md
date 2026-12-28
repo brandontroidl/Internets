@@ -155,14 +155,6 @@ bot's own per-nick command rate limit (`modules/weather.py`, via
 
 ## Findings
 
-- questionable | `uv.fetch()` | "Today" is whatever calendar date the upstream
-  timestamps carry, compared with `dt.date() == now_dt.date()` on
-  offset-aware datetimes without normalizing to a common zone. The API's
-  timestamps are UTC (the docstring example ends in `Z`), so for a location
-  whose local date differs from the UTC date - anywhere west of UTC in the
-  evening, or east of UTC in the early morning - "Peak today" is the peak of the
-  **UTC** day, not the user's day. The location's timezone is available from
-  the geocoder but is neither passed to nor used by this provider.
 - questionable | `uv.fetch()` | Neither `uv_index` nor the forecast `uvi` values
   are coerced to `float`; they are stored and compared as whatever JSON
   produced. A string `uvi` reaching `max()` raises `TypeError`, which
@@ -172,13 +164,6 @@ bot's own per-nick command rate limit (`modules/weather.py`, via
   inside `modules/weather.py - _format_uv()`'s `f"{r.uv_index:.1f}"` - after the
   dispatcher's try/except has already returned, so it cannot fall through to
   `openmeteo`. Every sibling parser in this group coerces explicitly.
-- questionable | `uv.fetch()` | A response with `ok: true` but no `now.uvi`
-  returns `UVResult(uv_index=None, category="")`. `UVResult` has no
-  `is_empty()` (see [../base.md](../base.md)), so `_dispatch.py` records a
-  success and stops; the user gets `UV index N/A` even though this is the only
-  fallback and `openmeteo` ahead of it in the chain has already been tried.
-  The result is at least partly useful when `uv_max` is present, so the case is
-  a judgement call rather than a clear defect.
 - test-gap | `uv.fetch()` | No test covers the `same_day or uvis` fallback (a
   forecast whose dates never match `now`), an unparseable `now.time`, or a
   missing `now.uvi`. The one peak test exercises only the same-day branch.

@@ -54,16 +54,9 @@ The module-owned stores differ, and the difference is worth knowing:
 | `shadow_bans.json` | on mutation | none, modulo writeback |
 | `audit.log` | on every privileged action | none, modulo writeback |
 
-**No `fsync`, anywhere.** Verified: the string appears exactly once in the
-codebase, in a stale comment in `admin_cmds.py` claiming `record()` fsyncs. It
-does not. The JSON writers are `mkstemp` plus `os.replace`, which is atomic with
-respect to *readers* - you never observe a half-written file - but says nothing
-about durability. `audit.log` is not in that class at all:
-`audit_log.py - AuditLog.record()` opens the file in append mode and writes one
-line, so a partially-written final line is possible there where it is not for a
-state file. Either way, until the kernel flushes its page cache a "written" file
-can still be lost to a power cut or a kernel panic. That is why the third row
-above exists and why it is not a number this project controls.
+Every writer syncs before it returns, so a write that finished survives a power cut.
+State files are replaced whole. `audit.log` is appended to, so its last line can be
+partial. The third row above covers changes that had not been written yet.
 
 The practical consequence: a clean `kill -INT` gives you an RPO of zero against
 the last backup. A power loss gives you an RPO of "the last backup, plus
@@ -142,10 +135,9 @@ only a manual `rm` clears.
 Two artifacts sit in between:
 
 - **`internets.log` and its rotations** are not needed to reconstitute the bot,
-  but they hold nick-to-location pairs and announced URLs that `.forgetme`
-  cannot reach ([known-issues.md](known-issues.md) items 4 and 15). Decide
-  deliberately whether your backups retain them, because backing them up extends
-  the retention of data your privacy commands cannot erase.
+  but they hold commands with nicks and hosts, which `.forgetme` cannot reach.
+  Decide deliberately whether your backups retain them, because backing them up
+  extends the retention of data your privacy commands cannot erase.
 - **`*.json.corrupt.*`** files are evidence, not state. Keep them until the
   incident is closed, then delete them; do not restore them into a live
   deployment.
@@ -245,17 +237,6 @@ five WARNING strings above as part of any post-restart check.
    systemctl cat internets > unit-backup.txt
    ```
 
-:::{warning}
-**Known defect (backup permissions).** `store.py - Store._write()` copies the
-previous good file to `<name>.bak` with `Path.write_bytes` and never chmods it,
-so on first creation it takes umask-default permissions. Verified live: a `.bak`
-created under a 0022 umask is 0644 while the live file is 0600, and
-`users.json.bak` therefore exposes the PII that `users.json` protects. Until
-this is fixed, set `UMask=0077` in the service unit, keep the deployment
-directory at 0700, and put `chmod 600 *.bak` in your pre-backup step.
-[known-issues.md](known-issues.md) item 13.
-:::
-
 ### Encryption at rest
 
 The archive contains every credential the deployment holds, in plaintext, by
@@ -300,7 +281,7 @@ all three and they are the part people get wrong:
    what the lock exists to prevent, and restoring under a live bot means the next
    flush overwrites what you just put back.
 2. **Permissions before secrets.** `secret_store.py - perms_ok()` requires
-   `config.ini` to be **exactly** 0600 and fails closed otherwise, returning the
+   that no other user can access `config.ini` and fails closed otherwise, returning the
    default for every secret behind one error line.
 3. **Secrets before start.** A bot started without its keys connects and runs
    degraded rather than failing, and it does so **quietly**: an absent secret
@@ -413,12 +394,8 @@ python -m secret_store list | grep -v '(unset)'
 `status` must report `perms_ok True` and `secrets_file_perms 0o600`. If it
 reports a mode instead, `secret_store.get()` will refuse every read.
 
-:::{warning}
-Do not follow the bot's own startup advice here. On a world-readable
-`config.ini` `botlog.py` prints `config.ini is world-readable - consider: chmod
-640 config.ini`, and 0640 fails `perms_ok()` closed. So does 0400. Use exactly
-`chmod 600`. [known-issues.md](known-issues.md) item 7.
-:::
+`[secrets]` is read only while group and others have no access to `config.ini`:
+`chmod 600`, or 0400 for a file you never change through `secret_store`.
 
 Then start and verify per [After any restore](#dr-verify).
 
@@ -435,10 +412,9 @@ install -d -o internets -g internets -m 700 /srv/internets
 sudo -u internets git clone https://github.com/brandontroidl/Internets /srv/internets
 cd /srv/internets && sudo -u internets git checkout <tag>
 
-# 3. Dependencies.  Install from requirements.txt, not the lock -
-#    see the lockfile defect below.
+# 3. Dependencies, exactly as tested.
 sudo -u internets python -m venv venv
-sudo -u internets venv/bin/pip install -r requirements.txt
+sudo -u internets venv/bin/pip install -r requirements.lock --require-hashes
 
 # 4. Restore data only.  Do NOT restore internets.pid.
 sudo -u internets tar --numeric-owner -xzf BACKUP.tar.gz \
@@ -461,17 +437,6 @@ chmod 600 /srv/internets/config.ini /srv/internets/*.json \
 # 7. Start under the service manager, with WorkingDirectory set
 systemctl start internets
 ```
-
-:::{warning}
-**Known defect (dependency lockfile).** `requirements.lock` was generated on
-Python 3.14 rather than the 3.10 that `scripts/regen-lockfile.sh` mandates, so
-it omits marker-gated transitives such as `typing_extensions>=4.4`. A
-`pip install --require-hashes -r requirements.lock` fails on Python 3.10 through
-3.12. During a rebuild that is exactly when you want hash-pinned installs to
-work, so regenerate the lock per the script beforehand, or install from
-`requirements.txt` and accept the weaker guarantee.
-[known-issues.md](known-issues.md) item 6.
-:::
 
 :::{note}
 **Why step 1 does not pass `useradd -m`.** On a stock Fedora or Debian
@@ -600,10 +565,8 @@ Two further honest limits:
 - **Tail truncation is undetectable.** Removing records from the end leaves a
   chain that verifies. A restore from a backup taken before some privileged
   actions is functionally identical to a truncation, and neither is visible.
-- **Verification can be downgraded.** Records without a `v` field are verified
-  with unkeyed SHA-256, at any position, so an intact verdict is evidence
-  against accidental corruption and not against a deliberate writer.
-  [known-issues.md](known-issues.md) item 5.
+- **The check is strongest while the bot runs.** It remembers the last record it
+  wrote and expects the chain to end there. After a restart that is gone.
 
 Record the restore boundary in your own notes - date, what was restored, and the
 audit record count on both sides. That note is the only thing that will tell a
@@ -644,9 +607,7 @@ ls -la
 -rw-------. 1 btroidl btroidl 375 Aug 16 01:10 users.json
 ```
 
-**Check:** `audit.log.key` is present, alongside `audit.log`. The `.bak` at 0644
-is the known permissions defect, and its appearance here is expected, not a
-drill failure.
+**Check:** `audit.log.key` is present, alongside `audit.log`. Every `.bak` is 0600.
 
 **`config.ini` must also be present**, and in the listing above it is **not**.
 That listing came from a synthetic deployment that had no config file, which is
@@ -709,7 +670,7 @@ find . -maxdepth 1 -type f -printf '%m %n %f\n' | sort -k3
 600 1 users.json
 ```
 
-**Check:** everything except `*.bak` is 600. A 644 on `users.json` or
+**Check:** everything is 600. A 644 on `users.json` or
 `config.ini` means your archive tool or extraction umask widened it, and that is
 the single most common silent backup defect.
 
@@ -1003,5 +964,4 @@ plausibly roll back to already verifies it.
   rather than a failure.
 - [state-and-persistence.md](state-and-persistence.md) - what each dataset holds
   and why.
-- [known-issues.md](known-issues.md) - items 5, 6, 7, 12, 13, and 15 all bear on
-  this page.
+- [known-issues.md](known-issues.md) - what is still open.

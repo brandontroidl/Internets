@@ -134,15 +134,9 @@ There is **no mocked `tides.fetch()` test** - unlike `tidecheck`, which has one.
 
 ## Findings
 
-- **Defective | `noaa_coops/tides.py - fetch()`** - `date=today` plus "first H,
-  first L" means the fields named `next_high_time` / `next_low_time` hold the
-  first extremes of the *calendar day*, which are in the past for most of the
-  day. At 18:00 local the reported "next high" can be that morning's.
 - **Questionable | `noaa_coops/tides.py - fetch()`** - the ~3500-station list is
   re-downloaded (up to 8 MB, `max_bytes=8_000_000`) on every `.tides` call. It
   is static reference data with no cache.
 - **Questionable | `noaa_coops/tides.py - fetch()`** - nearest-by-great-circle
   ignores land. A point 140 km inland resolves to a coastal station and reports
   its tides as the location's.
-- **Test-gap | `noaa_coops/tides.py - fetch()`** - no test exercises station
-  selection, the 150 km cutoff, the H/L pick, or `_water_temp()` fallback.

@@ -15,11 +15,8 @@
 ;
 ;  config.ini is gitignored.  Edit it freely - your changes never get
 ;  committed.  Secrets live in the [secrets] section at the bottom of
-;  this file.  On POSIX the bot reads that section only when the mode is
-;  exactly 0600; looser AND stricter modes (0400 included) are refused.
-;  If the bot logs "config.ini is world-readable - consider: chmod 640",
-;  do not follow it - 640 makes [secrets] unreadable and the bot then
-;  runs keyless.  Use 600.  (docs/known-issues.md item 7.)
+;  this file.  On POSIX the bot reads that section only when no other
+;  user can access the file, so keep it at 600.
 ;
 ;  Personal non-secret overrides may also go in a separate config.local.ini
 ;  overlay (also gitignored, loaded on top of config.ini by config.py).
@@ -33,13 +30,11 @@
 ;      IDENTIFY, REGISTER, IDENT, OPER, PASS, AUTH), inbound and
 ;      outbound alike.  Masking is log-only; the wire is unchanged.
 ;      It keys on the verb, so a key that reaches the log some other
-;      way - inside a provider URL in an exception message, say - is
-;      not covered.  (docs/known-issues.md item 1.)
+;      way is not covered.
 ;    - `python -m secret_store get <name>` reports presence, length and
 ;      backend, never the value; no CLI flag prints it.
 ;    - `python -m secret_store list` shows the backend per secret, not
-;      the values.  It lists only registered names, so a secret the
-;      registry does not know (nasa_api_key) will not appear.
+;      the values.
 ; ────────────────────────────────────────────────────────────────────
 
 [irc]
@@ -93,11 +88,10 @@ services_nick  = ChanServ
 ;
 ; `privacy` is listed deliberately.  Nine of the modules here record
 ; user-derived data (seen, tell, notes, remind, steam, location, claude,
-; chatbot, and linktitle's URL log), and `privacy` is what ships .forgetme, .optout,
-; .optin and .privacy.  Drop the collectors or keep privacy loaded; do
-; not run collection with no erasure command.  It does not reach the bot
-; log, which records announced URLs and nick-to-location pairs at INFO
-; (docs/known-issues.md item 4).  `health` adds .uptime plus the
+; chatbot), and `privacy` is what ships .forgetme, .optout, .optin and
+; .privacy.  Drop the collectors or keep privacy loaded; do not run
+; collection with no erasure command.  It does not reach the bot log,
+; which records commands with nick and host.  `health` adds the
 ; admin-only .health subsystem snapshot.
 autoload = weather,location,calc,dice,urbandictionary,translate,channels,stocks,imdb,lastfm,youtube,dictionary,ipinfo,urls,steam,twitch,idlerpg,qdb,fml,search,bofh,dadjoke,chuck,fact,advice,catfact,poke,dnd,mtg,iss,xkcd,apod,cocktail,recipe,hn,reddit,numberfact,bored,games,devutils,qr,httpcode,cowsay,crypto,fx,spacex,seen,tell,remind,notes,netcalc,mathx,encode,devtools,physcalc,pkginfo,reflookup,ghinfo,dnsutils,secinfo,astro2,probe,satpass,scinews,ipintel,linktitle,scholar,claude,chatbot,privacy,health
 
@@ -165,6 +159,7 @@ steamids_file = steamids.json
 file = seen.json
 ; Drop last-seen entries older than this many days.  0 disables pruning.
 ; A non-numeric value falls back to 180 rather than failing.
+; 0 = never prune.
 max_age_days = 180
 
 [tell]
@@ -271,15 +266,14 @@ port = 9779
 level = INFO
 log_file = internets.log
 ; Log rotation - main log and debug log are both rotated.
+; 0 = never rotate, so the log grows without limit.
 max_bytes    = 5242880      ; 5 MB per file before rotating
 backup_count = 3            ; keep 3 rotated copies (.1, .2, .3)
 ; Optional: separate debug log capturing ALL output including protocol
 ; traffic.  Leave blank to disable.
 debug_file =
-; Both files are created with the process umask, not 0600, and INFO
-; already records nicks with saved locations and announced URLs.
-; `.forgetme` does not reach either.  Restrict the directory yourself if
-; that matters.  (docs/data-retention.md, docs/known-issues.md item 4.)
+; Both files are readable by the bot's user only.  `.forgetme` does not
+; reach either.  (docs/data-retention.md)
 
 ; ════════════════════════════════════════════════════════════════════
 ;

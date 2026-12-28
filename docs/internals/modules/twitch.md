@@ -26,8 +26,8 @@ are split on `\n` and sent as separate `privmsg` calls.
 - `_refresh_token()` POSTs `https://id.twitch.tv/oauth2/token` with
   `grant_type=client_credentials`. `fetch_json` is GET-only, so this inlines
   the stream + size-cap pattern with a 16 KB cap (token responses are ~200
-  bytes; in-code comment). The client id and secret are sent as URL query
-  params (see Findings).
+  bytes; in-code comment). The client id and secret are sent in the POST
+  body.
 - The token is cached in `self._token` with expiry
   `now + expires_in - 60` (60 s safety margin). `_headers()` checks
   expiry-or-empty and refreshes under `self._token_lock` - a
@@ -46,9 +46,7 @@ are split on `\n` and sent as separate `privmsg` calls.
 `search_channels()`, `get_streams()`, `get_channel_info()` (resolves login ->
 user id via `/users`, then `/channels`, and grafts the user object in as
 `ch["_user"]`), `search_games()` - all thin wrappers returning `data` lists.
-game, which no command path ever reached. `.tw -g` is complete without it, using
-`_TwitchAPI.search_games()` to return category links.
-caller exists (see Findings).
+`.tw -g` uses `search_games()` to return category links.
 
 ## Configuration
 
@@ -77,21 +75,5 @@ check before the thread spawn.
 
 ## Findings
 
-- questionable | twitch.py - `_TwitchAPI._refresh_token()` | client id and
-  secret are sent as URL query parameters on the POST instead of a form body,
-  exposing the secret to intermediary/edge request-URL logging; Twitch's
-  documented flow posts them in the body [unverified - current Twitch docs
-  not re-checked from this session].
-  anywhere in the module or repo (`_dispatch_sync` routes `-g` to
-  `search_games`, not to game streams), so the category-to-live-streams
-  feature it implements is unreachable.
-- questionable | twitch.py - `_dispatch_sync()` | on an OAuth failure the
-  logged exception text includes the token-endpoint URL with
-  `client_secret=<secret>` in the query string (log-only leak; consequence of
-  the query-param choice above).
-- questionable | twitch.py - `_dispatch_sync()` (channel route) | Helix
-  removed `view_count` from the `/users` payload, so `Views` likely renders 0
-  for every channel [unverified - based on Twitch API deprecation knowledge,
-  not a live check].
 - test-gap | twitch.py - `_TwitchAPI` | no tests cover token caching/expiry,
   refresh locking, or subcommand parsing.

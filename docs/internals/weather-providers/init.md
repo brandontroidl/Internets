@@ -124,8 +124,7 @@ not today, which is how the midnight-UTC reset works without any timer.
 
 Increments today's counter for the provider; no-op on empty id. Called by
 `_dispatch.Dispatcher.dispatch()` once per provider *attempt* (before the call,
-so failed calls count too). Its docstring still claims the dispatcher does not
-call it - see Findings.
+so failed calls count too).
 
 ### `quota_status(provider_id)`
 
@@ -142,8 +141,7 @@ returns a constructed provider or `None` (credential missing, or for
 the factory, so an unconfigured provider costs no import time and a provider
 with a broken dependency cannot break package import. `_f_pollendotcom` is the
 odd one out: keyless, but it needs the Nominatim `weather_user_agent` for its
-reverse-geocode hop, pulled through `_cred` (see Findings for the ini-fallback
-mismatch with `modules/weather.py`).
+reverse-geocode hop, from the same setting `modules/weather.py` uses.
 
 ### `configure(cfg)`
 
@@ -189,7 +187,7 @@ queries, `get_historical` forwards `target_date`).
 ## Implementation walk
 
 - Lines 1-40: module docstring - architecture sketch, usage, and the ranked
-  provider rationale (partial list; see Findings).
+  provider rationale.
 - Imports + `_PROVIDER_FACTORIES` declaration: re-exports the dataclass and
   error types so callers need only this package.
 - `_cred()`: credential resolution (validation/compatibility).
@@ -197,8 +195,8 @@ queries, `get_historical` forwards `target_date`).
   the error types.
 - Quota block (`_DEFAULT_QUOTA_LIMITS`, `quota`, `_quota_lock`, `_today_utc`,
   `_quota_entry_locked`, `record_call`, `quota_status`): state mutation under a
-  lock, lazy daily roll. The limits table is annotated per vendor; some entries
-  are monthly caps stored in a daily-limit field (see Findings).
+  lock, lazy daily roll. The limits table is annotated per vendor; monthly
+  caps are divided by 30.
 - Factory block: 32 `_f_*` functions plus 32 `_reg()` calls. The `_reg` order
   (NWS first, keyed tier-2/3 next, specialists last) is the default
   registration order when no `provider_priority` is configured, and therefore
@@ -266,30 +264,11 @@ Trace of `.weather tokyo` to a reply, each function crossed:
 
 ## Findings
 
-- doc-drift | `__init__.py - record_call()` | Docstring says "This is **not**
-  called from the dispatcher automatically - callers ... must invoke it", but
-  `_dispatch.py - Dispatcher.dispatch()` calls `record_call(pid)` on every
-  provider attempt; the note is stale and would mislead someone into
-  double-counting.
 - questionable | `__init__.py - record_call()` semantics | The counter counts
   dispatcher *attempts*, not upstream HTTP requests; a multi-hop provider (NWS
   makes 2-3 sequential requests per attempt, per the `_dispatch.py` budget
   comment) under-counts its real API usage, while the docstring promises "once
   per upstream request".
-- questionable | `__init__.py - _f_pollendotcom()` | Its ini fallback reads
-  `[weather_providers] weather_user_agent`, while `modules/weather.py -
-  WeatherModule.on_load()` reads the same secret with ini fallback
-  `[weather] user_agent`; an ini-only install that sets only the latter hands
-  Pollen.com an empty User-Agent for its Nominatim reverse-geocode.
-- questionable | `__init__.py - _DEFAULT_QUOTA_LIMITS` | `weatherapi` (1M/month)
-  and `weatherstack` (1000/month) store monthly caps in the per-day `limit`
-  field, so `quota_status()["pct"]` is misleading for those providers; the
-  comment admits best-effort, but the field name says per-day.
-- doc-drift | `__init__.py` module docstring | The ranked provider list names
-  only the original 16 providers; the 16 specialist/single-capability providers
-  (metno, waqi, openaq, iqair, sunrisesunset, currentuvindex, gdacs, eccc,
-  nasapower, nifc, firms, swpc, tidecheck, noaa_coops, pollendotcom,
-  google_pollen) are absent from the docstring and only discoverable in code.
 - note (scoping) | provider implementations | The 32 provider sub-packages
   (`weather_providers/<id>/*.py`, one module per endpoint) are not documented
   here or in the other four package docs - they need separate assignment. The

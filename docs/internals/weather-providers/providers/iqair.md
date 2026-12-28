@@ -125,17 +125,6 @@ coverage gap in the logs.
 
 ## Findings
 
-- questionable | `air_quality.fetch()` | The single `status != "success"` branch
-  merges a bad key, an exhausted quota, and a genuine coverage gap. A revoked
-  key therefore never reaches `_dispatch.py`'s fast auth trip (which keys on
-  `HTTPError.status in (401, 403)`), so the bot keeps spending one upstream
-  request per `.aqi` dispatch until the generic five-failure breaker opens, and
-  re-probes every 60 s afterwards. The upstream distinguishes the cases in its
-  `status`/`data` payload; the module discards that detail.
-- questionable | `air_quality.fetch()` | `aqi = int(aqi)` is the only unguarded
-  numeric coercion among the four AQI providers documented here (`waqi` and
-  `openaq` both wrap theirs). A malformed `aqius` surfaces as a bare
-  `ValueError` rather than the module's uniform `HTTPError`.
 - questionable | `air_quality.fetch()` | `source` is the constant `"IQAir"`
   although `data.city` and `data.country` are present, so the output carries no
   provenance for a station that may be far from the requested point. `airnow`,

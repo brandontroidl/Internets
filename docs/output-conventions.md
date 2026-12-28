@@ -377,53 +377,20 @@ what the `f"{nick}: "` prefix on refusals buys, and why `.alerts` prints a
 
 ## 5. Verified pitfalls
 
-:::{admonition} Defect (not in the register): `modules/bored.py` sanitizes away its own bold
-:class: warning
-Unlike the two below, this one has **no entry in
-[known-issues](known-issues.md)**; it was found while writing this page. It is
-cosmetic, which is presumably why, but the ordering mistake behind it is not.
+**Sanitize before adding your own formatting.** `strip_ctrl()` removes bold and
+colour along with everything else, so running a finished line through it deletes
+the module's own bold. Either sanitize each outside field and then assemble, or
+write the bold as `BOLD` and finish with `strip_line()` (`modules/base.py`),
+which removes control bytes first and turns `BOLD` into `\x02` last.
 
-`modules/bored.py - _fetch_sync()` builds the line with `\x02bored?\x02`, then
-passes the assembled string through `_strip_ctrl()`. `strip_ctrl` removes the
-full C0 range, so it deletes the two `\x02` bytes the function just added. The
-reply is emitted unbolded and nothing reports it.
+**Never cut something that is useless when partial.** `strip_ctrl()` stops at 400
+characters by default. `modules/qr.py - QRModule.cmd_qr()` therefore refuses text
+whose link would not fit one line instead of sending a link that ends early.
 
-The rule is directional: **sanitize each untrusted field, then assemble.** Never
-sanitize after adding your own control bytes. `modules/imdb.py` and
-`modules/reflookup.py` show the correct order.
-:::
-
-:::{admonition} Known defect: `modules/qr.py` advertises an unreachable cap and truncates its own URL
-:class: warning
-`modules/qr.py` sets `_MAX_INPUT = 1000` and prints `(max 1000 chars)` in both
-its usage hint and its help row. `internets.IRCBot._dispatch()` refuses any
-`arg` over 400 characters first, so the 1000-character path is unreachable and
-the advertised limit is wrong by a factor of 2.5.
-
-The second half is worse. The handler percent-encodes the input into a URL and
-emits it through `_strip_ctrl(url)`, which is left at the 400-character default.
-The fixed URL prefix is 62 characters, and percent-encoding expands most
-non-alphanumeric input threefold, so an input well under the dispatcher's 400
-still produces a URL over 400 and is silently cut mid-query-string. The user
-gets a link that loads a broken QR code.
-
-When the string being emitted is a URL, a hash, or any other atom that is
-useless when partial, pass an explicit `max_len` rather than relying on the
-default.
-:::
-
-:::{admonition} Known defect: an error reply can publish an API key
-:class: danger
-`modules/stocks.py - _try_providers()` interpolates `str(exception)` for each
-failed provider into the channel reply. A `requests` transport error embeds the
-full request URL, and these providers carry credentials in the query string
-(`token=`, `apikey=`). `sender.redact_secrets()` does not help: it applies to
-log output, not to `PRIVMSG` bodies.
-
-**Never interpolate an exception into a reply.** Emit `type(e).__name__` plus the
-provider name. `weather_providers/pirateweather/_codes.py - safe_get_json()` is
-the in-repo model. Full entry in [known-issues](known-issues.md).
-:::
+**Never put an exception into a reply.** A `requests` error includes the full
+URL, and several services take their key in the URL. `sender.redact_secrets()`
+applies to log output, not to replies. Emit `type(e).__name__` and the provider
+name.
 
 The general rule behind that last one: **an error message must never echo back
 something the user supplied in confidence.** `.pwn` takes a password as its
@@ -513,7 +480,5 @@ sanitization mechanics this list assumes.
 - [design-decisions](design-decisions.md) - ADR-012 on the priority queue and
   token bucket.
 - [security-model](security-model.md) - what counts as disclosure.
-- [known-issues](known-issues.md) - the defect register. It carries the
-  `modules/qr.py` and `modules/stocks.py` entries named above; the
-  `modules/bored.py` one is not in it.
+- [known-issues](known-issues.md) - what is still open.
 - [internals/sender](internals/sender.md) - line-level detail on the send path.

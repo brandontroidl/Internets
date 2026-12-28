@@ -74,23 +74,16 @@ Never put real values in the template, and never commit `config.ini`.
 
 ## 4. Permissions: the one trap that silently disables secrets
 
-`config.ini` holds both settings and the `[secrets]` section. The store reads
-that section only when the file mode is **exactly 0600**.
-`secret_store.perms_ok()` compares for equality and fails closed, which means
-0400 and 0640 are both refused. When it fails, `secret_store.get()` returns the
-default for every name, so the bot starts with no NickServ password and no API
-keys and only one error line explains why.
+`config.ini` holds both settings and the `[secrets]` section. The bot reads that
+section only when no other user can access the file. Otherwise `secret_store.get()`
+returns the default for every name, so the bot starts with no NickServ password and
+no API keys, and says so in the log.
 
 ```
 chmod 600 config.ini
 ```
 
-**Known defect (do not follow the bot's own advice):** when `config.ini` is
-world-readable, `botlog.py` logs
-`config.ini is world-readable - consider: chmod 640 config.ini`. Mode 0640 is
-not 0600, so acting on that message is what breaks secret reading. Use
-`chmod 600`. The contradiction between the two subsystems is recorded in
-[known-issues.md](known-issues.md).
+The bot warns at startup when the mode is too open.
 
 **Worked when:** `python -m secret_store status` reports the config file
 readable rather than a permissions complaint.
@@ -289,11 +282,9 @@ actually want, per the callout in step 6:
 subsequent `.reload privacy` picks up edits. `.unload privacy` removes it. On a
 current template `privacy` is already loaded, so try `.reload privacy` instead.
 
-One reload behavior to know before you rely on it: `reload_module()` unloads and
-then loads, so a **failed** reload leaves the module unloaded rather than
-reverting to the running copy. Editing a module with a syntax error in it
-deregisters its commands with nothing to restore them, and `.reloadall` does this
-for every name in its `FAILED:` list.
+A failed `.reload` keeps the running version. The file is imported before anything is
+unloaded, and if the new version then fails to start, the old one is put back; the
+reply says which.
 
 **Did not work:** [troubleshooting: module failed to
 load](troubleshooting.md#module-failed-to-load). The usual causes are a module

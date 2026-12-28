@@ -196,15 +196,10 @@ across several lines. Every line but the last has a lone `*` before the list:
 line. Answering earlier could send `CAP END` before `sasl` was offered, which
 skipped SASL without an error. Covered by `tests/test_cap.py`.
 
-### Known defect: `ACK` replaces `_caps`
+### `ACK` adds to `_caps`
 
-The `ACK` branch does
-`self._caps = set(params.split())`, replacing rather than unioning. After a
-post-registration `CAP NEW` cycle, previously
-granted capabilities disappear from `_caps`, and any ACK that does not start SASL
-emits a `CAP END` even mid-session. Impact today is bounded because `_caps` is only
-read to test for `sasl` during registration, but `_caps` is not trustworthy as
-session state.
+Each `ACK` adds its names to `_caps`, so a later `CAP NEW` cycle does not lose the
+earlier ones. `CAP END` and SASL are sent only before registration has finished.
 
 ---
 
@@ -446,15 +441,11 @@ op_modes = {"o", "a", "q"} & self._prefix_modes
 So owner (`q`), admin (`a`), and op (`o`) mark a nick as chanop; halfop (`h`) and
 voice (`v`) do not. User MODE lines on the bot itself are not tracked.
 
-### Known defect: NAMES and MODE disagree on what a chanop is
+### NAMES and MODE use the same table
 
-From [internals/protocol.md](internals/protocol.md#findings). The symbol map
-returned by `parse_isupport_prefix()` is discarded by its only caller
-(`self._prefix_modes, _ = parsed`), and `parse_names_entry()` instead hard-codes the
-prefix set `~&@%+` with the op subset `~&@`. On a server whose `PREFIX` advertises
-non-standard symbols, or maps `&` to something other than admin, NAMES-seeded chanop
-state diverges from MODE-driven chanop state, which does honour the advertised
-modes. Half the parsed ISUPPORT data is dead on arrival.
+`protocol.py - parse_names_entry()` takes the symbols from the server's own `PREFIX`
+token, and counts the symbols for `q`, `a` and `o` as chanop, the same three modes a
+`MODE` line is checked for. Until a `PREFIX` arrives it assumes `~&@%+`.
 
 ---
 
@@ -646,17 +637,8 @@ numeric. `366` in particular is not used, so `_chanops` is seeded incrementally 
 
 ---
 
-## 16. Known defects and gaps
+## 16. Known gaps
 
-Stated plainly rather than described as working. See
-[known-issues.md](known-issues.md) for the full findings list.
-
-- **`CAP ACK` replaces rather than unions `_caps`** (section 4), so `_caps` is not
-  reliable session state and a second ACK can emit a stray `CAP END`.
-- **NAMES-derived and MODE-derived chanop state can diverge** (section 10) because
-  the ISUPPORT `PREFIX` symbol map is parsed and then discarded.
-- **The 005 branch does not return `True`** (section 8), the one break in the
-  matched-means-consumed convention.
 - **No test coverage** for the shadow-ban filter, the
   keepalive/pong-timeout path, or the reconnect loop; no end-to-end test drives a
   line from `_process()` into a dispatched handler. Existing protocol coverage is
@@ -665,10 +647,6 @@ Stated plainly rather than described as working. See
   behavior, and source-inspection checks. Note that despite its name,
   `tests/test_dispatcher.py` tests the weather-provider dispatcher, not bot command
   dispatch.
-- **`request_shutdown()` before `run()`** sets `_shutdown_initiated` without an event
-  to set, after which `_on_signal` ignores every subsequent signal as
-  "shutdown_already_in_flight" while no shutdown is actually in flight. Nothing
-  reaches this today; the console starts concurrently, which is the near miss.
 
 ---
 

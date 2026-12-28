@@ -139,22 +139,6 @@ the channel line.
 
 ## Findings
 
-- **Questionable | `gdacs/alerts.py - fetch()`** - `htmldescription` is taken
-  before the plain `description` and can become the printed `headline` when
-  `name` is empty, putting raw HTML on an IRC line. `_sanitize()` removes
-  control characters, not markup.
-- **Questionable | `gdacs/alerts.py - fetch()`** - `alertlevel` populates a
-  field whose documented domain is the CAP severity vocabulary, so
-  `_format_alerts()`'s severity ranking silently degrades to a no-op for every
-  GDACS result.
-- **Questionable | `gdacs/alerts.py - fetch()`** - the whole-world event list is
-  fetched at the default 1 MiB cap with no `max_bytes` override, while smaller
-  global datasets elsewhere in the package raise theirs. Growth in the upstream
-  list would surface as a `ResponseTooLargeError`, not as truncated data, but
-  the failure would be sudden.
-- **Doc-drift | `gdacs/__init__.py`** - the package docstring says GDACS
-  "returns an empty AlertsResult, never raises"; `alerts.fetch()` raises on an
-  unexpected response shape and propagates every `_http` failure.
 - **Questionable | `gdacs/alerts.py`** - `_RADIUS_KM = 1000.0` is applied to the
   event's single representative point, so a distant epicentre is dropped even
   when the affected area reaches the caller, and a nearby drought centroid is

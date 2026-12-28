@@ -138,13 +138,9 @@ pip install -r requirements.txt
 install. Per-feature extras (`async`, `bcrypt`, `argon2`, `weatherkit`, `xml`,
 `claude`, `all`) are declared in `pyproject.toml` for a minimal footprint.
 
-Run the bot from the checkout. A wheel or sdist install works only after two
-manual repairs: `config.py - MODULES_DIR` defaults to a path resolved against the
-working directory, so every autoload entry fails against `site-packages` until
-`[bot] modules_dir` is pointed at the installed package by absolute path, and
-`config.ini.example` ships in neither artifact, so the template has to be copied
-out of the source tree by hand before `python -m secret_store init` will work.
-That is item 14 in [docs/known-issues.md](docs/known-issues.md);
+Run the bot from the checkout. A wheel install finds its own `modules/`, but the
+config template is not in the wheel: copy `config.ini.example` from the source
+tree or the sdist before `python -m secret_store init`.
 [docs/deployment.md](docs/deployment.md) has the worked package-install
 procedure. `scripts/verify_install.sh` builds and hash-verifies the wheel as a
 packaging gate regardless of how you deploy.
@@ -174,10 +170,8 @@ you might share.
 equality and fails closed on anything else, including stricter modes such as
 0400: the bot then starts with no secrets at all and one error line.
 
-Do not follow the bot's own advice here. On a world-readable config it logs
-`config.ini is world-readable - consider: chmod 640 config.ini`, and 640 makes
-`[secrets]` unreadable. Use `chmod 600`. That is item 7 in
-[docs/known-issues.md](docs/known-issues.md).
+`[secrets]` is read only while no other user can access `config.ini`, so keep it
+at `chmod 600`. The bot says so at startup when the mode is looser.
 
 Environment overrides are narrow rather than general. Any secret in
 `KNOWN_SECRETS` can be supplied as `INTERNETS_<NAME_UPPER>`, which wins over the
@@ -248,10 +242,8 @@ where each control stops working is
 - **Audit log.** `audit_log.py - AuditLog.record()` chains each privileged action
   with HMAC-SHA-256 over the previous record's hash, keyed by a 0600 sidecar
   file. This gives tamper evidence against someone holding `audit.log` alone. It
-  does not cover an actor holding both files, who can truncate the tail
-  undetectably; `verify()` also reads only the live file and not rotated
-  segments, and it still accepts unversioned records under plain SHA-256 (item 5
-  in [docs/known-issues.md](docs/known-issues.md)).
+  does not cover an actor holding both files once the bot has restarted, and a
+  rotated segment that is deleted outright leaves no trace.
 - **SSRF guard.** `modules/_netsafe.py` resolves the host, rejects
   private, loopback, link-local, ULA, IPv4-mapped, and cloud-metadata answers,
   then pins the connection to the validated address so DNS cannot change between
@@ -260,7 +252,7 @@ where each control stops working is
   credential verb. Its scope is logging: it is applied to the outbound debug log
   line and to inbound lines before they are logged or audited, not to the
   PRIVMSG payload that reaches a channel. A module that puts a key into a reply
-  is not covered (item 1 in [docs/known-issues.md](docs/known-issues.md)).
+  is not covered, so replies never include exception text.
 - **Input handling.** No `eval` or `exec` anywhere; `modules/calc.py` walks the
   parsed AST against an explicit operator table instead. Module names and
   channel names are regex-validated, and `IRCBot.load_module()` refuses a module
@@ -273,9 +265,8 @@ where each control stops working is
   (`store.py` `_MAX_FILE_SIZE`), and per-nick flood, per-nick API, and
   per-channel rate limiters in `store.py - RateLimiter`.
 
-Verified unfixed defects, several of which bear on the above, are catalogued in
-[docs/known-issues.md](docs/known-issues.md) and prioritized by impact in
-[docs/handoff.md](docs/handoff.md).
+What is still open, including limits that bear on the above, is in
+[docs/known-issues.md](docs/known-issues.md).
 
 ## Privacy summary
 
@@ -290,10 +281,9 @@ deployment that copies the template gets the erasure commands. Earlier copies of
 the template did not: if your `config.ini` predates this change, check that
 `privacy` is in `[bot] autoload`.
 
-Erasure does not reach `internets.log`, which is written with the process umask
-while `config.ini` is fail-closed at 0600, and the dispatcher logs every command
-argument, so a password passed to `.pwn` lands there in plaintext. Those are items 4, 15 and 22 in
-[docs/known-issues.md](docs/known-issues.md). What is recorded, what leaves the
+Erasure does not reach `internets.log`. The log is 0600 and leaves out message
+text, notes, reminders, saved locations, passwords and full links, but it does
+record other command arguments with the nick and host. What is recorded, what leaves the
 machine, how long it is kept, and what controls a user has are in
 [PRIVACY.md](PRIVACY.md), with the normative per-datum table in
 [docs/data-retention.md](docs/data-retention.md).
@@ -355,7 +345,7 @@ machine, how long it is kept, and what controls a user has are in
 | [integrations](docs/integrations.md) | Every third-party service, what unlocks it, and what data leaves |
 | [PRIVACY](PRIVACY.md) | What the bot records about a user and what controls they have |
 | [data-retention](docs/data-retention.md) | Normative per-datum retention, for answering an erasure request |
-| [known-issues](docs/known-issues.md) | Verified unfixed defects, with symbol, evidence, and fix shape |
+| [known-issues](docs/known-issues.md) | What is still open, and what was fixed when |
 
 ### Maintain the project
 

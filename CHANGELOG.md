@@ -88,6 +88,23 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- **`.stats <numbers>` is now `.stat`.** The core `.stats` always answered instead, so
+  the old name never worked. The `health` module's `.uptime`, which never ran for the
+  same reason, is removed; the admin `.uptime` stays.
+- **The bot log is readable by its own user only (0600)**, rotated copies included.
+  Text given to `.tell`, `.notes`, `.remind` and `.regloc` is logged as `[REDACTED]`,
+  link titles log the site and not the link, and account names are not logged.
+- **`.reload` of a file that does not load keeps the running version.** It used to
+  leave the module unloaded.
+- **Hour labels in weather replies are in the place's own time**, or say `UTC` when the
+  provider does not give an offset.
+- `config.ini` may be stricter than 0600, such as 0400.
+- `.rehash` refuses an empty command prefix and keeps the old settings.
+- `.loglevel LEVEL` also turns off debug for single subsystems.
+- New metrics: `internets_audit_write_failures_total`, `internets_provider_latency_ms`,
+  `internets_worker_queue_depth`. The six that were always zero now have values.
+- New requirement: `tzdata`. Run `pip install -r requirements.txt` when updating.
+
 - **`.tz` now accepts common timezone abbreviations, not just IANA names.**
   `.tz 06:14 pst utc` returned "unknown zone: pst" because `ZoneInfo` keys only
   on IANA names. A curated map resolves the US zones (PST/PDT/MST/CST/EST and
@@ -104,6 +121,27 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- **The defects listed in `docs/known-issues.md`**, which now records each one. The
+  ones most likely to be noticed:
+  - An empty answer from one weather provider no longer ends the search. A Tomorrow.io
+    key without alert access could hide severe-weather alerts from other services.
+  - `.tides` gives the next high and low tide, not the first ones of the day.
+  - PurpleAir and OpenAQ readings use the right measurement and units.
+  - Asking about a place a provider does not cover no longer counts as a failure.
+  - `.rc` decodes 4-band and 5-band resistors correctly, `.cc 1e10` is ten billion, and
+    `.qr` never sends a link that has been cut.
+  - Notes, reminders, tells, Steam names and shadow bans survive a power cut and a
+    save that overlaps a change. A damaged file is kept as `<name>.corrupt.<time>`.
+  - `.forgetme` no longer reports a record that did not exist, and a nick change no
+    longer loses an opt-out.
+  - `.health` shows every value, and `.fingerprint` is audited.
+  - Two bots started together over a stale lockfile cannot both run.
+  - A client that connects to the metrics port and sends nothing no longer blocks it.
+  - Bold text works again in 14 modules.
+- **A packaged install finds its modules**, and the sdist includes
+  `config.ini.example`.
+- **`requirements.lock` installs on every supported Python version again**, which had
+  kept CI red since August.
 - **SASL could be skipped on servers that send their capability list over several
   lines.** `CAP LS 302` replies were answered line by line, so the bot could send
   `CAP END` before `sasl` was offered or acknowledged. It now waits for the whole
@@ -157,6 +195,15 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   command (`.raw ...`) thereafter. It looked like `.raw` had stopped working.
 
 ### Security
+
+- **Audit records can no longer be replaced with unkeyed ones.** Records cut off the
+  end are noticed while the bot runs, and `.health` checks rotated files.
+- **The Twitch client secret is sent in the request body**, not the URL, and keys are
+  no longer in the log lines of `imdb`, `lastfm`, `youtube`, `steam` and `twitch`.
+- **Text from Twitch and several other services is cleaned** before it is sent to IRC.
+- **The WeatherKit token is sent to `apple.com` hosts only.**
+- **Dependency updates**: aiohttp 3.14.5, PyJWT 2.15.1, urllib3 2.8.1 and others in
+  `requirements.lock`; the minimum versions are aiohttp 3.14.4 and PyJWT 2.15.0.
 
 - **aiohttp 3.14.1 -> 3.14.3, cryptography 49.0.0 -> 50.0.0.** Clears
   PYSEC-2026-3545/3546/3547 (aiohttp) and PYSEC-2026-3552 (cryptography).

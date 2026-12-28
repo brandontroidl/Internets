@@ -127,18 +127,10 @@ immediately instead of burning one of the 50 daily calls per dispatch.
 
 ## Findings
 
-- questionable | `accuweather/__init__.py - _get_location_key()` | When the
-  geoposition search returns no `Key`, the function returns `""` and the
-  caller builds a URL ending in `/v1/`, spending a second upstream call to
-  get a 400 or 404 instead of failing at the lookup.
 - questionable | `accuweather/__init__.py - _LOC_CACHE` | Module-global with
   no TTL and no invalidation on `configure()`, so a location key stays cached
   for the process lifetime; correct in practice because keys are stable, but
   it also means a wrong key cached from a bad response is permanent.
-- questionable | `_dispatch.DEFAULT_RELIABILITY["air_quality"]` lists
-  `accuweather` at rank 10 although `AccuWeatherProvider` has no
-  `get_air_quality`; capability discovery uses `hasattr`, so the entry is
-  inert, but the table claims support that does not exist.
 - test-gap | `accuweather/alerts.py - _severity_from_priority()` | The
   function exists because a `TypeError` crash was fixed here, and there is no
   regression test pinning the int-priority path.

@@ -57,8 +57,3 @@ messages, and the >20-dice display truncation (tests/run_tests.py:431-463,
 - questionable | dice.py - `DiceModule.cmd_dice()` | No per-nick
   `bot.rate_limited()` gate, unlike the other novelty modules; local-only,
   so cost is just send-queue pressure.
-- questionable | dice.py - `_roll()` | The bounds error strings contain a
-  Unicode en-dash (U+2013, "1<en-dash>100"), inconsistent with the ASCII
-  punctuation used everywhere else in the bot's output; the tests at
-  tests/run_tests.py:457-458 pin the en-dash, so changing it means changing
-  both.

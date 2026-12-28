@@ -57,7 +57,7 @@ The file count is not the module count. `modules/` holds 80 `.py` files:
 Of the 72 loadable modules, 71 register at least one command word.
 `linktitle` registers none: it is passive, driven entirely by the `on_raw`
 fanout, and exists only to announce titles for URLs posted in a channel.
-Across the 71 there are 175 primary commands (aliases folded into their
+Across the 71 there are 174 primary commands (aliases folded into their
 handler), plus 4 public and 23 admin core commands that live in
 `admin_cmds.py` rather than in any module.
 
@@ -149,15 +149,8 @@ first.
 `IRCBot._dispatch()` resolves a command word against `AdminCommandsMixin._CORE`
 **first**, and only then against the module map. Core wins every collision.
 
-:::{admonition} Known defect: `.uptime` is shadowed
-:class: warning
-`modules/health.py` registers `uptime`, which is also in
-`AdminCommandsMixin._CORE`. Because `_dispatch()` resolves `_CORE` first,
-health's public `.uptime` handler is permanently unreachable while its
-`help_lines()` still advertises it. This is the only shadowed name in the whole
-command set, checked programmatically against every module's `COMMANDS`. See
-the reconstruction findings ledger.
-:::
+A module cannot take a core command's name: core wins, and the loader logs
+`event=module_command_hidden`. A test checks that no shipped module does this.
 
 Before a handler is ever reached, the dispatcher applies a fixed gate chain
 (shadow-ban, PM-only for `.auth`/`.deauth`, per-nick flood limit, per-channel
@@ -282,18 +275,12 @@ of the change. Use `.restart` for helper-level edits. `.reloadall` has the same
 limitation: it re-runs load for every command module and still leaves the
 helpers cached.
 
-### A failed reload leaves the module unloaded
+### A failed reload keeps the running version
 
-`reload_module()` unloads first. If the subsequent load fails, for example
-because the file being edited has a syntax error or a `COMMANDS` typo that
-trips `__init_subclass__`, the module is gone: its commands are deregistered
-and nothing restores them. The reply names the failure, but the running bot has
-silently lost that command set until the file is fixed and `.load` succeeds.
-`.reloadall` reports the same condition as a `FAILED: <names>` list, and every
-name in it is now unloaded.
-
-Edit, then `.reload`, then confirm with `.modules` before assuming the module
-is back.
+A failed `.reload` keeps the running version. The file is imported before anything is
+unloaded, and if the new version then fails to start, the old one is put back; the
+reply says which. `.reloadall` lists the ones it
+could not replace after `FAILED:`.
 
 ## 8. Load-time error handling
 
@@ -363,7 +350,7 @@ module, read its page under
 | fx | `.fx` |
 | games | `.8ball`, `.choose`, `.coin`, `.rps` |
 | ghinfo | `.gh` |
-| health | `.health`, `.uptime` |
+| health | `.health` |
 | hn | `.hn` |
 | httpcode | `.http` |
 | idlerpg | `.irpg` (`.idlerpg`) |
@@ -374,7 +361,7 @@ module, read its page under
 | lastfm | `.lastfm` |
 | linktitle | (none - passive `on_raw` module) |
 | location | `.delloc`, `.myloc`, `.regloc` (`.register_location`) |
-| mathx | `.base`, `.bignum`, `.const`, `.factor`, `.gcd`, `.isprime`, `.pct`, `.roman`, `.stats` |
+| mathx | `.base`, `.bignum`, `.const`, `.factor`, `.gcd`, `.isprime`, `.pct`, `.roman`, `.stat` |
 | mtg | `.mtg` |
 | netcalc | `.cidr`, `.port`, `.subnet` |
 | notes | `.notes` |
@@ -410,7 +397,7 @@ module, read its page under
 | core (public) | `.auth`, `.help`, `.modules`, `.version` |
 | core (admin) | `.act`, `.audit`, `.deauth`, `.debug`, `.fingerprint`, `.load`, `.loglevel`, `.mode`, `.nick`, `.raw`, `.rehash`, `.reload`, `.reloadall`, `.restart`, `.say`, `.shadow-ban`, `.shadow-list`, `.shadow-unban`, `.shutdown`, `.snomask`, `.stats`, `.unload`, `.uptime` |
 
-Totals as generated on 2026-09-29: 175 primary module commands, 4 core public,
+Totals as generated on 2026-12-27: 174 primary module commands, 4 core public,
 23 core admin. The `linktitle` cell is annotated here; the generator emits it
 empty.
 
@@ -467,35 +454,12 @@ are covered in [Writing Modules](writing-modules.md) and, at line level, in
 [internals/modules/base.md](internals/modules/base.md) and
 [internals/modules/_netsafe.md](internals/modules/_netsafe.md).
 
-## 11. Known defects in the module surface
+## 11. Limits of the module surface
 
-Recorded here so nobody documents around them. Each is verified against source;
-the reconstruction findings ledger carries the full record.
-
-- **`.uptime` shadowing** - `modules/health.py` registers a command word owned
-  by `_CORE`; its handler is unreachable while `help_lines()` advertises it.
-  Section 4.
-- **`health` reads the wrong Store fields** - `modules/health.py` reads
-  `_dirty_locations` / `_dirty_channels`; `store.py` defines `_dirty_locs` /
-  `_dirty_chans`, so `.health` prints `?` for those two rows permanently.
-- **`mathx.cmd_isprime` blocks the event loop** - `_isprime` runs
-  synchronously on the loop rather than through `asyncio.to_thread` (the
-  sibling `cmd_bignum` does offload), and a composite surviving trial division
-  falls into an unbounded `_pollard_rho`. A pasted 100-digit semiprime stalls
-  the whole bot. Any-user denial of service.
-- **`stocks` leaks API keys to the channel** - the all-providers-failed reply
-  appends `str(exception)`, and urllib3 transport errors embed the full request
-  query including `token=` / `apikey=`. `sender.redact_secrets` is log-only and
-  does not scrub PRIVMSG.
-- **`modules/example.py` comments have drifted** - the skeleton implies an
-  admin bypass on the API cooldown that does not exist, and overstates its own
-  input bounding. Read [Writing Modules](writing-modules.md) as the authority.
-- **Module JSON stores have no integrity envelope** - `seen.json`,
-  `tells.json`, `notes.json`, `reminders.json`, `steamids.json`, and
-  `shadow_bans.json` are bare JSON with an atomic write but no checksum and no
-  quarantine. A corrupt file loads as empty and is overwritten by the next
-  flush. Only `store.py`'s three datasets are recoverable. See
-  [State and Persistence](state-and-persistence.md#two-persistence-patterns).
+Module data files are plain JSON without the checksum `store.py` adds. A file that no
+longer parses is kept as `<name>.corrupt.<epoch>` and the module starts empty. See
+[State and Persistence](state-and-persistence.md#two-persistence-patterns). Open items
+are in [known issues](known-issues.md).
 
 ## See also
 

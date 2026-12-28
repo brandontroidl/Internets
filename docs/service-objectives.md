@@ -61,14 +61,9 @@ cancel at an `await` point. A handler that runs CPU-bound code directly on the
 loop is not interruptible, and while it runs *no* command from *any* user
 completes.
 
-> **Known defect** (`modules/mathx.py - MathxModule.cmd_isprime()`,
-> [known-issues](known-issues.md#3-isprime-can-hang-the-entire-bot)):
-> `cmd_isprime` calls `_isprime()` synchronously on the loop while the sibling
-> `cmd_bignum` correctly uses `asyncio.to_thread`. A 100-digit semiprime (the
-> input cap permits it) can stall every user's commands indefinitely, and the
-> command timeout does not fire. Any availability objective stated below is
-> void while this path is reachable, because a single message from any user in
-> any channel can take the whole bot to zero.
+> A synchronous call on the loop is the one thing the command timeout cannot
+> stop. `.isprime` was one until 2026-08-16. Any availability objective below
+> assumes no handler blocks the loop.
 
 ---
 
@@ -167,14 +162,10 @@ rate, and no provider sits with its circuit breaker open for extended periods.
 silently rather than producing an error. A key that expired three weeks ago
 looks exactly like a provider that is simply ranked lower.
 
-**Measurable today: no, not through the exporter.**
-`internets_provider_calls_total` and `internets_provider_active` are two of the
-six metrics that have **no update call site anywhere in the codebase** and
-render as a constant `0`
-([known-issues](known-issues.md#13-lower-severity-items),
-[metrics-and-observability](metrics-and-observability.md#every-metric)). A
-Prometheus rule written against them will never fire, which is worse than no
-rule.
+**Measurable today: yes.** `internets_provider_calls_total` counts calls by
+`provider` and `outcome` (`ok`, `empty`, `error`, `rate_limited`), and
+`internets_provider_active` gives each provider's current state. `empty` means
+the provider has nothing for that place, which is not a failure.
 
 The data exists but only in process memory, reachable through IRC:
 `weather_providers/_health.py - ProviderHealth` carries `success_rate`
@@ -216,13 +207,9 @@ and 19 `_audit()` call sites, one per audited handler. Eight handlers write no
 audit record: `cmd_help`, `cmd_version`, `cmd_modules`, `cmd_uptime`,
 `cmd_stats`, `cmd_audit`, `cmd_shadow_list`, and `cmd_fingerprint`.
 
-Seven of those eight are read-only status output, and leaving them out is a
-defensible signal-to-noise choice. **`cmd_fingerprint` is not.** It
-cross-references everything the bot knows about a nick - hostmask, channel
-membership, the `seen` record including stored message context, tell counts,
-note count, audit-log mentions - reading `seen.json`, `tells.json` and
-`notes.json` directly, and it leaves no trace that it ran or against whom. It is
-item 16 in [known-issues](known-issues.md#16-the-most-privacy-invasive-admin-command-is-the-only-unaudited-one).
+They are read-only status output, and leaving them out is a defensible
+signal-to-noise choice. `cmd_fingerprint` is different, because it assembles
+everything the bot knows about a nick, so it is audited with the target.
 
 So read this objective as covering two distinct gaps, not one. Even a perfect
 audit-failure counter would report zero for a `.fingerprint` that was never
@@ -235,10 +222,10 @@ the two.
 | Objective | Signal today | Verdict |
 | --- | --- | --- |
 | Reconnect frequency | `internets_reconnects_total` + `event=connection_lost` | Measurable; counts losses, not attempts |
-| Outbound drops | `internets_dropped_messages_total` + `.health` counters | Measurable; undercounts on reconnect |
+| Outbound drops | `internets_dropped_messages_total` + `.health` counters | Measurable |
 | Task-capacity rejections | `event=dispatch_rejected` log only | Log only, no metric, no headroom view |
-| Provider success rate | `.health` only | Not scrapable; exporter series are constant zero |
-| Audit write failures | two log lines only | Not measurable; and 8 of 27 handlers never audit at all |
+| Provider success rate | `internets_provider_calls_total` by outcome | Measurable |
+| Audit write failures | `internets_audit_write_failures_total` | Measurable |
 
 `.stats` is not a drop surface: it reports uptime, module counts, channels,
 traffic totals, send-queue depth against `MAX_QUEUE`, audit-record count, and
@@ -269,11 +256,8 @@ record it and look at the trend.
 | `increase(internets_reconnects_total[15m]) >= 3` | 15m | ticket | `internets.conn` log for `event=connection_lost` and `event=reconnect_failed`; [troubleshooting - Cannot connect](troubleshooting.md#cannot-connect) |
 | `increase(internets_reconnects_total[1h]) >= 10` | 1h | page | Same, plus [troubleshooting - SASL failure](troubleshooting.md#sasl-failure) if `event=reconnect_aborted reason=auth_failed` appears |
 
-The `up == 0` rule cannot distinguish "process dead" from "exporter wedged".
-The exporter is a single-threaded `http.server.HTTPServer` with no socket
-timeout, so one stalled client blocks every subsequent scrape indefinitely
-(see [metrics-and-observability](metrics-and-observability.md#known-exporter-limitations)).
-Check the process before assuming a crash.
+`up == 0` means the process is dead or unreachable. A stalled client no longer blocks
+other scrapes.
 
 ### 3.2 Responsiveness
 
@@ -300,17 +284,11 @@ success. Do not phrase it as an error rate.
 
 ### 3.4 Rules that should not be written
 
-- Anything referencing `internets_provider_calls_total`,
-  `internets_provider_quota_used`, `internets_module_loaded`,
-  `internets_provider_active`, `internets_sender_queue_depth`, or
-  `internets_authed_admins_count`. All six are constant zero. A rule on them
-  is not a quiet rule; it is a rule that will never fire while looking like
-  coverage.
 - Anything comparing a raw counter total against a threshold. Nothing is
   persisted, so every counter resets to zero on restart. Use `rate()` or
   `increase()`.
-- Any latency objective. There is no latency instrumentation of any kind; see
-  [5](#5-instrumentation-worth-adding).
+- A latency percentile. `internets_provider_latency_ms` is an average per provider, and
+  there is no histogram; see [5](#5-instrumentation-worth-adding).
 
 ---
 
@@ -384,7 +362,7 @@ command slow simultaneously, which no per-command metric distinguishes from
 
 **Shape.** A task that sleeps a fixed interval and records
 `actual_elapsed - expected_elapsed` as a gauge. On a healthy loop this sits near
-zero. It is the one metric that would have made the `.isprime` defect visible
+zero. It is the one metric that would have made the old `.isprime` stall visible
 as a monitoring signal rather than as a user complaint.
 
 This is the highest-value item on this list. It is cheap, it needs no new
@@ -469,6 +447,6 @@ scrapable rather than only interactively checkable.
 - [troubleshooting](troubleshooting.md) - the diagnostic procedure behind each
   "first check" above.
 - [operations](operations.md) - running, restarting, and routine maintenance.
-- [known-issues](known-issues.md) - the verified defects referenced here.
+- [known-issues](known-issues.md) - what is still open.
 - [internals/metrics](internals/metrics.md) - registry and exposition
   internals.

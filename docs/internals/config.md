@@ -283,13 +283,6 @@ in-memory values partially or wholly intact rather than killing the bot.
 
 ## Findings
 
-- **questionable** | `config.py - reload_config()` | Import-time validation is
-  not re-applied on reload: a rehash can load an empty `command_prefix` into
-  the live `cfg`, and `internets.py - IRCBot._cmd_prefix()` will then return
-  `""` (the key exists, so the `CMD_PREFIX` fallback never triggers),
-  recreating exactly the every-message-is-a-command hazard the import-time
-  guard exists to prevent. Cooldown floors are import-frozen so they are not
-  bypassable the same way.
 - **questionable** | `config.py` (`CONFIG_PATH`, `_LOCAL_CONFIG`) | Paths
   resolve against the process working directory at import
   (`Path("config.ini").resolve()`), not the installation directory; starting

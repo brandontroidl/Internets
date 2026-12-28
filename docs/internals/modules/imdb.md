@@ -52,7 +52,4 @@ checked before the thread is spawned; a limited caller gets a private notice.
 
 ## Findings
 
-- questionable | imdb.py - `_lookup_sync()` | `log.warning(f"OMDb lookup: {e}")` -
-  requests exception text embeds the full request URL including `apikey=<key>`,
-  so a transport/HTTP failure writes the OMDb key into the bot log (log-only,
-  not IRC; same pattern in lastfm/youtube/steam).
+None open.

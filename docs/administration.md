@@ -202,18 +202,9 @@ admin command it was recording. Availability of admin control was chosen over
 guaranteed audit coverage. If you see `audit` warnings in the bot log, treat the trail
 as having holes from that point.
 
-For what `.audit verify` does and does not prove - including the verified downgrade
-defect and the fact that rotated segments are never verified - see
+For what `.audit verify` does and does not prove - including deleted rotated
+segments - see
 [operations.md](operations.md#audit-log).
-
-:::{warning}
-**Known defect (partial rehash unaudited).** `.rehash` validates the reloaded
-`password_hash` prefix and aborts on a bad one, but that abort returns **after** the
-new log level has been applied and **before** sessions are cleared and before the
-`rehash` audit record is written. A partially applied rehash - log level changed,
-sessions kept, a bad hash now live for the next `.auth` - leaves no audit record at
-all. Recorded in [internals/admin_cmds.md](internals/admin_cmds.md#findings).
-:::
 
 ## Shadow-ban system
 
@@ -236,23 +227,13 @@ a warning rather than a crash, which means **a corrupt or unreadable
 `shadow_bans.json` silently un-bans everyone at the next start**. Check
 `.shadow-list` after any restart that followed disk trouble.
 
-:::{warning}
-**Known defect (persist race).** `cmd_shadow_ban` / `cmd_shadow_unban` mutate the set
-on the event loop, then hand the save to a worker thread that iterates the same set
-with no lock. A concurrently scheduled shadow-ban task mutating mid-iteration raises
-inside the save, which the host's broad exception handler degrades to a warning - the
-persist is silently skipped for that call. The in-memory ban stays effective until
-restart; it just may not survive one. Recorded in
-[internals/admin_cmds.md](internals/admin_cmds.md#findings).
-:::
-
 ## Module management
 
 | Command | Effect | Failure behavior |
 |---|---|---|
 | `.load <name>` | executes `modules/<name>.py` fresh and registers its commands | nothing registered; generic reply, detail in the log |
 | `.unload <name>` | runs `on_unload()` then removes commands | on raise, the module stays **fully** loaded |
-| `.reload <name>` | strictly unload then load | an unload failure aborts the reload |
+| `.reload <name>` | check that the file imports, unload, load | a failure keeps or restores the old version |
 | `.reloadall` | reloads every loaded module serially | reports `OK:` / `FAILED:` partitions, no abort on first failure |
 | `.modules` | lists loaded modules with command counts, plus available ones | public |
 
@@ -283,14 +264,8 @@ module loses. Collisions with a **core** command are not checked at all:
 `_dispatch()` resolves `_CORE` before the module registry, so a module command sharing
 a name with a core command is silently unreachable regardless of what `.help` shows.
 
-:::{warning}
-**Known defect (live instance).** `modules/health.py` registers `uptime` intending a
-public uptime figure, but `_CORE` maps `uptime` to the admin-gated core handler, which
-wins. The module's handler never runs and a non-admin gets the auth prompt instead of
-the intended public reply. Nothing warns at load time because the loader compares only
-module against module. Discovered during this documentation pass; not previously in the
-findings ledger.
-:::
+The loader logs `event=module_command_hidden` when a module registers a word that a
+core command already owns, because the core command always wins.
 
 ## Raw protocol injection
 

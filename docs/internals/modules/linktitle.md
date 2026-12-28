@@ -96,11 +96,6 @@ logged at debug; task exceptions surface via `_task_done` at warning.
 
 ## Findings
 
-- questionable | linktitle.py - LinkTitleModule.on_raw() | every announced AND
-  every cooldown-skipped URL is logged at INFO with channel name
-  (`log.info("linktitle: announcing %s in %s", ...)`), writing user browsing
-  activity into the bot log; debug level would match the module's other
-  logging and the bot's PII posture.
 - questionable | linktitle.py - _fetch_title_sync() | the 768 KiB cap bounds
   memory but a `<title>` past the cap in a huge document is silently lost;
   acceptable trade-off, noted for completeness.

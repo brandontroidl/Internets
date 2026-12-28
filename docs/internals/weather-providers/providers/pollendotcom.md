@@ -178,36 +178,6 @@ second), which this module does not implement.
 
 ## Findings
 
-- defect | `__init__.py - _f_pollendotcom()` versus
-  `modules/weather.py - WeatherModule.on_load()` (weather.py:555) | The two User-Agent
-  lookups agree on the secret-store name (`weather_user_agent`) but **diverge on
-  the ini fallback tier**: the factory calls
-  `_cred(cfg, "weather_user_agent", "weather_user_agent")`, whose fallback is
-  `cfg.get("weather_providers", "weather_user_agent")`, while `modules/weather.py`
-  calls `cred(cfg, "weather_user_agent", "weather", "user_agent")`, whose
-  fallback is `cfg.get("weather", "user_agent")`. Verified against
-  `config.ini.example`: `weather_user_agent` is defined at line 204 inside
-  `[secrets]`, and **neither** fallback key exists in the shipped template - the
-  `[weather]` section comment says outright that the UA is not set there. So the
-  two paths agree for any install that follows the template, and diverge only
-  where the ini fallback is actually in play (a legacy pre-3.0.0 config, or a
-  hand-edited one). The consequence when the UA resolves empty is asymmetric,
-  and that is the real hazard: `modules/weather.py` **fails closed**, logging
-  `no weather_user_agent configured - geocoding is disabled`, whereas
-  `pollen.fetch()` **fails open**, substituting the hardcoded
-  `"InternetsBot/1.0 (weather)"` and calling Nominatim anyway with a
-  non-identifying UA. The same empty result also arises whenever
-  `config.ini` is not mode 0600, because `secret_store.get()` refuses to read it
-  and returns `""`. Note the originally reported framing - "may send an empty
-  UA" - is not what happens: it sends a generic placeholder UA, which is the
-  condition Nominatim's usage policy rejects.
-- defect | `pollen.fetch()` versus `modules/geocode.py` | The reverse geocode is
-  an uncached direct call to Nominatim on every `.pollen` invocation. The bot
-  already owns a Nominatim client in `modules/geocode.py` with a TTL/LRU cache
-  whose header comment states it exists specifically because "Nominatim's usage
-  policy explicitly requires clients to cache results", plus negative caching so
-  repeated bad queries cannot hammer the service. This provider bypasses all of
-  it, duplicating the reverse-geocode code path and the policy obligation.
 - questionable | `pollen.fetch()` - `_API` | The endpoint is Pollen.com's own
   internal XHR route, consumed with a synthesized `Referer` that imitates the
   site's front end. There is no contract behind it, no documented terms, and no
@@ -215,13 +185,6 @@ second), which this module does not implement.
   module docstring is candid about this ("unofficial public API"), so it is a
   known and accepted risk rather than an oversight, but it is the single largest
   fragility in the pollen chain.
-- questionable | `pollen.fetch()` | An `Index` that fails `float()` coercion
-  yields a `PollenResult` with `overall_index=None` and `category=""` rather
-  than `None`. `PollenResult` has no `is_empty()` (see [../base.md](../base.md)),
-  so `_dispatch.py` scores that as a success and stops the chain; if `triggers`
-  is also empty, `modules/weather.py - _format_pollen()` falls through all three
-  branches and prints `No pollen data for this location.` even though
-  `openmeteo` was still available behind it.
 - test-gap | `pollen.fetch()` | No test covers the malformed-ZIP path
   (`postcode` present but not five digits), the missing-`today`-period path, or
   the User-Agent actually sent on either request - which is precisely the

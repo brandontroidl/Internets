@@ -8,7 +8,7 @@ audit-log key handling, config floors), formatting contracts for IRC output, and
 regression tests written against specific observed incidents (each usually
 carries the incident in its docstring). Two harnesses coexist deliberately:
 
-- `tests/test_*.py` - the pytest suite. 48 files, discovered by
+- `tests/test_*.py` - the pytest suite. 51 files, discovered by
   `pyproject.toml [tool.pytest.ini_options] testpaths = ["tests"]`.
 - `tests/run_tests.py` - a standalone, zero-dependency runner
   (`python tests/run_tests.py`). It needs nothing but the standard library
@@ -265,8 +265,8 @@ suite-level view.
   to the coverage number by construction.
 - **No console tests.** `console.py` (the stdin admin console) has no test
   file at all; `docs/internals/console.md` records the detailed gaps.
-- **43 of the 80 files under `modules/` have no behavioral tests anywhere** (neither a
-  `tests/test_*.py` file nor a `run_tests.py` section): advice, apod, bofh,
+- **About 40 of the 80 files under `modules/` have no behavioral tests**, or only a check
+  for one past bug: advice, apod, bofh,
   bored, catfact, chuck, cocktail, cowsay, dadjoke, devutils, dictionary,
   dnd, example, fact, fml, fx, games, health, hn, httpcode, idlerpg, imdb,
   ipinfo, iss, lastfm, mtg, netcalc, notes, poke, privacy, qr,
@@ -298,8 +298,7 @@ suite-level view.
   the raw-line -> handler -> reply path is wired by no test, and both entry
   points are omitted from the coverage gate, so the number cannot reveal it.
 - test-gap | console.py | No test file references the console at all.
-- test-gap | 43 modules listed above | No behavioral tests; four of them are
-  covered only by a source-text grep in `run_tests.py`.
+- test-gap | modules listed above | No behavioral tests, or only a check for one past bug.
 - questionable | pyproject.toml - `[tool.pytest.ini_options]` vs test
   docstrings | `asyncio_mode = "auto"` and the `pytest-asyncio>=0.23` dev
   extra contradict the suite's own stated convention ("the project has no

@@ -84,15 +84,12 @@ run concurrently.
 Two deliberate departures from the default "let it raise" pattern:
 
 1. `alerts.fetch()` catches `HTTPError` with status 401 or 403 (the
-   `/v4/events` endpoint is paid-tier only) and returns an empty
-   `AlertsResult` rather than propagating, so a free-tier key does not look
-   like an outage. Every other status still propagates and is counted by
+   `/v4/events` endpoint is paid-tier only) and returns `None`, so a free-tier key
+   does not look like an outage and the next alerts provider is asked. Every other status still propagates and is counted by
    `_health`.
-2. `air_quality.fetch()` raises a synthetic `HTTPError` when the AQI and all
+2. `air_quality.fetch()` raises `NoData` when the AQI and all
    six pollutants are `None`, because `weather/realtime` returns those fields
-   only on entitled plans. `AirQualityResult` has no `is_empty()`, so without
-   the raise the dispatcher would return a hollow all-`None` result and never
-   fall through. Both branches are covered by
+   only on entitled plans. Both branches are covered by
    `tests/test_provider_fixes.py - TestTomorrowioAirQualityFallthrough`.
 
 Otherwise `HTTPError` propagates to `_dispatch.Dispatcher.dispatch()`, which
@@ -134,22 +131,5 @@ aliases.
 
 ## Findings
 
-- **defect** | `tomorrowio/alerts.py - fetch()` - the empty `AlertsResult`
-  returned on 401/403 is a *successful* dispatch result: `AlertsResult` has no
-  `is_empty()`, so `_dispatch.Dispatcher.dispatch()` returns it immediately and
-  never tries the providers ranked below (gdacs 10, eccc 11, metno 12). A
-  free-tier key therefore suppresses ECCC alerts for Canadian locations
-  whenever the higher-ranked alert providers have already fallen through.
-- **questionable** | `tomorrowio/forecast.py - fetch()` - `WeatherResult.
-  temperature` is filled from `temperatureAvg` of the first forecast day, so a
-  forecast response reports a daily mean where the field means "current
-  temperature" everywhere else.
-- **questionable** | `tomorrowio/forecast.py - fetch()` - `wc = v.get(
-  "weatherCodeMax") or v.get("weatherCode")` treats a legitimate `0` as absent
-  (`_codes.CODES[0]` is `"Unknown"`), and the current-condition line then guards
-  with `if cc` rather than `is not None`, so code 0 renders as `"N/A"`.
-- **questionable** | `tomorrowio/hourly.py - fetch()` - hour labels are UTC with
-  no conversion to the queried location's zone, and past hours are not filtered.
 - **test-gap** | `tomorrowio/{current,forecast,hourly,alerts}.py` - only the
-  air-quality module has parsing tests; the alerts 401/403 degradation in
-  particular is untested.
+  air-quality module and the alerts 401/403 path have tests.

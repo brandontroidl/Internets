@@ -1,6 +1,6 @@
 # Command Reference
 
-Every command the bot can dispatch: 175 primary module commands across 72 modules,
+Every command the bot can dispatch: 174 primary module commands across 72 modules,
 4 public core commands, and 23 admin core commands, as of 2026-09-29.
 
 The inventory below is **generated**, not hand-listed. `scripts/gen-command-reference.py`
@@ -11,7 +11,7 @@ and reports the real `COMMANDS` registrations plus
 ```console
 $ python scripts/gen-command-reference.py
 ...
-Primary module commands: 175. Core public: 4. Core admin: 23.
+Primary module commands: 174. Core public: 4. Core admin: 23.
 ```
 
 Drift is gated. The check mode exits non-zero if any registered command name is
@@ -82,7 +82,7 @@ negative configured value cannot disable the gate:
 The distinction matters: the **flood** window is enforced for you by the dispatcher
 and admins bypass it. The **API** window is voluntary - a module calls
 `bot.rate_limited(nick)` before spending an upstream request, and it has no admin
-bypass. Modules that skip the call are noted in the findings ledger; do not assume
+bypass. A few modules skip the call, so do not assume
 every network command is API-gated.
 
 ### Admin gating
@@ -159,7 +159,8 @@ Modules:
   e.g. `.load weather`
 - **`.unload <module>`** - unload a module and deregister its commands.
   Audit-logged. e.g. `.unload weather`
-- **`.reload <module>`** - unload then load, picking up source edits from disk.
+- **`.reload <module>`** - pick up source edits from disk. If the file does not load, the
+  running version stays.
   Audit-logged. e.g. `.reload weather`
 - **`.reloadall`** - reload every loaded module, reporting per-module success.
   Audit-logged. e.g. `.reloadall`
@@ -184,9 +185,7 @@ IRC control:
 
 Diagnostics:
 
-- **`.uptime`** - process uptime and current-connection uptime. Note this core
-  command shadows the public `.uptime` in the `health` module, because `_CORE` is
-  resolved first. e.g. `.uptime`
+- **`.uptime`** - process uptime and current-connection uptime. e.g. `.uptime`
 - **`.stats`** - counters, send-queue depth, module counts, channel count, audit
   record count, RSS. e.g. `.stats`
 - **`.audit [N|tail|grep <pattern>|verify]`** - read the audit log; default last 10,
@@ -295,14 +294,11 @@ Module `satpass` - key: `n2yo_api_key` **required** - 1 command.
 Module `mathx` - key: none, no network - 9 commands.
 
 - **`.isprime <n>`** - primality test plus the next prime. e.g. `.isprime 97`
-  **Known defect:** this runs synchronously on the event loop and falls through to an
-  unbounded Pollard rho for large composites, so a pasted 100-digit semiprime hangs
-  the whole bot. Verified; see [known-issues.md](known-issues.md).
 - **`.factor <n>`** - prime factorisation. e.g. `.factor 360`
 - **`.gcd <a> <b> [...]`** - GCD and LCM. e.g. `.gcd 84 132`
 - **`.base <n> <from> <to>`** - convert between bases 2 to 36. e.g. `.base ff 16 10`
-- **`.stats <n1 n2 ...>`** - mean, median, stdev, min, max, sum.
-  e.g. `.stats 3 7 7 19`
+- **`.stat <n1 n2 ...>`** - mean, median, stdev, min, max, sum.
+  e.g. `.stat 3 7 7 19`
 - **`.roman <n|numeral>`** - Arabic to Roman and back, 1 to 3999. e.g. `.roman 1987`
 - **`.pct <expr>`** - percentage helper. e.g. `.pct 20% of 150`
 - **`.bignum <expr>`** - exact big-integer `n!`, `fib(n)`, `2^n`. e.g. `.bignum 50!`
@@ -320,8 +316,6 @@ Module `physcalc` - key: none, no network - 6 commands.
 - **`.ohm <two of V,I,R,P>`** - Ohm's law and power solver. e.g. `.ohm 12V 2A`
 - **`.rc <bands|ohms>`** - resistor colour code to value and back.
   e.g. `.rc brown black red`
-  **Known defect:** the 5-band decode consumes the tolerance band as a multiplier and
-  returns a wrong value, and `tests/test_physcalc.py` asserts the wrong value.
 - **`.baud <bytes> <bps>`** - serial transfer time. e.g. `.baud 1024 9600 -fmt 8N1`
 
 ### numberfact
@@ -418,8 +412,7 @@ Module `httpcode` - key: none, local table - 1 command.
 Module `qr` - key: none; emits a URL, fetches nothing - 1 command.
 
 - **`.qr <text>`** - QR-code image URL. e.g. `.qr https://example.com`
-  **Known defect:** the advertised 1000-character cap collides with the 400-character
-  `strip_ctrl` default, so long inputs emit a silently truncated, broken QR link.
+  Text whose link would not fit one IRC line is refused.
 
 ### pkginfo
 
@@ -459,8 +452,7 @@ Module `probe` - key: none; connects to a user-supplied host through the SSRF gu
   e.g. `.headers https://example.com`
 - **`.ssl <host[:port]>`** - TLS certificate issuer, CN, days to expiry.
   e.g. `.ssl example.com:443`
-  **Known defect:** a bare IPv6 literal is mangled, because the host is split at the
-  first colon.
+  An IPv6 address with a port needs brackets: `[2001:db8::1]:443`.
 - **`.tcp <host> <port>`** - TCP connect probe with latency. e.g. `.tcp example.com 22`
 - **`.down <host|url>`** - reachability check. e.g. `.down example.com`
 
@@ -537,8 +529,6 @@ Module `location` - key: none - 3 commands.
 
 - **`.regloc <zip|city>`** (`.register_location`) - save your default location for
   the weather commands. e.g. `.regloc 90210`
-  Note: this handler writes nick-and-location pairs into the bot log, where
-  `.forgetme` cannot purge them. Privacy finding, recorded in the ledger.
 - **`.myloc`** - show your saved location. e.g. `.myloc`
 - **`.delloc`** - remove your saved location. e.g. `.delloc`
 
@@ -653,13 +643,6 @@ Module `stocks` - key: at least one finance provider key **required** - 2 comman
 - **`.stock <symbol>`** (`.s`) - stock quote. e.g. `.s AAPL`
 - **`.crypto <symbol>`** - crypto price through the finance providers, distinct from
   `.gecko` above. e.g. `.crypto BTC`
-
-**Known security defect (verified, reproduced):** when every provider fails,
-`_try_providers()` appends `str(exception)` to the channel reply. urllib3 transport
-errors embed the full request URL including `token=` and `apikey=` query parameters,
-so an outage while keys are configured publishes those keys to the channel.
-`redact_secrets()` is log-only and does not scrub PRIVMSG. See
-[known-issues.md](known-issues.md).
 
 ## Fun
 
@@ -855,12 +838,6 @@ Module `health` - key: none - 2 commands.
 
 - **`.health`** - **admin.** Per-subsystem health snapshot, one line per subsystem.
   e.g. `.health`
-  **Known defect:** two fields print `?` permanently, because the handler reads
-  `_dirty_locations` / `_dirty_channels` while `Store` defines `_dirty_locs` /
-  `_dirty_chans`.
-- **`.uptime`** - public bot uptime. Shadowed at runtime by the admin core
-  `.uptime`, which the dispatcher resolves first, so this handler is unreachable
-  while the core command exists. e.g. `.uptime`
 
 ### ipintel
 

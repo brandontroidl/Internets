@@ -70,8 +70,7 @@ Stateless. All functions are pure apart from environment reads, `os.urandom` sal
 generation, logging, and CLI I/O. The stored hash embeds its own algorithm tag and
 cost parameters, which is the rotation story: bumping the default costs affects only
 newly minted hashes; existing hashes keep verifying with their embedded parameters
-until the operator re-runs the CLI. (The docstring's pointer to `KEY_ROTATION.md` is
-dangling - see Findings.)
+until the operator re-runs the CLI.
 
 ## Concurrency
 
@@ -270,20 +269,6 @@ logic.
 
 ## Findings
 
-- **doc-drift** | `hashpw.py - verify_password()` docstring | "See KEY_ROTATION.md" -
-  no such file exists anywhere in the repo (already recorded in
-  `docs/security-model.md`); the rotation story the sentence describes is otherwise
-  accurate.
-- **doc-drift** | `hashpw.py` comment above `_FAST_HASH_THRESHOLD_S` | Claims
-  "we back off automatically (drop memory by 25%, then time_cost by 1)"; no backoff
-  code exists - `main()` only prints a NOTE telling the operator to lower the cost via
-  env vars.
-- **doc-drift** | `tests/test_hashpw.py -
-  TestPasswordPolicy.test_over_long_bcrypt_password_can_never_be_hashed` docstring |
-  Its "DOCUMENTED RESIDUAL" paragraph states the verify side "cannot" be closed and
-  was "deliberately not made here", but `_verify_bcrypt()` does refuse over-long
-  candidates and `test_verify_refuses_a_candidate_bcrypt_would_truncate` in the same
-  file proves it - the residual paragraph is stale.
 - **questionable** | `hashpw.py - hash_scrypt()` / `hash_argon2()` | Neither enforces
   `MAX_PASSWORD_BYTES` in-function (only bcrypt has an internal guard); a direct
   library caller can mint an argon2 hash for a >128-byte password that

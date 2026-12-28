@@ -33,7 +33,4 @@ limit checked first in the handler (no `_gate()` helper here; inline).
 
 ## Findings
 
-- questionable | `httpcode.py - _CODES` | Reason phrases for 413/422 use
-  the RFC 7231/4918 names (`Payload Too Large`, `Unprocessable Entity`);
-  RFC 9110 (2022) renamed them `Content Too Large` and `Unprocessable
-  Content`. Both remain in wide use; trivial staleness, not an error.
+None open.

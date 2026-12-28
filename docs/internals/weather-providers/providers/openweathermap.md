@@ -77,8 +77,7 @@ No module catches anything; `HTTPError` propagates and the dispatcher records
 the failure. Two responses that are not errors upstream still matter here:
 
 - `air_quality.fetch()` returns a bare `AirQualityResult(source, location)`
-  when `list` is empty. `AirQualityResult` has no `is_empty()`, so the
-  dispatcher treats it as a success and stops the chain (see Findings).
+  when `list` is empty; `is_empty()` is then true and the chain moves on.
 - A free-tier key on `/data/3.0/onecall` returns 401. The dispatcher calls
   `mark_auth_failure()` on 401/403, which opens the breaker for the whole
   provider - including its four working 2.5 capabilities - until the
@@ -111,33 +110,6 @@ None.
 
 ## Findings
 
-- defect | `openweathermap/air_quality.py - fetch()` | An empty `list`
-  returns a hollow `AirQualityResult` with every pollutant `None`. Because
-  the class has no `is_empty()`, `_dispatch.dispatch()` records a success and
-  returns it, so lower-ranked providers that do have data are never tried.
-  This is the exact bug that was fixed for Tomorrow.io by raising instead of
-  returning, and pinned by
-  `tests/test_provider_fixes.py - TestTomorrowioAirQualityFallthrough`.
-- questionable | `openweathermap/alerts.py - fetch()` | `start` and `end` are
-  Unix epoch integers assigned to `AlertEntry.start` / `.end`, which every
-  other provider fills with an ISO-8601 string; the formatter therefore
-  receives two different time formats depending on which provider answered.
-- questionable | `openweathermap/alerts.py - _classify()` | Keyword matching
-  runs in list order, so "Severe Thunderstorm Watch" matches `severe` before
-  `watch` is ever considered; the classification is a best-effort heuristic
-  and is documented as such, but its result is presented as a severity equal
-  in weight to NWS's CAP severity.
-- questionable | `openweathermap/forecast.py - fetch()`,
-  `openweathermap/hourly.py - fetch()` | Both key off `dt_txt` - the daily
-  grouping uses `dt_txt[:10]` as the day bucket and the hourly label is
-  `strftime("%I %p")` on the parsed naive string - while the response's
-  `city.timezone` offset is never read. The implementation implies these
-  timestamps are treated as location-local; if `dt_txt` is UTC, day
-  boundaries and hour labels are shifted for locations far from UTC.
-  [unverified - the upstream semantics of `dt_txt` were not checked against
-  OpenWeatherMap's docs in this session] Contrast `openmeteo/hourly.py`,
-  which aligns on `utc_offset_seconds`, and `weatherapi/hourly.py`, which
-  filters on `time_epoch`; both have regression tests for exactly this.
 - questionable | `openweathermap/air_quality.py - fetch()` | `AQI_MAP` labels
   a 1-5 European-style index with US EPA AQI numbers and categories, which
   makes an OWM answer look directly comparable to AirNow's real EPA AQI.

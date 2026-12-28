@@ -54,9 +54,7 @@ rounding cannot push `asin` out of domain
 (`tests/test_new_weather_capabilities.py -
 TestGDACS.test_antipodal_no_math_domain_error`). `_magnus_dewpoint` will raise
 `ValueError` on `humidity <= 0` (log of non-positive); its only caller,
-`derive_missing`, guards on `humidity is not None` but not on zero - a 0%
-humidity reading would raise inside the dispatcher's per-provider try/except
-and be misclassified as a provider failure (see Findings).
+`derive_missing`, skips it for a humidity of zero.
 
 ## Security
 
@@ -131,8 +129,8 @@ Per-hour time label, temp, description, precip mm and chance, humidity, wind.
 
 Event, severity (`extreme/severe/moderate/minor/unknown`), headline, start/end,
 description. No `is_empty`: zero alerts is a *valid* answer ("No active
-alerts"), so the dispatcher must not fall through on it - the asymmetry with
-Hourly/Weather is intentional.
+alerts"), so the dispatcher must not fall through on it. `WildfireResult` is the same.
+Every other result type has `is_empty()`.
 
 ### `AirQualityResult`
 
@@ -159,17 +157,12 @@ sized-count are reported separately.
 
 ### `WeatherProvider` (Protocol, `runtime_checkable`)
 
-The provider contract: attributes `name`, `requires_key`; required coroutines
-`get_weather` and `get_forecast`; optional `get_hourly` .. `get_tides`. The
+The provider contract: attributes `name`, `requires_key`; coroutines `get_weather` ..
+`get_tides`, none of them required. The
 docstring pins the invariant that method names MUST match
 `_dispatch.CAPABILITY_METHODS`, because capability discovery is `hasattr`
 based. `runtime_checkable` supports the `isinstance` assertions in
-`tests/run_tests.py`. Note the protocol makes `get_weather`/`get_forecast`
-"required" in prose only - air-quality-only providers (AirNow, PurpleAir)
-deliberately omit them and are registered anyway
-(`tests/run_tests.py`: "it deliberately does not implement get_weather"); the
-dispatcher never requires them, so the protocol docstring overstates the
-requirement (see Findings).
+`tests/run_tests.py`.
 
 ## Functions and methods
 
@@ -213,7 +206,7 @@ requirement (see Findings).
 
 ## Implementation walk
 
-- Docstring + imports: contract statement (stale type list, see Findings).
+- Docstring + imports: contract statement.
 - `_DIRS` + `deg_to_card`, unit converters, `haversine_km`: shared formatting
   and geometry helpers.
 - `_CURRENT_GAP_FIELDS` + `_missing`: the gap-fill policy and its rationale
@@ -230,19 +223,6 @@ requirement (see Findings).
 
 ## Findings
 
-- questionable | `base.py - WeatherResult.derive_missing()` | Calls
-  `_magnus_dewpoint` whenever `humidity is not None`, but `log(humidity/100)`
-  raises `ValueError` at `humidity == 0` (a real desert/sensor-glitch value);
-  the exception would be caught by the dispatcher and mis-scored as a provider
-  failure instead of yielding a result without dewpoint.
-- doc-drift | `base.py` module docstring | The "Data types" list ends at
-  `MarineResult`; `NowcastResult`, `UVResult`, `PollenResult`,
-  `WildfireResult`, `SpaceWeatherResult`, and `TideResult` are missing.
-- doc-drift | `base.py - WeatherProvider` docstring | States `get_weather` and
-  `get_forecast` are "Required (all providers)", but 17 of the 32 registered
-  providers (the air-quality/uv/pollen/wildfire/space/tide/astronomy/alerts
-  specialists) implement neither, by design, and nothing enforces the
-  requirement.
 - test-gap | `base.py - fill_gaps()` source crediting | The
   `other.source in self.source` substring guard (e.g. `"NWS"` vs
   `"NWS + Open-Meteo"`) has no direct test; a provider whose source string is a

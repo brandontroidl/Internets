@@ -78,12 +78,9 @@ concurrently.
 
 There is no error branch of its own: transport, status, decode and oversize
 failures come out of `_http.get_json()` as `HTTPError` and are handled by
-`_dispatch.Dispatcher.dispatch()` (failure recorded, chain continues). A query
-outside Canada returns zero features, which the module's docstring calls
-valid "no active alerts" data and returns as an empty `AlertsResult` rather
-than raising. Because `AlertsResult` has no `is_empty()`, the dispatcher
-returns that empty result as a success and stops the chain - which for ECCC's
-rank-11 position means it can only shadow `metno`.
+`_dispatch.Dispatcher.dispatch()` (failure recorded, chain continues). A place
+outside a box around Canada raises `NoData` without a request. Inside it, zero
+features means no active alerts.
 
 ## Security
 
@@ -132,11 +129,6 @@ pins `-eccc`. No test exercises `alerts.fetch()` against a payload.
 
 ## Findings
 
-- **questionable** | `eccc/alerts.py - fetch()` - the provider is registered
-  globally and queried for any location, but the collection only covers Canada,
-  so every non-Canadian dispatch that reaches rank 11 spends an HTTP request to
-  learn nothing. A cheap lat/lon bounding check (roughly 41 to 84 N, 141 to 52
-  W) would skip the call.
 - **questionable** | `eccc/alerts.py - fetch()` - the 0.5-degree box is applied
   uniformly, so its east-west extent shrinks with latitude (about 83 km at 48 N
   but about 22 km at 78 N) while the north-south extent stays at about 111 km.

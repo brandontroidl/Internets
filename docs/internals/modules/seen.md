@@ -83,10 +83,5 @@ data still accumulates in memory and the unload flush persists it.
 
 ## Findings
 
-- questionable | seen.py - SeenModule.cmd_seen() | the user-supplied `target`
-  is echoed back unsanitized in `never seen {target}`; the sender strips
-  CR/LF/NUL but IRC colour/format codes pass through, unlike this module's own
-  strip-at-capture discipline for `detail` (cosmetic self-injection, not line
-  injection).
 - test-gap | seen.py - SeenModule | no `tests/test_seen*` exists; the on_raw
   event parsing, opt-out layers, and prune/flush cycle are untested.

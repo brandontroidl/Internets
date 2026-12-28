@@ -147,7 +147,3 @@ contract, `tests/test_dispatcher.py` pins the rank-1 position, and
   rationale (and `tests/test_dispatcher.py` comment) cites the "full
   moon+twilight set", but `astronomy.fetch()` reads no twilight field and
   `AstronomyResult` cannot carry one.
-- **Questionable | `sunrisesunset/astronomy.py - fetch()`** - a response with
-  `status == "OK"` but an empty `results` object produces an
-  `AstronomyResult` with every field blank, which the dispatcher records as a
-  success and the formatter renders as a bare `[SunriseSunset]`.

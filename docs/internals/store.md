@@ -62,8 +62,7 @@ Dependents:
   `bot._store`, `modules/privacy.py - PrivacyModule.cmd_forgetme()`).
 - `modules/channels.py` - `.users` output from `channel_users`.
 - `modules/seen.py` - opt-out checks only.
-- `modules/health.py` - introspects the dirty flags for `.health` output
-  (with a naming bug; see Findings).
+- `modules/health.py` - introspects the dirty flags for `.health` output.
 
 Tests: `tests/test_store.py` (192 lines) covers locations, channels, user
 tracking, pruning, flush/atomic-write, and the per-nick limiter windows.
@@ -155,8 +154,7 @@ user-supplied location strings (ZIP codes, city names). Mitigations in this
 file: `chmod 0o600` on the temp file before the atomic replace (POSIX only,
 `_write`), the 90-day inactivity prune, hard deletion via `user_purge()`
 (the `.forgetme` path - removes rows immediately rather than stamping
-`last_seen`), and the `opted_out` column. The `.bak` copy does not get the
-same permission treatment (see Findings). The Privacy section of
+`last_seen`), and the `opted_out` column. The `.bak` copy is 0600 too. The Privacy section of
 `docs/state-and-persistence.md` documents the user-tracking behaviour publicly.
 
 ## Concurrency
@@ -211,11 +209,9 @@ otherwise silently stop all future saves with no liveness signal.
 Write atomicity: `mkstemp` in the target's own directory (same filesystem,
 so the final `os.replace` is an atomic rename on POSIX), full JSON serialized
 to the temp fd, permissions tightened, then replace. Readers can never
-observe a half-written target. There is no `fsync` before the rename, so an
-OS crash or power loss shortly after a flush can still lose or truncate the
-newest version at the filesystem's discretion; the checksum envelope plus
-quarantine plus `.bak` turn that into a detected, recoverable event rather
-than silent corruption.
+observe a half-written target. The file is synced before the rename.
+The checksum envelope plus quarantine plus `.bak` make a damaged file a detected,
+recoverable event.
 
 `RateLimiter` has no failure modes beyond its inputs; constructor floors
 (`max(1, cd)`) prevent a zero/negative cooldown from silently disabling the
@@ -236,7 +232,7 @@ gate (`now - ts < 0` would never be true).
   malicious state file from exhausting memory at startup.
 - Permissions: `0o600` before the atomic replace so the final file is never
   world-readable even momentarily (POSIX; Windows ACLs left to the operator).
-  The `.bak` copy is exempt from this - see Findings.
+  The `.bak` copy is written the same way.
 - `RateLimiter` is itself a security control: `flood_check` (per-nick, admins
   bypass), `api_check` (per-nick, protects paid/rate-limited geocode and
   weather APIs), `channel_check` (per-channel sliding window, catches
@@ -415,31 +411,12 @@ Nothing in the file is unreachable; every block is exercised by the wiring in
 
 ## Findings
 
-- defect | `modules/health.py` - `.health` store block | Reads
-  `_dirty_locations` / `_dirty_channels` but the `Store` fields are
-  `_dirty_locs` / `_dirty_chans` (`store.py - Store.__init__`), so `.health`
-  permanently reports `?` for those two datasets while looking wired.
-- defect | `store.py - Store._write()` (backup branch) | The `.bak` file is
-  created with `Path.write_bytes` and never chmodded, so on first creation it
-  gets umask-default permissions (typically 0644) - the PII in `users.json`
-  that the 0600-before-replace dance protects is world-readable in
-  `users.json.bak` on a default umask.
 - questionable | `store.py - Store.user_join()` (comment) | The inline
   comment says opted-out users' "last-seen / hostmask updates should be
   skipped", but no caller skips them: `internets.py` calls `user_join`
   unconditionally on JOIN/PRIVMSG, and `modules/privacy.py`'s documented
   contract scopes the flag to cross-user lookups only. The comment overstates
   the flag's effect; tracking updates continue for opted-out users.
-- questionable | `store.py - Store.user_rename()` | Renaming onto a nick that
-  already has a record in the same channel overwrites that record, discarding
-  its `first_seen` and `opted_out` - a user who opted out under the target
-  nick loses the flag on that record if another user renames onto it (the
-  any-channel `is_opted_out` scan masks this only while some other record
-  still carries the flag).
-- questionable | `store.py - Store._write()` | No `fsync` before
-  `os.replace`; a power loss shortly after a flush can lose the newest
-  version. Detected-and-recoverable via checksum + quarantine + `.bak`, but
-  worth knowing for the durability story.
 - test-gap | `tests/test_store.py` | No tests for: corruption quarantine
   (bad JSON / checksum mismatch / wrong schema / oversize / wrong payload
   type), v1-to-v2 upgrade on flush, the opt-out API (`set_opt_out` /

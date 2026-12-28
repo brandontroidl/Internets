@@ -321,7 +321,7 @@ real incident recorded in its comments and each test-covered in
 
 ## Implementation walk
 
-- Lines 1-24: module docstring (stale - see Findings), imports, logger. The
+- Lines 1-24: module docstring, imports, logger. The
   only intra-repo imports are `base` (BotModule, strip_ctrl), `geocode`
   (geocode, us_state_code), and `units` (formatting helpers);
   `weather_providers` is imported lazily inside functions to keep module
@@ -346,20 +346,11 @@ real incident recorded in its comments and each test-covered in
 
 ## Findings
 
-- doc-drift | weather.py - module docstring | The header docstring lists only
-  8 command families; the module registers 15 plus `.providers` (nowcast, uv,
-  pollen, wildfire, space, tides are missing).
-- doc-drift | weather.py - WeatherModule.help_lines() | Docstring says "Seven
-  lines + the [weather] header"; the method returns 8 rows.
 - questionable | weather.py - WeatherModule.cmd_alerts() | Calls
   `self._resolve(nick, rest)` a second time after `_geo()` already resolved
   the same argument, repeating the store read and the opt-out probe and
   discarding the error member; passing the raw string out of one resolution
   would remove the duplicate.
-- questionable | weather.py - WeatherModule._resolve() | `-n <nick>` only
-  matches when it is the entire argument, so trailing text (`.w -n bob Tokyo`)
-  silently degrades into a junk free-text geocode of the literal string
-  `"-n bob Tokyo"` instead of an error or a lookup.
 - test-gap | weather.py - WeatherModule._resolve() | The opt-out refusal
   branch for cross-user `-n` lookups has no test in either
   `tests/test_weather_flags.py` or `tests/run_tests.py` (only the store-level

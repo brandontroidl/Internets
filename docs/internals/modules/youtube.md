@@ -57,9 +57,4 @@ response and the sender strips CR/LF/NUL anyway.
 
 ## Findings
 
-- questionable | youtube.py - `_search_sync()` | `log.warning` on failure embeds
-  the request URL including `key=<key>` in the bot log (log-only leak;
-  batch-wide pattern, see imdb.md).
-- questionable | youtube.py - `_search_sync()` | hidden like counts render as
-  `0 likes` because `statistics.likeCount` is simply absent; a `?` would be
-  more honest.
+None open.

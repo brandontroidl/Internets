@@ -120,9 +120,8 @@ agencies file and revise records, and this module caches nothing.
 Two paths raise: the ArcGIS `error` object above, and anything `_http` raises
 (network, non-2xx, oversize, decode). Both carry `provider_hint="nifc"` so
 `../dispatch.md` records the failure and falls through to `firms` if a key is
-configured. An empty result is deliberately not a failure, which means the
-dispatcher stops at NIFC even when a global provider might have detections
-outside its coverage - see Findings.
+configured. An empty result inside the US is an answer. Outside it, `fetch()`
+raises `NoData` so that `firms` is asked.
 
 ## Concurrency, state, lifecycle
 
@@ -146,20 +145,7 @@ and the all-unsized case. Plus `TestCapabilityDiscovery` and
 
 ## Findings
 
-- **Questionable | `nifc/wildfire.py - fetch()`** - `outFields` requests
-  `IncidentTypeCategory` and `POOState` and then never reads either. Since
-  `where=1=1` applies no attribute filter, non-wildfire incident categories
-  (for example prescribed fire) are counted as "active fire(s) nearby" while the
-  field that could exclude them is fetched and discarded.
 - **Questionable | `nifc/wildfire.py - fetch()`** - no `resultRecordCount` is
   set and `exceededTransferLimit` in the response is never checked, so a busy
   region silently truncates at the server's default page size and `fire_count`
   under-reports with no signal.
-- **Questionable | `nifc/wildfire.py - fetch()`** - `fire_count = len(features)`
-  counts entries the loop then skips (non-dict features), so the count can
-  exceed the number of records actually examined.
-- **Questionable | `nifc/wildfire.py - fetch()`** - returning an empty result
-  outside US coverage means the dispatcher never falls through to `firms`, so a
-  non-US query with FIRMS configured reports "no active fires" instead of
-  querying the global source. Contrast `noaa_coops`, which raises to force
-  fall-through.

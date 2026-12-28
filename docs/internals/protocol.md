@@ -196,16 +196,6 @@ Every line of the file is accounted for above; there is no dead code.
 
 ## Findings
 
-- questionable | protocol.py - parse_isupport_prefix() | The symbol map it builds is
-  discarded by the only production caller
-  (`internets.py - IRCBot._handle_numeric()` unpacks it into `_`), and
-  `parse_names_entry()` instead hard-codes `~&@%+` with a hard-coded op subset `~&@`;
-  on a server whose PREFIX advertises non-standard symbols (or maps `&` to something
-  other than admin), NAMES-based chanop tracking diverges from MODE-based tracking,
-  which does honor the advertised modes. Half the parsed data is dead on arrival.
-- questionable | protocol.py - parse_names_entry() | Hard-coded prefix and op symbol
-  sets duplicate knowledge that PREFIX parsing already provides (same root cause as the
-  finding above; fixing one fixes both).
 - test-gap | protocol.py - parse_mode_changes() | No test covers argument exhaustion
   (mode string implying more parameters than `args` supplies); the `take_param()` guard
   returning `None` past the end is unexercised.

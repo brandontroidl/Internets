@@ -136,9 +136,6 @@ provider.
 
 ## Findings
 
-- **Questionable | `nasapower/historical.py - fetch()`** - `datetime.now()` is
-  naive host-local while POWER indexes UTC days, so the 7-day default can select
-  a different day than intended near midnight.
 - **Questionable | `nasapower/historical.py - fetch()`** - `target_date` is
   reformatted with a bare `replace("-", "")` and never validated in this module;
   the only format guard is `_DATE_RE` in `modules/weather.py - cmd_history()`.

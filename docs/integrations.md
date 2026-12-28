@@ -298,8 +298,7 @@ every token refresh rather than caching the private material in memory.
 the key would appear inside any `HTTPError` message that echoes the URL. The
 provider therefore routes every call through
 `weather_providers/pirateweather/_codes.py - safe_get_json()`, which redacts the
-key from error messages before they reach a log or the dispatcher. This is the
-same failure class as the stocks defect below, caught and handled.
+key from error messages before they reach a log or the dispatcher. 
 
 **Pollen.com** is keyless but needs two hops: reverse-geocode lat/lon to a US
 ZIP via `nominatim.openstreetmap.org/reverse` at `zoom=18`, then query
@@ -428,25 +427,6 @@ did not come from the operator's list, so it goes through `_netsafe.safe_open`.
 `docs/internals/modules/scinews.md` describes roughly 130 feeds. The source
 count is 173 (`modules/scinews.py`, counted by URL literal). The source is
 authoritative.
-```
-
-```{warning}
-**Known defect: `.stock` and `.crypto` can publish a finance API key to the
-channel.** `modules/stocks.py - _try_providers()` catches each provider failure
-with `except Exception as e` and appends `f"{name}: {e}"` to an error list,
-which is returned as `all providers failed for '<symbol>' (...)` and sent
-straight to IRC by `cmd_stock` / `cmd_crypto`. The keys are passed as query
-parameters (`token=`, `apikey=`), and `requests.HTTPError.__str__` embeds the
-full request URL including the query string. Any state where every configured
-provider fails on the same call - a network outage, a 401, a 429 - publishes
-every configured finance key to the channel and to the logs.
-`sender.redact_secrets` is log-only and does not scrub PRIVMSG.
-
-Verified and reproduced; recorded in [known issues](known-issues.md). The fix shape
-is to append the provider name and exception class only, never `str(e)` - the
-same discipline `weather_providers/pirateweather/_codes.py` already applies.
-The same URL-bearing `log.warning` pattern exists in `imdb`, `lastfm`,
-`youtube`, `steam`, and `twitch`, which is a log-only leak and lower severity.
 ```
 
 ## Network and security

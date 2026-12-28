@@ -283,13 +283,8 @@ clean, this is why: diff `channels.json` before and after a reconnect.
 | Handler timeout | `'<cmd>' timed out.` and `event=command_timeout` |
 | Handler raised | `internal error processing '<cmd>' - see log for details.` plus a traceback in the log |
 
-A concrete instance of the core-collision row, verified in this documentation pass:
-`modules/health.py` registers `uptime`, but `_CORE` already maps `uptime` to the
-admin-gated core handler and `_dispatch()` checks `_CORE` first. The module's intended
-**public** `.uptime` is therefore unreachable, and a non-admin asking for it gets the
-auth prompt. The loader's collision check only compares module against module, so
-nothing warns at load time. See
-[operations.md](operations.md#health-checking).
+The loader logs `event=module_command_hidden` when a module asks for a word that a core
+command owns.
 
 **Corrective action.** Load the module (`.load <name>`), supply the missing key (see
 [API-backed command unavailable](#api-backed-command-unavailable)), or rename the
@@ -383,13 +378,6 @@ resolve through an **uncached** lookup, so a rotated key is picked up by the nex
 with no restart; environment-tier values always need a restart, and a module that
 captured the key at load time needs a `.reload`.
 
-:::{warning}
-**Known behavior (stricter is also refused).** The permission check is an equality
-test for 0600, not a "no group or world bits" test. A read-only 0400 `config.ini` is
-**refused** exactly like a world-readable one, and the bot silently runs keyless.
-Recorded in [internals/secret_store.md](internals/secret_store.md#findings).
-:::
-
 (weather-provider-benched)=
 ## Weather provider failing or benched
 
@@ -435,17 +423,6 @@ A merely degraded provider (sagging score, breaker closed) is **not** benched: s
 accuracy dominates the sort and health only breaks ties. If a provider you expect to
 be first is consistently second, check its accuracy rank before assuming a health
 problem. Detail: [internals/weather-providers/health.md](internals/weather-providers/health.md).
-
-:::{warning}
-**Known defect (key leak in the failure reply).** This class of failure has a verified
-counterpart in `modules/stocks.py`, which appends `str(exception)` to the "all
-providers failed" reply. urllib3 transport errors embed the full request query,
-including `token=` and `apikey=` parameters, so a network outage while finance keys are
-configured publishes those keys to the channel. `sender.redact_secrets()` is log-only
-and does not scrub PRIVMSG. Until it is fixed, treat any stocks outage as a key
-exposure and rotate. Verified and reproduced by the orchestrator; recorded in the
-reconstruction findings ledger.
-:::
 
 (rate-limited)=
 ## Rate limited
@@ -522,16 +499,8 @@ attempt, so an attacker cannot keep the window pinned full by continuing to spam
 **Corrective action.** Fix the file and start again. Note that valid prefixes for
 `password_hash` are exactly `scrypt`, `bcrypt`, and `argon2`; an empty hash is
 **allowed** and only warns, because that is the documented first-run state before you
-have run `hashpw.py` - the bot runs with admin auth disabled. The world-readable
-`config.ini` check is also advisory only, warning and suggesting `chmod 640`, never
-fatal.
-
-:::{warning}
-**Known defect (rehash bypasses the prefix guard).** The empty-`command_prefix` guard
-runs at import only and is **not** re-applied by `reload_config()`. A `.rehash` can
-load an empty prefix into the live config, after which every channel message parses as
-a command. Recorded in [internals/config.md](internals/config.md#findings).
-:::
+have run `hashpw.py` - the bot runs with admin auth disabled. The check on
+`config.ini` permissions only warns too, but `[secrets]` stays unused until you fix it.
 
 (secret-unavailable)=
 ## Secret unavailable or wrong permissions
@@ -541,7 +510,7 @@ runs keyless, or refuses to send a password.
 
 **Probable causes.**
 
-1. `config.ini` permissions are not exactly 0600.
+1. `config.ini` is accessible to group or others.
 2. The value is a placeholder from the template.
 3. The value lives in the wrong tier for the consumer (import-frozen versus live).
 4. An environment variable is shadowing the file value.
@@ -655,15 +624,7 @@ live file loads.
 A legacy v1 file (a bare payload with no `schema` key) is accepted silently and
 rewritten as v2 on the next flush; that is an upgrade, not corruption. Worst-case loss
 on a hard crash is about 30 seconds of unflushed mutations, since the flush thread runs
-on a 30-second interval and there is no `fsync` before the atomic rename.
-
-:::{warning}
-**Known defect (backup permissions).** `<name>.bak` is written without a chmod, so on
-first creation it takes umask-default permissions (typically 0644) while the live file
-is 0600. The PII in `users.json` is world-readable in `users.json.bak`. Verified;
-recorded in the findings ledger and [internals/store.md](internals/store.md#findings).
-`chmod 600 *.bak` after any recovery.
-:::
+on a 30-second interval.
 
 (no-outbound-replies)=
 ## No outbound replies
@@ -704,13 +665,9 @@ chat. That is deliberate: dropping a PONG causes a ping timeout, a disconnect, a
 reconnect storm, which is strictly worse than losing one chat line. A module that
 produces long multi-line output will be throttled, and that is working as intended.
 
-:::{warning}
-**Known gap (unaccounted drops).** While the writer is closing, the drain loop keeps
-consuming and silently discarding messages - and still spends priority-1 tokens -
-with no drop accounting, so the counters under-report. `Sender.start()` likewise
-discards anything enqueued before the swap. Recorded in
-[internals/sender.md](internals/sender.md#findings). Do not treat a zero dropped
-counter as proof that nothing was lost across a reconnect.
+:::{note}
+While the connection is closing, the drain loop discards messages without counting
+them. Messages still queued at a reconnect are counted.
 :::
 
 (metrics-endpoint-unreachable)=
@@ -724,7 +681,6 @@ counter as proof that nothing was lost across a reconnect.
 2. The exporter failed to start.
 3. The bind host was rejected by the unspecified-address guard.
 4. The port is bound but not reachable from the scraper's network position.
-5. A previous scrape stalled and is blocking the single-threaded server.
 
 **Diagnostic procedure.**
 
@@ -750,19 +706,6 @@ rejects only *unspecified* addresses (`0.0.0.0`, `::`, `::0`, IPv4-mapped equiva
 empty or whitespace host); a specific routable IP or a hostname **passes and binds**
 despite an error message that claims loopback-only. Metrics failures are non-fatal by
 design and never affect the bot.
-
-If exactly one scrape hangs and subsequent ones queue behind it, that is the
-single-threaded `HTTPServer` with no socket timeout. Kill the stalled client.
-
-:::{warning}
-**Known defect (constant zeros).** Six of the ten registered metrics have no update
-call site: `internets_provider_calls_total`, `internets_provider_quota_used`,
-`internets_module_loaded`, `internets_provider_active`,
-`internets_sender_queue_depth`, and `internets_authed_admins_count`. They render as a
-constant `0`, which reads as healthy-but-idle rather than not-instrumented. An alert
-on any of them will never fire. Recorded in
-[internals/metrics.md](internals/metrics.md#findings).
-:::
 
 (audit-verify-broken-chain)=
 ## Audit verify reports a broken chain
@@ -807,18 +750,6 @@ verified again only by restoring `audit.log.key.bad` as the key. An unreadable e
 key makes `record()` fail closed rather than regenerate, exactly so this does not happen
 silently.
 
-:::{warning}
-**Known defect (downgrade forgery).** `verify()` selects the hash algorithm from each
-record's own `v` field, and a record lacking `v == 2` is verified with **unkeyed**
-SHA-256 at any chain position. Anyone with write access to `audit.log` alone - no key
-required - can truncate at any record and append forged legacy-format records that
-chain cleanly, and `verify()` will report the chain intact. An `intact` verdict is
-therefore evidence against accidental corruption, not against a motivated local
-writer. Rotated segments are never verified or displayed at all. Verified by the
-orchestrator; recorded in the findings ledger and
-[internals/audit_log.md](internals/audit_log.md#findings).
-:::
-
 (ci-red-after-dependency-change)=
 ## CI red after a dependency change
 
@@ -856,18 +787,6 @@ install step, and most often on the older Python legs.
 resolve on Python 3.10 - the lowest supported version - because conditional transitive
 dependencies gated `python_version < "3.11"` are otherwise silently omitted and break
 the 3.10 legs. Commit `requirements.txt` and `requirements.lock` together, always.
-
-:::{warning}
-**Known defects (both live).** The committed `requirements.lock` was generated on
-Python 3.14, violating the resolve-on-3.10 contract, and omits `typing_extensions>=4.4`
-pulled by `aiohttp`. Every Python leg below 3.13 fails the `--require-hashes` install,
-and the Tests workflow has been red on `main` since 2026-08-13. Separately, the
-tests.yml install step runs three pip commands in one block; on Windows the default
-pwsh shell does not stop on a failing command, so the install failure is not the
-reported failure and the job dies confusingly later. Both verified; recorded in the
-findings ledger and
-[internals/ci-and-packaging.md](internals/ci-and-packaging.md#findings).
-:::
 
 Two CI scopes worth knowing before you chase a false lead: the coverage gate is
 **core-only** (it omits `modules/`, `weather_providers/`, `internets.py`, and

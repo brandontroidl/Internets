@@ -142,16 +142,6 @@ any `fetch()` in this package.
 
 ## Findings
 
-- **questionable** | `pirateweather/{forecast,hourly,nowcast}.py` -
-  `datetime.fromtimestamp()` without a tzinfo renders labels in the *bot host's*
-  local zone, not the queried location's. `tests/test_new_weather_capabilities.py
-  - TestTimezoneWindows` exists precisely for this class of defect but covers
-  only weatherapi and openmeteo.
-- **questionable** | `weather_providers/__init__.py - _DEFAULT_QUOTA_LIMITS` -
-  the entry is `10_000` with the comment "10k/mo free tier", while
-  `pirateweather/__init__.py`'s docstring says 20,000 calls/month. Both numbers
-  cannot be right, and either way a monthly ceiling is stored in a field that
-  `quota_status()` resets at UTC midnight, so the counter can never reach it.
 - **questionable** | `pirateweather/_codes.py - safe_get_json()` - catches only
   `HTTPError`. A non-`HTTPError` exception raised below (or a subclass carrying
   extra attributes, such as `ResponseTooLargeError`'s `size` / `limit`, which

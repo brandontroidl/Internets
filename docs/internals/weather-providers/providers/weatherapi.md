@@ -128,14 +128,6 @@ None.
 
 ## Findings
 
-- questionable | `weatherapi/astronomy.py - fetch()` | `dt` is
-  `date.today()`, the bot host's date, not the queried location's. For a
-  location far enough east or west the sun and moon times returned are for
-  the wrong local day.
-- questionable | `weatherapi/air_quality.py - fetch()` | `mapped =
-  _EPA.get(int(idx)) if idx else None` uses truthiness, and `int()` is
-  unguarded, so a string index raises `ValueError` from inside the provider
-  rather than degrading.
 - questionable | `weatherapi/hourly.py - fetch()` | Requests
   `ceil(hours / 24)` forecast days to satisfy an hour count, so a 48-hour
   request pulls two full days of hourly data (up to 48 entries kept out of

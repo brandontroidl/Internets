@@ -44,11 +44,6 @@ big-int math, not 2^128 iterations. Per-nick rate limiting via `_gate()`.
 
 ## Findings
 
-- questionable | `netcalc.py - _cidr()` / `_subnet()` / `_port()` | Reply
-  strings use non-ASCII glyphs (the en dash U+2013 in `.cidr`'s usable
-  range and `.port`'s range message, U+00D7 multiply and U+2192 arrow),
-  contradicting the repository owner's stated no-dash output preference;
-  cosmetic.
 - test-gap | `netcalc.py - _cidr()` / `_subnet()` / `_port()` | No test
   file; the /31 / /32 host-count branches, IPv6 formatting, and the
   getservby* fallbacks are unpinned.

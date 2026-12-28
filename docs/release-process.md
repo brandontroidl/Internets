@@ -39,23 +39,12 @@ What the version number means, and what a MAJOR bump obliges you to write, is
 
 Before touching a version literal:
 
-- [ ] `main` is green on all three workflows. It is not, currently: see the
-      lockfile defect below, which blocks any release that expects a green
-      matrix.
+- [ ] `main` is green on all three workflows.
 - [ ] The working tree is clean and on `main`.
 - [ ] Every defect found during the cycle that is not being fixed has an entry
       in [known-issues.md](known-issues.md). That register is the single source
       for known-broken behavior, and a release that leaves it stale ships a
       documentation defect alongside the code.
-
-:::{warning}
-**Blocking now.** `requirements.lock` was generated on Python 3.14 instead of
-3.10, dropping `typing_extensions>=4.4`, so every Python < 3.13 leg of the Tests
-workflow fails at the hash-checked install and `main` has been red since
-2026-08-13. Regenerate with `scripts/regen-lockfile.sh` on Python 3.10 before
-cutting anything. Item 6 in [known-issues.md](known-issues.md);
-[dependencies.md](dependencies.md#the-lockfile) has the mechanism.
-:::
 
 ## 2. Bump the version
 
@@ -181,34 +170,14 @@ both shipped an uninstallable package this way.** It was fixed in 5.0.0, and the
 gate that should have caught it was only then wired into CI - before that,
 `verify_install.sh` existed and nothing ran it.
 
-The same family of defect is live now: `config.ini.example` is in **neither the
-wheel nor the sdist**. Confirmed against a local
-`dist/internets_irc-5.0.0-py3-none-any.whl` (232 entries) and
-`dist/internets_irc-5.0.0.tar.gz` (313 entries). Those are untracked build
-output, not repository content: `dist/` is in `.gitignore` and `git ls-files
-dist/` is empty, and the next `verify_install.sh` run deletes them. Rebuild
-before re-checking rather than trusting whatever is sitting in `dist/`. There is
-no `MANIFEST.in` and
-no `package-data` declaration, so setuptools has no reason to include it.
-`secret_store.py - _cmd_init()` reads that template from the working directory,
-so `python -m secret_store init` cannot bootstrap a package-only install. It
-compounds a second defect in the same install shape: `config.py` `MODULES_DIR`
-defaults to the relative path `modules`, resolved against the cwd, so every
-autoload entry fails on a packaged install until `[bot] modules_dir` is pointed
-at the installed location by hand. Item 14 in
-[known-issues.md](known-issues.md).
+`config.ini.example` is in the sdist (`MANIFEST.in`) but not in the wheel, whose
+layout has no place for a top-level data file. `secret_store.py - _cmd_init()`
+reads it from the working directory. `modules/` is found next to `config.py` when
+the working directory has none.
 :::
 
-`verify_install.sh` does not catch either of the two live defects, by
-construction. It stages `config.ini.example` from the **repository** into the
-temp directory rather than expecting it in the wheel, and its own comment states
-that the omission is deliberate because "the bot is installed from a checkout".
-[known-issues.md](known-issues.md) item 14 treats the same omission as a defect
-with a fix shape. Those are two positions on one question, and the maintainer
-has to pick one: either the wheel is a supported install shape and must ship its
-template and resolve `modules_dir`, or it is not and the packaging gate should
-say so. Until then, the pre-release checklist below assumes the wheel is
-supposed to work and tests it as such.
+`verify_install.sh` stages `config.ini.example` from the repository, because the
+wheel does not carry it.
 
 ### Pre-release packaging checklist
 
@@ -246,7 +215,7 @@ The `chmod 600` is the second half. `config.ini.example` is committed at 0644, a
 plain `cp` preserves that, and `secret_store.py - perms_ok()` then fails closed
 on every credential lookup `config.py` performs at import. Verified: the import
 still succeeds and still prints the version, but it prints three
-`REFUSING to read ... mode is 0o644, expected 0o600` lines first, which read
+`REFUSING to read ... mode is 0o644` lines first, which read
 like an artifact defect and are not one. `verify_install.sh` does not chmod, so
 expect the same three lines in its output too.
 :::
@@ -276,10 +245,8 @@ expect the same three lines in its output too.
       it from the project root.`, exit 2. `_cmd_init()` tests for the template
       before it tests for an existing `config.ini`, so the file you staged
       above does not mask this.
-- [ ] With a hand-staged `config.ini` whose `[bot] modules_dir` points at the
-      installed package directory, the bot starts and the log shows modules
-      loading rather than a wall of `'modules/<name>.py' not found`. This is the
-      step that would have caught item 14.
+- [ ] With a hand-staged `config.ini`, the bot starts from an empty directory and
+      the log shows modules loading from the installed package.
 - [ ] Repeat the install from the **sdist**, not only the wheel. The two have
       different content lists and the gate above only ever installs the wheel.
 

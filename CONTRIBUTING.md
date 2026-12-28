@@ -56,10 +56,8 @@ Every CI job that runs tests does this in an explicit "Stage config.ini for
 tests" step. Never commit a populated `config.ini`; the `gitleaks` job scans
 full history and will catch it.
 
-One trap worth knowing before you chmod anything: `secret_store.py - perms_ok()`
-requires mode exactly 0600 on the file holding `[secrets]`, while the startup
-warning in `botlog.py` suggests 640. Follow the code, not the warning
-(`docs/known-issues.md`, item 7).
+`secret_store.py - perms_ok()` refuses `[secrets]` if group or others can access the
+file. Use `chmod 600`.
 
 ## Running the tests
 
@@ -139,7 +137,7 @@ two integration-level entry points `internets.py` and `console.py`, so the
 number measures the unit-testable top-level core and nothing else. Do not read
 the headline percentage as whole-repo coverage, and note that excluding both
 entry points is why no coverage number can reveal the absence of an end-to-end
-dispatch test (`docs/known-issues.md`, "Test gaps worth closing first").
+dispatch test (`docs/known-issues.md`, "Test gaps").
 
 ### Packaging gate
 
@@ -178,10 +176,8 @@ time that each `COMMANDS` entry names an existing `async def` method, so a typo
 raises `TypeError` at import rather than at first use. HTTP, disk, and password
 hashing run through `await asyncio.to_thread(...)`. The `_CMD_TIMEOUT` of 60
 seconds in `internets.py - IRCBot` cancels an await; it cannot interrupt a
-synchronous call already running on the loop, which is exactly how
-`modules/mathx.py - MathxModule.cmd_isprime()` became a whole-bot denial of
-service. That is what breaking this rule looks like: `docs/known-issues.md`,
-item 3. Detail: `docs/writing-modules.md`, section 4.
+synchronous call already running on the loop, which is how
+one `.isprime` could once hang the whole bot. Detail: `docs/writing-modules.md`, section 4.
 
 ### Outbound HTTP is size-capped before the body is parsed
 
@@ -224,14 +220,9 @@ Text spliced into a reply goes through `modules/base.py - strip_ctrl()`, which
 strips C0 control characters, CR, LF, and NUL and truncates at 400 characters
 by default. Apply it before the line is assembled, not after.
 
-Nothing enforces this. `tests/run_tests.py` holds a completeness gate over
-`search`, `seen`, `tell`, `stocks`, `remind`, and `location` that fails if any
-of them drops the sanitizer (`modules/weather.py` is allowed its equivalent
-`_sanitize`), but that gate is a source-text check over an enumerated list: it
-does not cover a module outside the list and it does not prove every emit path
-in a listed module is covered. `modules/twitch.py` shipped with no sanitizer at
-all (`docs/known-issues.md`, item 20). Conventions and the author checklist:
-`docs/output-conventions.md`.
+`tests/run_tests.py` fails if a module that talks to the network never uses the
+sanitizer. It is a source-text check, so it does not prove that every reply is
+covered. Conventions and the author checklist: `docs/output-conventions.md`.
 
 ### Credentials through `cred()`, never argv
 
@@ -256,13 +247,9 @@ mid-write, so the save is silently skipped.
 
 Shared mutable state is protected by a `threading.Lock`; take the snapshot
 under the lock and serialize the copy outside it. Follow `store.py` and
-`sender.py`. Three sites currently get this wrong and are the pattern to copy
-away from, not toward: `internets.py - _save_shadow_bans()`,
-`modules/notes.py - NotesModule._do_add()`, and
-`modules/steam.py - SteamModule.cmd_regsteam()` (`docs/known-issues.md`, item
-12). Note also that no writer in this repository calls `fsync`, and module
-stores have no integrity envelope, so a corrupt file loads as empty and is
-overwritten by the next save. The write pattern in full:
+`sender.py`. Call `os.fsync` before the
+rename, and move a file that does not parse aside with `modules/base.py - quarantine()`
+instead of overwriting it. The write pattern in full:
 `docs/writing-modules.md`, section 7.
 
 ### Gate order: authorization, usage, cooldown, work
@@ -314,8 +301,7 @@ written from the source:
   changes what `PRIVACY.md` describes; update it in the same PR.
 - A new weather provider: `docs/writing-providers.md`. The dispatcher,
   ranking, and health and circuit-breaker behaviour are in `docs/providers.md`.
-  Read known issue 2 before you rely on fallback: a provider that returns an
-  empty result for most capabilities ends the chain instead of falling through.
+  Raise `NoData` for a place the provider does not cover.
 
 A new module needs a test file. `docs/testing.md` has a worked template for
 both cases.
@@ -441,16 +427,9 @@ specifically on `PATH`, failing loudly otherwise. The lock has to be resolved
 on the lowest supported Python so that transitive dependencies gated on
 `python_version < "3.11"` are captured at all.
 
-The cautionary example is live right now. The committed `requirements.lock`
-header records that it was generated on Python 3.14, not 3.10. That resolution
-dropped `typing_extensions`, which `aiohttp` requires below Python 3.13, so
-every Python 3.10 through 3.12 leg of the `test` job fails at `pip install
---require-hashes`, and CI has been red on `main` since 2026-08-13. A second
-defect hides the first on Windows: the install step runs three `pip` commands
-in one `run:` block and `pwsh` does not fail fast, so the failing install
-reports success and the job dies later in pytest with a confusing
-`ModuleNotFoundError`. Full write-up in `docs/known-issues.md`, item 6. Do not
-regenerate the lock on whatever interpreter happens to be default.
+The cautionary example: a lock resolved on Python 3.14 left out `typing-extensions`,
+which `aiohttp` needs below 3.13, and every job on 3.10 to 3.12 failed for four months.
+Do not regenerate the lock on whatever interpreter happens to be default.
 
 Dependabot watches pip and GitHub Actions daily, grouping security updates
 separately from routine bumps so the security group can merge on its own. The

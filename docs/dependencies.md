@@ -59,10 +59,10 @@ full set, which is what a real deployment wants.
 | Package | Extra | Required? | Without it |
 |---|---|---|---|
 | `requests>=2.32.3` | none (core) | Yes | Nothing works. Both the shared `modules/base.py - fetch_json()` helper and the direct call sites are built on it |
-| `aiohttp>=3.14.3` | `async` | No | Weather HTTP falls back to `requests` in a thread |
+| `aiohttp>=3.14.4` | `async` | No | Weather HTTP falls back to `requests` in a thread |
 | `argon2-cffi>=23.1.0` | `argon2` | Conditional | An `argon2$` password hash cannot be verified; admin auth fails closed |
 | `bcrypt>=4.2.0` | `bcrypt` | Conditional | A `bcrypt$` password hash cannot be verified; admin auth fails closed |
-| `PyJWT>=2.13.0` | `weatherkit` | No | The Apple WeatherKit provider cannot sign its ES256 token |
+| `PyJWT>=2.15.0` | `weatherkit` | No | The Apple WeatherKit provider cannot sign its ES256 token |
 | `cryptography>=50.0.0` | `weatherkit` | No | Same; PyJWT needs it for ES256 |
 | `defusedxml>=0.7.1` | `xml` | Conditional | Three command modules fail to load at all |
 | `anthropic>=1.9.0` | `claude` | No | The `claude` module stays silent and hidden from `.help` |
@@ -174,45 +174,12 @@ absent from a lock resolved on a newer interpreter. The lock must be resolved on
 the **lowest supported** Python or it is not valid across the supported range.
 
 :::{warning}
-**This has already failed in production, and is failing now.** The committed
-`requirements.lock` header records that it was generated with Python 3.14. That
-resolution dropped the marker-gated transitives, so every Python < 3.13 leg of
-the Tests workflow fails at `pip install -r requirements.lock --require-hashes`
-with "all requirements must have their versions pinned". CI has been red on
-`main` since 2026-08-13.
-
-Two distributions are missing, and six separate declarations demand them.
-Taken from the metadata of the versions this lockfile actually pins:
-
-| Missing | Declared by | Marker |
-|---|---|---|
-| `typing_extensions>=4.4` | `aiohttp 3.14.3` | `python_version < "3.13"` |
-| `typing-extensions>=4.2` | `aiosignal 1.4.0` | `python_version < "3.13"` |
-| `typing-extensions>=4.13.2` | `cryptography 50.0.0` | `python_full_version < "3.11"` |
-| `typing-extensions>=4.1.0` | `multidict 6.7.1` | `python_version < "3.11"` |
-| `typing_extensions>=4.0` | `pyjwt 2.13.0` | `python_version < "3.11"` |
-| `async-timeout<6.0,>=4.0` | `aiohttp 3.14.3` | `python_version < "3.11"` |
-
-`>=4.4` is the binding floor on 3.11 and 3.12; on 3.10 `cryptography` raises it
-to `>=4.13.2`, so a lock resolved on 3.10 will carry the higher pin. Note that
-the aiohttp entry is version-sensitive:
-`aiohttp` gained the direct `typing_extensions` requirement in **3.14.0** and
-had none in 3.13.x, so checking this against an older installed `aiohttp`
-rather than against the locked 3.14.3 gives the wrong answer and makes the
-constraint look like it has no source. `async-timeout` is the transitive
-`scripts/regen-lockfile.sh` names by hand in its own error message.
-
-A second defect hides the first on Windows: the workflow's install step runs
-three `pip` commands in one `run:` block, and `pwsh` does not fail fast, so the
-failing install reports success and the job dies much later in pytest with a
-confusing `ModuleNotFoundError`.
-
-Until the lock is regenerated on 3.10, install from `requirements.txt` rather
-than the lock on Python 3.10 through 3.12. Item 6 in
-[known-issues.md](known-issues.md); findings detail in
-[internals/ci-and-packaging.md](internals/ci-and-packaging.md#findings).
+**This has failed before.** From August to December 2026 the committed lock had been
+resolved on Python 3.14, which left out `typing-extensions` and `async-timeout`,
+and every job below Python 3.13 failed. `aiohttp`, `aiosignal`, `cryptography`,
+`multidict` and `pyjwt` need the first on older versions, and `aiohttp` needs the
+second on 3.10. The header of the lock must say `with Python 3.10`.
 :::
-
 Two CHANGELOG entries record the same class of failure from the other
 direction, and they are distinct entries in distinct releases:
 
@@ -225,8 +192,8 @@ direction, and they are distinct entries in distinct releases:
   loudly otherwise", because "a lock built on 3.14 silently omitted" the
   `python_version < "3.11"` conditional transitives.
 
-The constraint is documented, was honored once, and was then violated. It is a
-procedure with no enforcement: no CI job checks the lockfile header against the
+`scripts/regen-lockfile.sh` refuses to run on another interpreter, but nothing stops a
+lock made by hand: no CI job checks the lockfile header against the
 supported floor.
 
 ### The lockfile pins nothing until someone installs it
@@ -401,18 +368,8 @@ same exclusions (`./tests`, `./.venv`, `./build`, `./dist`, `./.git`,
 The SARIF step is `if: always()` and the upload follows it, so findings reach
 the Security tab whatever the gate does.
 
-:::{warning}
-**The workflow's own comment misdescribes its gate.** The step is named "Fail on
-HIGH-severity bandit findings" and its preceding comment says "HIGH severity AND
-HIGH confidence", but the flags are `-iii -ll`. In bandit, `-i` repeated sets
-*confidence* and `-l` repeated sets *severity*, so `-iii` is HIGH confidence
-while `-ll` is MEDIUM-and-above severity, not HIGH. The gate is therefore
-stricter than its own documentation claims: a MEDIUM-severity, HIGH-confidence
-finding blocks the merge, and a reader trusting the comment would not expect
-that. This is a defect in `.github/workflows/security.yml`, not in this page;
-raising it to `-lll` or correcting the comment are both one-line changes, and
-which is right is a maintainer decision.
-:::
+The bandit gate (`-iii -ll`) blocks on findings of medium or high severity that
+bandit has high confidence in.
 
 ## Third-party service governance
 
@@ -517,18 +474,9 @@ moved hosts after the original path began returning 403 behind Cloudflare.
 The observed pattern, which is a reasonable default procedure:
 
 1. **Confirm it is the provider, not the bot - and do not read a weather
-   failure as an exhausted chain.** Fallover works for only 3 of the 14
-   capabilities. `weather_providers/_dispatch.py - Dispatcher.dispatch()` moves
-   to the next provider on `result is None or (hasattr(result, "is_empty") and
-   result.is_empty())`, and only `WeatherResult` and `HourlyResult` implement
-   `is_empty()`. For the other eleven capabilities an empty result counts as
-   success and **ends the chain at the first provider**, so a user-visible
-   `.alerts`, `.marine`, `.aqi`, `.pollen` or `.astro` failure most likely
-   means the top-ranked provider returned empty, not that every provider was
-   tried. Check the log for which providers were actually dispatched before
-   concluding anything about the others. This is item 2 in
-   [known-issues.md](known-issues.md); until it is fixed, treat the provider
-   chain as live only for `current`, `forecast` and `hourly`. A single-source
+   failure as an exhausted chain.** Check the log for `dispatch_fail` lines to
+   see which providers were tried; one that simply does not cover the place is
+   logged at DEBUG. A single-source
    module replies with a fixed string and logs the failure; check the log for
    the real status before assuming.
 2. **Prefer replacing the source over removing the command.** Both `numberfact`

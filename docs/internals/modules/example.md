@@ -29,7 +29,7 @@ matching the real dispatch path in `internets.py`:
 2. **Rate limiting** - `self.bot.rate_limited(nick)` before doing work, with the
    refusal sent as a private `notice` to the nick (not channel spam). Matches
    `store.py - RateLimiter.api_check()` semantics (per-nick cooldown, consumed on
-   success). See Findings for a misleading comment here.
+   success).
 3. **Output sanitization** - `strip_ctrl(arg, _MAX_INPUT)` before the text enters a
    bot-emitted line; `_MAX_INPUT = 200` doubles as the interpolation bound the
    header comment prescribes for URLs/identifiers.
@@ -86,12 +86,6 @@ security-relevant behavior is the `strip_ctrl` demonstration, which is the point
 
 ## Findings
 
-- doc-drift | `example.py - cmd_example()` | The comment above
-  `self.bot.rate_limited(nick)` says "admins bypass the flood gate", which is true
-  of `flood_limited()` (applied earlier by `_dispatch`) but reads as a claim about
-  the adjacent `rate_limited()` call - and `store.py - RateLimiter.api_check()` has
-  no admin bypass. A module author copying this will wrongly expect admin-exempt
-  API cooldowns.
 - questionable | `example.py - _MAX_INPUT` | The header comment says to bound input
   "before interpolating it into a URL", but the commented `_fetch_sync` reference
   passes the raw `arg` to `fetch_json`'s `params=` (correct - requests URL-encodes

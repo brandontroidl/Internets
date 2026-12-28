@@ -140,13 +140,6 @@ radius around the point. Upstream free tier is 500 requests per **hour** per key
   500 requests per **hour**; the displayed quota therefore understates the real
   allowance by roughly 24x. The in-code comment acknowledges the mismatch
   ("shown as a soft marker") but the value is still rendered as a daily cap.
-- questionable | `air_quality.fetch()` | A coverage gap raises `HTTPError`, and
-  `_dispatch.py - Dispatcher.dispatch()` records that as a health **failure**
-  (`ProviderHealth.record_failure`). Five non-US lookups inside 60 s therefore
-  trip AirNow's circuit breaker for 60 s, suppressing it for a genuinely US
-  query that arrives during the cooldown. Contrast `pollendotcom`, which
-  returns `None` for the same "not my region" condition and takes no health
-  penalty.
 - test-gap | `air_quality.fetch()` | No test covers the `distance=25` radius or
   the `Category` dict being present but `Name` empty (the `or aqi_category(aqi)`
   branch is only exercised via a wholly absent `Category`).

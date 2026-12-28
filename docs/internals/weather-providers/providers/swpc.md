@@ -136,15 +136,9 @@ providers that shipped without it.
 
 ## Findings
 
-- **Questionable | `swpc/space_weather.py - _latest_kp()`** - takes `data[-1]`
-  without checking `time_tag`, so a feed that is ever republished out of order
-  yields a stale or wrong "latest" Kp with no signal.
 - **Questionable | `swpc/space_weather.py - fetch()`** - the ~2 MB aurora grid
   is downloaded per request with no cache, while OVATION refreshes on a fixed
   cadence. Consecutive `.space` calls pay the full transfer each time.
-- **Questionable | `swpc/space_weather.py - _aurora_pct()`** - planar squared
-  distance does not wrap the longitude seam. Harmless on the current dense grid,
-  silently wrong if the product ever ships sparse coordinates.
 - **Test-gap | `swpc/space_weather.py - fetch()`** - the partial-failure logic
   (Kp fails but aurora succeeds, and both fail so it raises) is the module's
   most intricate control flow and has no test.

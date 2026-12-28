@@ -121,10 +121,6 @@ FreeBSD, Windows, WSL/WSL2, Cygwin, MinGW, and MSYS2, on Python 3.10 through
 | Linux, macOS, Windows | Tested in CI on Python 3.10-3.14 (`.github/workflows/tests.yml` matrix) |
 | FreeBSD, WSL, Cygwin, MinGW, MSYS2 | Claimed, no CI leg; POSIX-shaped platforms exercise the same code paths as Linux |
 
-Note that the Tests workflow is currently red on `main` - see
-[Known defect: dependency lockfile](#deploy-defect-lockfile) - so "tested in CI"
-describes the matrix, not a passing run today.
-
 Platform-dependent behavior, all of it in three places:
 
 - **POSIX file modes.** `secret_store.py - perms_ok()` returns
@@ -187,49 +183,20 @@ A running deployment directory, with the mode each file actually gets:
 
 | File | Mode | Set by | Holds |
 |---|---|---|---|
-| `config.ini` | 0600 required | operator (`secret_store.py - _cmd_init()` creates it 0600) | settings and `[secrets]` |
+| `config.ini` | 0600 | operator (`secret_store.py - _cmd_init()` creates it 0600) | settings and `[secrets]` |
 | `config.local.ini` | 0600 by convention | operator | overlay, typically `password_hash` |
 | `audit.log`, `audit.log.key` | 0600 | `audit_log.py` | admin action trail, HMAC key |
 | `locations.json`, `channels.json`, `users.json`, `shadow_bans.json` | 0600 | `store.py - Store._write()` chmods the temp file before the rename | user data, PII in `users.json` |
-| `*.json.bak` | umask default | `store.py - Store._write()` (no chmod) | previous good copy |
+| `*.json.bak` | 0600 | `store.py - Store._write()` | previous good copy |
 | `*.json.corrupt.*` | mode of the original | `store.py - Store._quarantine()` | quarantined file |
-| the bot log and its rotations | umask default | `logging.handlers.RotatingFileHandler` | operational log |
+| the bot log and its rotations | 0600 | `botlog.py - _PrivateRotatingFileHandler` | operational log |
 | `internets.pid` | 0644 | `process_lock.py - ProcessLock.acquire()` (`O_CREAT \| O_EXCL`, 0o644) | `pid\|start_time\|hostname` |
 
 Set the directory itself to 0700 owned by the bot user. That is the only control
 covering the three rows whose modes the bot does not manage.
 
-:::{warning}
-**Known defect (self-contradicting permission advice).** `botlog.py` warns at
-startup, when `config.ini` is world-readable, with the literal text
-`config.ini is world-readable - consider: chmod 640 config.ini`. Following it
-breaks the deployment: `secret_store.py - perms_ok()` tests `mode != 0o600` and
-fails closed, so at 0640 the `[secrets]` section is never read, `secret_store.get()`
-returns the default for every name, and the bot runs with no NickServ password
-and no API keys behind a single `REFUSING to read` error line. The equality test
-also rejects *stricter* modes: 0400 fails the same way. Use `chmod 600`. Verified;
-recorded in [known-issues.md](known-issues.md).
-:::
-
-:::{warning}
-**Known defect (backup permissions).** `store.py - Store._write()` copies the
-previous good file to `<name>.bak` with `Path.write_bytes` and never chmods it,
-so on first creation it takes umask-default permissions, typically 0644, while
-the live file is 0600. The PII in `users.json` is world-readable in
-`users.json.bak`. Until it is fixed, a 0700 deployment directory is the
-containment, and `chmod 600 *.bak` belongs in the maintenance checklist. See
-[operations.md](operations.md#state-files-and-backup).
-:::
-
-:::{warning}
-**Known defect (log file permissions).** The bot log gets umask-default
-permissions with no check and no warning, unlike `config.ini`. It is not an
-empty file from a privacy standpoint: `location.py - LocationModule.cmd_regloc()`
-logs nick-to-location pairs and `linktitle.py - LinkTitleModule` logs announced
-URLs with their channel, and `.forgetme` cannot reach either. Treat the log as
-user-data-bearing: keep it inside the 0700 directory, and set the bot user's
-umask to 077 in the service unit.
-:::
+The bot log is created with mode 0600. It records commands with nick and host, and
+`.forgetme` does not reach it, so treat it as user data.
 
 ## Running as an unprivileged user
 
@@ -307,8 +274,8 @@ Every line above that is not boilerplate is load-bearing:
 - `Restart=on-failure` with a non-trivial `RestartSec`. Exit 1 covers both a
   held process lock and a rejected config, and both are permanent until a human
   intervenes; a one-second restart interval turns either into a hot loop.
-- `UMask=0077` is what protects the three files the bot writes without a chmod
-  (the `.bak` copies and the log), per the defects above.
+- `UMask=0077` is a second line of defence. The bot sets 0600 itself on everything it
+  writes except `internets.pid`, which holds nothing private.
 
 `Type=simple` is correct even though the bot re-execs itself on `.restart`:
 `os.execv` preserves the PID, so systemd's `MainPID` stays valid and the restart
@@ -365,15 +332,9 @@ Two deployment-shaped hazards follow:
   time, and nothing consults it - so a reused PID produces a refusal that only a
   human can clear.
 
-:::{warning}
-**Known defect (concurrency window).** The stale-reclaim path in
-`process_lock.py - ProcessLock.acquire()` is examine, unlink, then exclusive
-create, which is not atomic. Two processes starting simultaneously over the same
-stale lockfile can interleave and both acquire. The window is microseconds and
-only reachable after a crash left a stale file, but a service manager restarting
-a crashed unit is exactly the situation that produces one. Recorded in
-[internals/process_lock.md](internals/process_lock.md#findings).
-:::
+Two processes started at the same moment over a stale lockfile cannot both take it:
+`process_lock.py - ProcessLock.acquire()` moves the old file aside and checks what it
+moved before creating its own.
 
 ## Environment variables
 
@@ -393,15 +354,6 @@ applies the same blank-and-placeholder filtering to the environment tier as to
 the file tier, so an exported `changeme` is not treated as a value. The cost is
 that `secret_store.py - status()` can enforce a file mode but nothing equivalent
 on a process environment.
-
-:::{warning}
-**Known defect (invisible secret).** `nasa_api_key`, read by `modules/apod.py`
-and `modules/astro2.py`, is registered in neither `secret_store.py -
-KNOWN_SECRETS` nor `CONFIG_LOCATIONS`. It works through `get()` and through
-`INTERNETS_NASA_API_KEY`, but it does not appear in `secret_store list` or
-`status`, and `migrate` will not relocate it. Recorded in
-[known-issues.md](known-issues.md).
-:::
 
 ## Upgrade
 
@@ -435,25 +387,14 @@ which record user-derived data, and now also lists `privacy` and `health`. It
 did not list `privacy` in earlier releases, and `config.ini` is never
 regenerated on upgrade, so an existing deployment keeps its old line and ships
 no `.forgetme`, `.optout`, `.optin`, or `.privacy` command. Read your live
-`autoload` and append them before going live. Recorded in
-[known-issues.md](known-issues.md).
+`autoload` and append them before going live.
 :::
 
-(deploy-defect-lockfile)=
-### Known defect: the dependency lockfile
+### The dependency lockfile
 
-:::{warning}
-`requirements.lock` was generated on
-Python 3.14, violating the resolve-on-3.10 contract stated in
-`scripts/regen-lockfile.sh`, and consequently omits two marker-gated
-transitives: `typing_extensions` (`aiohttp>=4.4` and `aiosignal>=4.2` below
-3.13, `cryptography>=4.13.2` and `multidict>=4.1.0` below 3.11) and
-`async-timeout>=4.0,<6.0` (`aiohttp`, below 3.11 only). Any `--require-hashes`
-install from the lock on Python 3.10 through 3.12 fails, and the Tests workflow has been
-red on `main` since 2026-08-13. Install from `requirements.txt`, or regenerate
-the lock per the script, until this is fixed. Recorded in
-[internals/ci-and-packaging.md](internals/ci-and-packaging.md#findings).
-:::
+`requirements.lock` is resolved on Python 3.10, the lowest supported version, and
+installs with `--require-hashes` on 3.10 through 3.14. Regenerate it only with
+`scripts/regen-lockfile.sh`, which refuses any other interpreter.
 
 ## Rollback
 
@@ -508,7 +449,7 @@ confirm it reaches the channel list you expect, at least once per quarter.
 - [ ] Dedicated unprivileged user; `INTERNETS_ALLOW_ROOT` unset.
 - [ ] Deployment directory 0700, owned by that user, and named in
       `WorkingDirectory`.
-- [ ] `config.ini` mode exactly 0600. Not 0640, whatever the startup warning says.
+- [ ] `config.ini` mode 0600.
 - [ ] `modules_dir` absolute and correct for the install shape.
 - [ ] `autoload` includes `privacy` and `health`.
 - [ ] Service unit passes `--no-console`, sets `UMask=0077`, and has a

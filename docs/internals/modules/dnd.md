@@ -44,8 +44,4 @@ built through `_strip_ctrl()` (400-char cap).
 
 ## Findings
 
-- questionable | dnd.py - `_get()` | collapses transport errors, oversize
-  bodies, and parse errors into the same `None` as a legitimate 404, so an
-  outage is reported to the channel as "no ... matched" - misleading
-  not-found on infrastructure failure (every sibling module distinguishes
-  "unavailable" from "no match").
+None open.

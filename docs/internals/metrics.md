@@ -49,7 +49,7 @@ Deliberately not here:
 ## Lifecycle
 
 1. Import: `registry = MetricsRegistry()` at module bottom. The constructor
-   pre-registers the ten default metrics via `_register_defaults()`.
+   pre-registers the 13 default metrics via `_register_defaults()`.
 2. Startup: `internets.py - _main()` checks `cfg["metrics"].getboolean("enable",
    False)`; if true, calls `enable()` then `expose(host, port)` with
    `host` defaulting to `127.0.0.1` and `port` to `9779`. Any exception is caught
@@ -70,22 +70,26 @@ races. Labels are supplied per call, not declared at registration.
 | Name | Type | Labels (at call site) | Meaning (HELP text) | Update point |
 |---|---|---|---|---|
 | `internets_commands_total` | counter | `module`, `command` | Bot commands dispatched | `internets.py - _dispatch()`; `module` label is the owning module or `"core"` |
-| `internets_provider_calls_total` | counter | (intended: provider, outcome) | Weather provider calls | **None - never updated** (see Findings) |
-| `internets_provider_quota_used` | counter | - | Estimated provider quota used | **None - never updated** |
+| `internets_provider_calls_total` | counter | `provider`, `outcome` (`ok`, `empty`, `error`, `rate_limited`) | Weather provider calls | `weather_providers/_dispatch.py - Dispatcher.dispatch()` |
+| `internets_provider_quota_used` | counter | `provider` | Estimated provider quota used | `weather_providers/__init__.py - record_call()` |
 | `internets_reconnects_total` | counter | none | IRC reconnect attempts | `internets.py` connection loop, alongside the private `self._metrics["reconnects"]` bump |
 | `internets_dropped_messages_total` | counter | none | Outbound messages dropped | `sender.py - _bump_dropped()` |
 | `internets_audit_records_total` | counter | none | Audit log records appended | `audit_log.py` append path, after a successful write |
-| `internets_module_loaded` | gauge | (intended: module name) | 1 if module loaded | **None - never updated** |
-| `internets_provider_active` | gauge | (intended: provider, state) | Provider state flag | **None - never updated** |
-| `internets_sender_queue_depth` | gauge | - | Outbound sender queue depth | **None - never updated** |
-| `internets_authed_admins_count` | gauge | - | Authenticated admin sessions | **None - never updated** |
+| `internets_module_loaded` | gauge | `module` | 1 if module loaded | `internets.py - IRCBot._collect_metrics()`, per scrape |
+| `internets_provider_active` | gauge | `provider`, `state` | 1 for the provider's current state | `_collect_metrics()` |
+| `internets_sender_queue_depth` | gauge | none | Outbound sender queue depth | `_collect_metrics()` |
+| `internets_authed_admins_count` | gauge | none | Authenticated admin sessions | `_collect_metrics()` |
+| `internets_audit_write_failures_total` | counter | none | Audit records that could not be written | `audit_log.py - AuditLog.record()` |
+| `internets_provider_latency_ms` | gauge | `provider` | Average response time | `_collect_metrics()` |
+| `internets_worker_queue_depth` | gauge | none | Blocking calls waiting for a thread | `_collect_metrics()` |
 
 A metric with no samples renders as a single unlabeled `name 0` line
-(`render()`), so the six unwired metrics appear as constant zeros to scrapers.
+(`render()`). `add_collector(fn)` registers a function that `render()` calls first; an
+exception in it is logged and does not stop the scrape.
 
 ## The exporter
 
-- `expose(host="127.0.0.1", port=9779)` starts a stdlib `http.server.HTTPServer`
+- `expose(host="127.0.0.1", port=9779)` starts a stdlib `http.server.ThreadingHTTPServer`
   on a daemon thread named `metrics-http`.
 - The nested `_Handler` serves only `GET /metrics` (query string is stripped
   before comparison, so `/metrics?x=y` works); every other path returns 404 with
@@ -93,9 +97,7 @@ A metric with no samples renders as a single unlabeled `name 0` line
   `Content-Type: text/plain; version=0.0.4; charset=utf-8` and Content-Length.
   The default per-request stderr access log is redirected to
   `log.debug`.
-- `HTTPServer` is the plain single-threaded server, not `ThreadingHTTPServer`:
-  one scrape is handled at a time and a stalled client blocks the next scrape
-  (see Findings).
+- Each request has its own thread and a 10 s socket timeout.
 
 ### Bind address restrictions (verified)
 
@@ -108,7 +110,7 @@ A metric with no samples renders as a single unlabeled `name 0` line
    is empty. This catches `0.0.0.0`, `::`, `::0`, `::ffff:0.0.0.0`, `""`, and
    whitespace-padded forms (`tests/test_metrics.py - TestExposeGuard.test_rejects_all_interfaces`
    parametrizes exactly these).
-3. Bind failure: `OSError` from `HTTPServer()` is logged and re-raised.
+3. Bind failure: `OSError` from `ThreadingHTTPServer()` is logged and re-raised.
 
 Precisely: the guard rejects only *unspecified* addresses. A specific
 non-loopback IP (`192.168.1.5`) or a hostname passes the guard; the inline
@@ -177,8 +179,7 @@ rather than storing bad series.
   backslash, double quote, newline), so attacker-influenced label values (e.g. a
   command name) cannot break the line format. Label *names* are allowlisted by
   regex. Metric names likewise.
-- `help_text` is not escaped in `render()`; all current help strings are static
-  literals (see Findings for the latent risk via the public registration API).
+- `help_text` has newlines and backslashes escaped in `render()`.
 
 ## Classes
 
@@ -248,31 +249,6 @@ get-or-create and raises `ValueError` on a kind conflict for an existing name.
 
 ## Findings
 
-- **questionable** | `metrics.py - MetricsRegistry._register_defaults()` | Six of
-  the ten default metrics (`provider_calls_total`, `provider_quota_used`,
-  `module_loaded`, `provider_active`, `sender_queue_depth`,
-  `authed_admins_count`) have no update call site anywhere in the codebase
-  (verified by repository-wide search); they render as constant `0`, which reads
-  as "healthy but idle" on a dashboard rather than "not instrumented".
-- **doc-drift** | `metrics.py` module docstring | The
-  `# TODO(internets.py): from metrics import registry; registry.enable(...)`
-  line is stale: `internets.py - _main()` already wires `enable()`/`expose()`
-  from the `[metrics]` config section.
-- **questionable** | `metrics.py - MetricsRegistry.expose()` | The guard rejects
-  only unspecified addresses while the docstring and the `ValueError` message
-  claim "loopback-only"; a specific non-loopback IP, or a hostname resolving to
-  one, binds successfully
-  (`tests/test_metrics.py - TestExposeGuard.test_non_ip_host_passes_guard_then_bind_fails`
-  shows a hostname passing the guard). The inline comment says non-loopback
-  specific binds are deliberate; the message text is what misleads.
-- **questionable** | `metrics.py - MetricsRegistry.render()` | `help_text` is
-  emitted unescaped; a newline in a help string passed to the public
-  `counter()`/`gauge()` API would corrupt the exposition output. All current
-  help strings are static literals, so this is latent.
-- **questionable** | `metrics.py - MetricsRegistry.expose()` | Single-threaded
-  `HTTPServer` with no socket timeout: one stalled scraper connection blocks
-  subsequent scrapes indefinitely. Loopback-default exposure limits who can do
-  this.
 - **test-gap** | `metrics.py - MetricsRegistry.shutdown()` | The 2 s thread-join
   timeout path (thread refusing to exit) is untested; tests only cover the
   clean and idempotent shutdown paths.

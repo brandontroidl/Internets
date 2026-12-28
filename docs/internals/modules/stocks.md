@@ -45,8 +45,8 @@ End states:
 
 - No keys at all: `no finance API keys configured - see [stocks] in config.ini`.
 - All configured providers failed: `all providers failed for '<sym>'
-  (<name>: <error>; ...)` - the collected exception texts are sent to the
-  channel (see Findings: this leaks keys).
+  (<name>: <error class>; ...)` - names and exception classes only, because the text
+  of a `requests` error contains the key.
 
 ## Precision and rounding (money-adjacent)
 
@@ -85,14 +85,6 @@ key exposure is the finding below.
 
 ## Findings
 
-- defect | stocks.py - `_try_providers()` | the all-failed reply interpolates
-  raw exception text into the channel message, and `requests` exception
-  strings include the full request URL with the query string - which carries
-  `token=`/`apikey=` for every provider here. A transport error, 401, or 429
-  raised by `fetch_json - raise_for_status()` therefore publishes the
-  configured API key(s) to IRC. The debug log line has the same content
-  (lower exposure). Needs exception-text scrubbing or a generic per-provider
-  message.
 - questionable | stocks.py - `_finnhub_crypto()` | quotes the Binance USDT
   pair while both Alpha Vantage and Twelve Data quote USD, so `.crypto BTC`
   output silently changes pair semantics depending on which provider

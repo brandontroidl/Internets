@@ -321,24 +321,15 @@ plaintext from - not as a runtime read location.
 `KeyError` at import. `level` is uppercased and overridden by `--loglevel`.
 
 Accepted levels are `DEBUG`, `INFO`, `WARNING`, `ERROR` (`botlog.VALID_LEVELS`).
-Failure behavior differs by path, and the rehash path has a defect:
-
-- At import, `getattr(logging, LOG_LEVEL, logging.INFO)` silently degrades an
-  unrecognised level to INFO.
-- In `.rehash`, `lvl = getattr(logging, new_level, None)` followed by `if lvl:`
-  means an invalid level - **and also a literal `NOTSET`, whose value is 0 and
-  therefore falsy** - skips the entire logging reset *and* the confirmation
-  reply. The operator sees nothing and the old level stays in force.
+An unrecognized level at startup logs a warning and uses INFO. In `.rehash` it is
+reported in the reply, and the old level stays.
 
 `max_bytes` and `backup_count` configure `RotatingFileHandler`. The handler is
 constructed once at import, so changes need a restart. `debug_file` blank
 disables the separate DEBUG capture; `--debug-file` overrides it.
 
-Security: the main log receives whatever umask the process has - typically 0644 -
-with no permission check, while `config.ini` is fail-closed at 0600 and
-`audit.log` is chmod'd to 0600 after every write. The main log holds PII
-(`linktitle` URLs per channel, `regloc` nick-to-location pairs), and `.forgetme`
-cannot reach it. See
+Security: the main and debug logs are created with mode 0600. The log records
+commands with nick and host, and `.forgetme` cannot reach it. See
 [the security model](security-model.md#12-known-limitations).
 
 ## `[metrics]`
@@ -358,8 +349,8 @@ without metrics.
 `metrics.MetricRegistry.expose()` refuses any unspecified-address bind
 (`0.0.0.0`, `::`, and whitespace variants) with a `ValueError`. A specific
 non-loopback address is accepted. `/metrics` is unauthenticated: anything that
-can reach the bound address reads every counter. The exporter is single-threaded,
-so a stalled scraper blocks it.
+can reach the bound address reads every counter. A client that sends
+nothing is dropped after 10 seconds.
 
 ## Per-module sections
 
@@ -462,11 +453,10 @@ Both tiers apply the same `_PLACEHOLDERS` filter - about thirty template markers
 reads as unset, which is why a freshly-initialised config leaves keyed modules
 hidden from `.help` rather than sending garbage upstream.
 
-`perms_ok()` fails closed on anything other than exactly 0600. `get()` logs
+`perms_ok()` fails closed if group or others have any access. `get()` logs
 `REFUSING to read` and returns the default; `set_value()` and `delete()` raise
-`PermissionError`. The check is exact equality, so a **stricter** mode such as
-0400 also fails and silently falls through to defaults. On Windows the check
-returns OK and relies on ACLs.
+`PermissionError`. A stricter mode such as 0400 is accepted for reading. On
+Windows the check returns OK and relies on ACLs.
 
 `config._secret_or_cfg()` and `modules/base.py - cred()` layer the legacy
 `config.ini` fallback under the store. `cred()` additionally filters
@@ -476,8 +466,8 @@ tier, so a template placeholder can never reach an outbound HTTP request.
 
 ### Secret inventory
 
-`KNOWN_SECRETS` holds 50 names. Membership is what makes a name visible to
-`secret_store list`, `status`, and `migrate`. `CONFIG_LOCATIONS` holds 40 of them
+`KNOWN_SECRETS` holds 51 names. Membership is what makes a name visible to
+`secret_store list`, `status`, and `migrate`. `CONFIG_LOCATIONS` holds 41 of them
 with a legacy `(section, key)` migration source.
 
 | Group | Names |
@@ -485,7 +475,7 @@ with a legacy `(section, key)` migration source.
 | IRC auth | `nickserv_password`, `sasl_password`, `server_password`, `oper_password` |
 | Contact identifier | `weather_user_agent` |
 | Weather providers (25) | `weatherapi_key`, `tomorrowio_key`, `openweathermap_key`, `visualcrossing_key`, `pirateweather_key`, `weatherstack_key`, `accuweather_key`, `worldweatheronline_key`, `weatherbit_key`, `stormglass_key`, `meteomatics_username`, `meteomatics_password`, `weatherkit_team_id`, `weatherkit_service_id`, `weatherkit_key_id`, `weatherkit_key_file`, `airnow_key`, `purpleair_key`, `waqi_token`, `openaq_key`, `iqair_key`, `tidecheck_key`, `firms_key`, `google_pollen_key`, `n2yo_api_key` |
-| Other modules (20) | `omdb_key`, `lastfm_key`, `youtube_key`, `finnhub_key`, `alphavantage_key`, `twelvedata_key`, `steam_key`, `twitch_client_id`, `twitch_client_secret`, `brave_key`, `abuseipdb_key`, `anthropic_api_key`, `openai_api_key`, `xai_api_key`, `moonshot_api_key`, `deepseek_api_key`, `gemini_api_key`, `mistral_api_key`, `openrouter_api_key`, `chatbot_custom_key` |
+| Other modules (21) | `omdb_key`, `lastfm_key`, `youtube_key`, `finnhub_key`, `alphavantage_key`, `twelvedata_key`, `steam_key`, `twitch_client_id`, `twitch_client_secret`, `brave_key`, `abuseipdb_key`, `nasa_api_key`, `anthropic_api_key`, `openai_api_key`, `xai_api_key`, `moonshot_api_key`, `deepseek_api_key`, `gemini_api_key`, `mistral_api_key`, `openrouter_api_key`, `chatbot_custom_key` |
 
 `weatherkit_key_file` stores a filesystem **path** to the Apple `.p8` private
 key, not the key material. That file's own permissions are the operator's
@@ -500,20 +490,6 @@ PLAIN path calls `sasl_plain_payload(self._nick, NS_PW)`, so SASL always uses
 `nickserv_password` and a distinct `sasl_password` is silently ignored. The
 template used to promise a fallback the other way round; its comment now
 records the key as inert.
-
-### `nasa_api_key` is unregistered
-
-`modules/apod.py` and `modules/astro2.py` both read a secret named
-`nasa_api_key`, with an ini fallback of `[apod] api_key` and a final default of
-`DEMO_KEY`. The name appears in **neither** `KNOWN_SECRETS` nor
-`CONFIG_LOCATIONS`. Verified.
-
-Consequences: `secret_store.get("nasa_api_key")` works, and
-`INTERNETS_NASA_API_KEY` works, but `secret_store list` and `status` never show
-it, and `migrate` will not relocate it out of a plaintext `[apod] api_key`. It is
-invisible to the tooling that exists to inventory secrets. `config.ini.example`
-carries the key in `[secrets]` with that caveat in its comment, which makes it
-discoverable to a reader but not to the tooling.
 
 ### secret_store CLI
 

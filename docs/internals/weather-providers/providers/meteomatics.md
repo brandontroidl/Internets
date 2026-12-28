@@ -38,7 +38,6 @@ missing means the factory returns `None`.
 | current | `get_weather` | 2 |
 | forecast | `get_forecast` | 2 |
 | hourly | `get_hourly` | 2 |
-| nowcast | *not implemented* | 2 (dead entry, see Findings) |
 
 Flags: `-meteomatics`, `-mm`.
 
@@ -129,26 +128,8 @@ constructs the provider or exercises a `fetch()`.
 
 ## Findings
 
-- **defect** | `_dispatch.DEFAULT_RELIABILITY["nowcast"]` vs
-  `meteomatics/__init__.py - MeteomaticsProvider` - meteomatics is ranked 2 for
-  nowcast, but the class implements no `get_nowcast`, so
-  `_dispatch._RegisteredProvider.__init__`'s `hasattr` discovery never adds the
-  `nowcast` capability and the rank is unreachable. Confirmed: the package
-  imports only `current, forecast, hourly`, and the class defines exactly three
-  `get_*` methods. The ranking comment ("Meteomatics (RTMA+radar)") documents an
-  intent that was never implemented.
-- **questionable** | `meteomatics/current.py - fetch()` - `description` is the
-  literal string `"Current"`. Because `description` is one of
-  `base._CURRENT_GAP_FIELDS` and `WeatherResult.fill_gaps()` only fills fields
-  that are missing, this non-description permanently blocks gap-filling of the
-  conditions text from a lower-ranked provider, and the formatter prints
-  "Current" as the conditions. Meteomatics ranks 2, so it is reached often.
 - **questionable** | `meteomatics/forecast.py - fetch()` - series are separated
   by substring-testing the parameter name for `"max"` / `"min"`. Any future
   parameter containing either substring would be silently misfiled.
-- **questionable** | `meteomatics/hourly.py - fetch()` - the requested window
-  starts at the current UTC hour (so no past hours arrive), but the labels are
-  formatted from the UTC timestamps with no conversion to the queried
-  location's zone.
 - **test-gap** | `meteomatics/*` - no coverage of the parameter-major to
   time-major transposition, which is the only non-trivial logic in the package.

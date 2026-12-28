@@ -132,12 +132,10 @@ Config keys behind the tunable values:
 | `[logging] max_bytes` | 5242880 | App log rollover size |
 | `[logging] backup_count` | 3 | Rotated app log copies kept |
 
-`[bot] user_max_age_days` is the only one of the four present in
-`config.ini.example`. `[seen]` has no section in the template at all, so its
-180-day default is the shipped behaviour and an operator must add the section
-to change it. `[tell] file`, `[notes] file`, `[remind] file`, and
-`[bot] shadow_bans_file` are likewise absent and fall to their built-in
-defaults. This matches item 13 in [known-issues](known-issues.md).
+All of these keys are in `config.ini.example`. Zero means different things: for
+`[bot] user_max_age_days` it is raised to 1 day, for `[seen] max_age_days` it
+turns pruning off, and for `[logging] max_bytes` it turns rotation off, so the log
+grows without limit.
 
 Hardcoded values with no config key: the tell TTL (`_TTL_SECONDS`, 30 days),
 the audit rotation threshold (`audit_log.py _MAX_BYTES`, 5 MiB), the seen
@@ -188,10 +186,8 @@ Verification procedure for a live instance:
 
 A shortcut that does **not** work: reading the files immediately after
 `.forgetme` and finding the nick still in `users.json` proves nothing, because
-the write is up to 30 seconds behind the in-memory state. Conversely, no writer
-in this codebase calls `os.fsync()` (verified by repository-wide search), so a
-host crash immediately after a confirmed erasure can restore the pre-erasure
-file contents from the page cache's last durable state.
+the write is up to 30 seconds behind the in-memory state. A crash inside
+those 30 seconds restores the old contents.
 
 ## Unbounded retention
 
@@ -221,10 +217,7 @@ intervenes. Called out individually because each is a different decision:
   file's contents at the moment it went bad, including the PII in `users.json`.
 - **`<name>.json.bak`.** Bounded to one generation per file, but never deleted,
   and it is the copy that survives an erasure until the next successful write.
-  Note the permission defect: `Store._write()` creates it with
-  `Path.write_bytes` and no `chmod`, so it takes umask-default permissions
-  (typically 0644) while the file it backs is 0600. Item 13,
-  [known-issues](known-issues.md).
+  It is mode 0600, like the file it backs.
 
 ## Controls that can be disabled or neutralised
 
@@ -253,10 +246,10 @@ Detail:
   `logging.handlers.RotatingFileHandler`, whose documented behaviour is never
   to roll over when `maxBytes` is 0. The log then grows without limit, and
   since nothing purges it, so does the user data in it.
-- **Omitting `privacy` from autoload.** The shipped template autoloads seven
+- **Omitting `privacy` from autoload.** The shipped template autoloads nine
   collecting modules and now lists `privacy` alongside them, but a deployment
   whose `config.ini` predates that change still runs collection with no
-  erasure command. Item 4, [known-issues](known-issues.md).
+  erasure command.
 
 ## Logs, backups, and quarantine
 
@@ -284,10 +277,7 @@ plaintext password to the log. The weather sites carry no nick, but they are
 timestamped alongside lines that do. The `privacy` site means the erasure
 request itself is logged where the erasure cannot reach.
 
-The file is created with the process umask and has no permission check, unlike
-`config.ini`, which is fail-closed at 0600. Item 15,
-[known-issues](known-issues.md). `UMask=0077` in the service unit is the
-immediate mitigation.
+The log and its rotated copies are mode 0600.
 
 `sender.py - redact_secrets()` masks credentials in log output. It matches
 credential verbs, not personal data, so it does nothing for any row above.
@@ -296,11 +286,10 @@ credential verbs, not personal data, so it does nothing for any row above.
 by further rollover, which is driven by log volume, not by time. A quiet bot
 can retain months of rotated logs; a busy one, hours.
 
-**Audit segments.** `audit.log.<UTC stamp>` at one-second stamp granularity,
-renamed with `Path.rename()`, which silently overwrites: two rotations within
-the same second destroy the earlier segment. `verify()`, `.audit`, and the
-record counter read only the live `audit.log`, so a rotated segment can be
-altered or deleted with no detection. Item 5, [known-issues](known-issues.md).
+**Audit segments.** `audit.log.<UTC stamp>` with `-1`, `-2` and so on
+added when two fall in the same second. `.health` checks every segment through
+`AuditLog.verify_rotated()`, so an altered one is reported; a deleted one is not.
+`.audit` and the record counter read only the live file.
 
 **Backups and quarantine.** `<name>.json.bak` and
 `<name>.json.corrupt.<unix-ts>` carry the same personal data as the live files.
@@ -360,7 +349,7 @@ page would make step 4 enforced rather than remembered.
   writes, quarantine, and backup.
 - [logging-and-auditing](logging-and-auditing.md) - both log streams in detail.
 - [integrations](integrations.md) - what leaves the machine, and to whom.
-- [known-issues](known-issues.md) - the defects this page references by number.
+- [known-issues](known-issues.md) - what is still open.
 - [internals/store](internals/store.md) - the three core datasets.
 - [internals/modules/privacy](internals/modules/privacy.md) - the erasure
   command's implementation.

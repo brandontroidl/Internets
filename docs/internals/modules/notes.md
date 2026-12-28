@@ -61,12 +61,6 @@ memory stays authoritative.
 
 ## Findings
 
-- questionable | notes.py - NotesModule._do_add() / _do_del() / _do_clear() |
-  the subcommand handlers mutate `self._notes` WITHOUT holding `self._lock`,
-  while `_save_notes()` iterates the dict under the lock in a worker thread
-  (`asyncio.to_thread`); a second user's command mutating during an in-flight
-  save can make `json.dump` fail mid-iteration (RuntimeError), losing that
-  save until the next change. Contrast tell.py, which mutates under its lock.
 - questionable | notes.py - NotesModule._clear_pending | pending-clear
   timestamps are only removed on a successful clear or an empty-notes check;
   an abandoned confirm stays in the dict forever (unbounded only in theory -

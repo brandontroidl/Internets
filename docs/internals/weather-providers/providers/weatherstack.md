@@ -22,7 +22,7 @@ result shapes ([base.py](../base.md)).
 | Registered id | `weatherstack` (`_reg("weatherstack", _f_weatherstack)`) |
 | Class | `WeatherstackProvider(api_key)` |
 | `name` / `requires_key` | `"Weatherstack"` / `True` |
-| Quota limit | `1_000` per day (`_DEFAULT_QUOTA_LIMITS`) - see Findings |
+| Quota limit | 8 per day (`_DEFAULT_QUOTA_LIMITS`), from 250 a month |
 
 Credential `weatherstack_key` via `__init__.py - _cred()`: `secret_store.get()`
 (env `INTERNETS_WEATHERSTACK_KEY`, then `config.ini [secrets]`), else
@@ -117,26 +117,6 @@ pins `-ws` / `-weatherstack`. No test exercises `_check_envelope()` or any
 
 ## Findings
 
-- **defect** | `weather_providers/__init__.py - _DEFAULT_QUOTA_LIMITS` - the
-  `weatherstack` entry is `1_000` with the comment "1000/mo, use monthly value",
-  so a *monthly* cap sits in the per-day limit field. `_quota_entry_locked()`
-  rolls `count` to zero at every UTC midnight, so `quota_status()` divides a
-  daily counter by a monthly ceiling: usage percentage is understated by roughly
-  30x and the limit can never be reached. Confirmed by reading
-  `_DEFAULT_QUOTA_LIMITS`, `_quota_entry_locked()`, and `quota_status()`.
-- **doc-drift** | `weatherstack/__init__.py` docstring vs
-  `__init__.py - _DEFAULT_QUOTA_LIMITS` - the package says "Free tier: 250
-  calls/month", the quota table's comment says 1000/mo. The two records of the
-  same fact disagree.
-- **questionable** | `weatherstack/current.py - _check_envelope()` - an invalid
-  or inactive key (Weatherstack codes 101/102) is raised with `status=None`, so
-  `_dispatch.Dispatcher.dispatch()`'s `e.status in (401, 403)` branch never
-  fires and `mark_auth_failure()` is never called. A dead key keeps costing one
-  upstream request per dispatch instead of tripping the breaker.
-- **doc-drift** | `weatherstack/historical.py - fetch()` - the `fix:` comment
-  says "we average the hourly precip values"; the code sums them
-  (`precip_mm = sum(precip_values)`). The sum is the defensible choice for a
-  daily total; the comment is wrong.
 - **questionable** | `weatherstack/forecast.py - fetch()` - the day description
   is indexed as `d["hourly"][len(d["hourly"]) // 2]` after a truthiness check on
   the same list, and the nested `.get("weather_descriptions", ["N/A"])[0]` will

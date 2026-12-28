@@ -245,10 +245,8 @@ offloaded with `asyncio.to_thread`. Two patterns coexist:
 
 - `_zippo()` runs the entire `fetch_json` (connect + body read + parse) inside
   `to_thread` - fully off-loop.
-- The Nominatim paths (`_search_place()`, `_nominatim_postal()`, the reverse
-  branch) offload only `_get()` (connect + headers, `stream=True`) and then
-  call `_read_json_capped(r)` - which performs the blocking `r.raw.read()` -
-  on the event loop thread. See Findings.
+- Requests and body reads both run in worker threads. The lookup as a whole is limited
+  to 12 seconds by `modules/weather.py`.
 
 Cache mutations are lock-serialized; the stats dict is only mutated under the
 same lock. There is no per-host request serialization (see Findings).
@@ -308,17 +306,6 @@ query/code but no secrets.
 
 ## Findings
 
-- questionable | geocode.py - _read_json_capped() call sites | The Nominatim
-  paths (`_search_place()`, `_nominatim_postal()`, the reverse branch in
-  `geocode()`) offload only `_get()` to a worker thread and then execute the
-  blocking `r.raw.read()` body read on the event loop thread; a slow upstream
-  can stall the whole bot loop for up to the read timeout per request.
-  `_zippo()` shows the correct pattern (entire fetch inside `to_thread`).
-- questionable | geocode.py - geocode() / _store | A transport failure
-  (`stop=True` from the settlement pass, or an exception in the coordinate
-  reverse) is cached as a negative result with the same 24h TTL as a genuine
-  "no such place", so one transient Nominatim outage marks a valid query
-  "location not found" for a day.
 - questionable | geocode.py - module level | Nominatim's 1 req/s policy is
   met by bounding per-query requests, caching, and caller-side per-nick
   cooldowns, but there is no process-wide throttle: several distinct users

@@ -154,27 +154,6 @@ every forecast, hourly and marine call.
 
 ## Findings
 
-- defect | `nws/marine.py - fetch()` | Returns a `MarineResult` with every
-  data field `None` after confirming the zone exists. `MarineResult` has no
-  `is_empty()`, so `_dispatch.dispatch()` accepts it as a success and stops
-  the chain; with `stormglass` unconfigured (it needs a key) NWS is rank 2 and
-  Open-Meteo (rank 3, which does return waves) is never reached, turning a
-  usable marine answer into an empty one for US coastal points.
-- questionable | `nws/current.py`, `forecast.py`, `hourly.py`, `marine.py`,
-  `alerts.py` | Five separate `_HEADERS` constants with three different
-  User-Agent strings: `current.py` uses
-  `"(Internets IRC Bot, github.com/brandontroidl/Internets)"`, `alerts.py`
-  uses a different contact form, and the rest send bare
-  `"(Internets IRC Bot)"` with no contact - the thing the NWS policy asks
-  for. The configured `weather_user_agent` secret is not consulted by any of
-  them.
-- questionable | `nws/current.py - fetch()` | `_val("barometricPressure")` is
-  called twice in one expression, and the guard is truthiness rather than
-  `is not None`, so a genuine 0 reading would map to `None`.
-- questionable | `nws/current.py` | Imports `ms_to_kph` from `._codes` and
-  never uses it; the observation wind speed is passed through unconverted and
-  the response's `unitCode` is never read, so a station reporting m/s would
-  be reported as km/h.
 - test-gap | `nws/_scope.py - nws_json()`, `none_if_uncovered()` | The
   400/404 to `OutOfCoverage` to `None` path is the mechanism that keeps
   non-US queries from tripping the breaker and has no test.

@@ -193,19 +193,6 @@ reports `limit=None` and tracks only the raw call count.
 
 ## Findings
 
-- defect | `air_quality.py - _FIELDS` with `_codes.epa_correct()` | The module
-  requests the generic `pm2.5` field, which the PurpleAir v1 API returns as the
-  **ATM** variant for outdoor sensors (`location_type=0`, what this module
-  queries). The EPA / Barkjohn US-wide correction the coefficients come from is
-  defined against **`pm2.5_cf_1`**, not ATM. ATM and CF=1 agree at low
-  concentrations and diverge as concentration rises, so the correction is
-  applied to the wrong input exactly when it matters most - smoke episodes.
-  Fix is one string: request `pm2.5_cf_1` in `_FIELDS` and read that column.
-  Verified against the EPA / Barkjohn US-wide correction paper
-  (`amt.copernicus.org/articles/14/4617/2021/`, which defines the equation on
-  `PA_cf_1`) and the PurpleAir API documentation thread confirming the generic
-  `pm2.5` field defaults to ATM for outdoor sensors
-  (`community.purpleair.com/t/contradictory-cf-information-in-api-docs/9827`).
 - questionable | `_codes.epa_correct()` | The single linear form is applied at
   every concentration. EPA scopes that equation to uncorrected readings below
   roughly 570 ug/m3 and publishes a piecewise extension for extreme smoke, where
@@ -218,10 +205,6 @@ reports `limit=None` and tracks only the raw call count.
   shrinks with `cos(latitude)`; the distance is disclosed in the source label
   but a 15 km "local" reading is still returned as if it described the queried
   point.
-- questionable | `air_quality.fetch()` | No sensor quality control beyond
-  `location_type` and `max_age`. `confidence` and the A/B channel pair are
-  available in the same API call and would let a single bad unit be rejected;
-  neither is requested.
 - questionable | `openaq/air_quality.py` importing
   `..purpleair._codes.pm25_to_aqi` | A regulatory conversion shared by two
   providers lives in one provider's private `_codes` module. It belongs beside

@@ -13,7 +13,7 @@ authentication it exists to perform; see `docs/internals/hashpw.md` for the boun
 Resolution is two-tier, first hit wins:
 
 1. Environment variable `INTERNETS_<NAME_UPPER>`.
-2. `config.ini` `[secrets]` section, readable only if the file mode is exactly 0o600.
+2. `config.ini` `[secrets]` section, readable only if group and others have no access.
 3. Caller-supplied default (empty string).
 
 OS-keyring support was removed in v3.0.0. Verified against the current source: the file
@@ -36,7 +36,7 @@ Deliberately not here:
 
 - Password hashing or verification - `hashpw.py`.
 - Config parsing for non-secret settings - `config.py` (which *calls* this module).
-- Encryption. Despite the module docstring's claim (see Findings), the file backend is
+- Encryption. The file backend is
   plaintext guarded by POSIX permissions, not encryption-at-rest.
 - Any caching. Every `get()` re-reads the file, so a rotation performed by the CLI is
   visible to the next in-process lookup without a restart (subject to `config.py`
@@ -106,7 +106,7 @@ Write safety relies on two properties, not locking:
 | Condition | Behavior |
 | --- | --- |
 | Secrets file absent | `perms_ok()` returns `(True, "absent")`; `get()` returns the default. |
-| File mode not exactly 0o600 (POSIX) | `get()` logs an error and returns the default - fail-closed, never reads the file. `set_value()` / `delete()` raise `PermissionError`. |
+| File accessible to group or others (POSIX) | `get()` logs an error and returns the default - fail-closed, never reads the file. `set_value()` / `delete()` raise `PermissionError`. |
 | `stat()` fails | `perms_ok()` returns `(False, ...)` - same refusals as above. |
 | `configparser.Error` on read | `get()` logs the exception *type only* and returns the default; `list_stored()` treats the file tier as absent. |
 | Newline (CR or LF) in a value | `set_value()` raises `ValueError` before touching the file. |
@@ -125,9 +125,8 @@ removing a leaked credential must not be told it was already gone
 - **Trust boundary**: the process environment and the local filesystem are trusted;
   the *contents* of config values are not blindly trusted (placeholder filtering), and
   values being written are validated (newline rejection).
-- **Permission model** (`perms_ok()`): POSIX mode must be exactly `0o600`. Looser
-  (0o644, 0o640) *and stricter* (0o400) modes are both refused - the check is equality,
-  not "no group/world bits" (see Findings). Absent file passes. On Windows
+- **Permission model** (`perms_ok()`): no group or other bit may be set, so 0o600 and
+  0o400 pass and 0o640 does not. Absent file passes. On Windows
   (`os.name == "nt"`) the check always passes with reason `"windows (acl-based)"` -
   POSIX bits are advisory there and NTFS ACLs are the real control, which this module
   does not inspect.
@@ -135,8 +134,8 @@ removing a leaked credential must not be told it was already gone
   (`tests/test_secret_store.py - TestFailClosed`).
 - **Injection**: `set_value()` rejects CR/LF in values because the file backend writes
   `name = value` as one line; an embedded newline could forge a section header or key
-  (`tests/test_secret_store.py - TestNewlineInjection`). The `name` argument is not
-  validated (see Findings).
+  (`tests/test_secret_store.py - TestNewlineInjection`). The `name` argument must be
+  a plain identifier.
 - **What is never logged or printed**: secret values. Parse and migrate errors log
   exception type only (`_safe_exc()`), because `configparser` messages embed the
   offending line, which may contain a partial secret. `migrate()` deliberately omits
@@ -194,8 +193,8 @@ env prefix. Used by `_cmd_status()`.
 #### `list_stored() -> dict[str, str]`
 
 For each name in `KNOWN_SECRETS`, reports `"env"`, `"file"`, or `""`. The file tier
-applies permission and placeholder checks; the env tier tests only truthiness of the
-raw variable, which diverges from `get()` (see Findings).
+applies permission and placeholder checks; the env tier ignores
+placeholders, as `get()` does.
 
 #### `perms_ok(path=SECRETS_FILE) -> tuple[bool, str]`
 
@@ -228,9 +227,8 @@ the mode in case `umask` or an existing-file replace left it different.
 
 Scans for a line whose strip equals `[secrets]`; returns the index range of the section
 body (start = line after the header, end = next `[...]` header or EOF). Returns
-`(None, len(lines))` when the header is absent. Note the exact-match requirement: a
-header with a trailing inline comment (`[secrets]  ; note`) parses as a section to
-`configparser` but is invisible here (see Findings).
+`(None, len(lines))` when the header is absent. A trailing
+comment on the header line (`[secrets]  ; note`) is allowed.
 
 #### `_write_file_secret(name, value) -> None`
 
@@ -251,11 +249,10 @@ absent.
 
 #### `_scrub_config_ini(cfg_path, names) -> None`
 
-Line-oriented rewrite that blanks (`key =`) every line whose key matches a migrated
-key name, in every section *except* `[secrets]`. The `[secrets]` exemption is
+Line-oriented rewrite that blanks (`key =`) every line whose section and key match
+a migrated entry, never in `[secrets]`. The `[secrets]` exemption is
 load-bearing: source and destination are the same file by default, so blanking there
-would undo the migration just performed. Matching is by key name only - the section
-component of `CONFIG_LOCATIONS` is not consulted (see Findings). Uses
+would undo the migration just performed. Uses
 `cfg_path.write_text()`, not `_atomic_write_text()`, because `cfg_path` may not be
 `SECRETS_FILE`.
 
@@ -302,33 +299,11 @@ entry noted below.
 
 ## Findings
 
-- **doc-drift** | `secret_store.py` module docstring | Claims the module "provides
-  encryption-at-rest, not hashing"; the implementation stores plaintext guarded only by
-  0o600 file permissions - no encryption exists anywhere in the file. The claim reads
-  as a leftover from the removed keyring backend.
-- **questionable** | `secret_store.py - perms_ok()` | Equality check refuses modes
-  *stricter* than 0o600: a read-only 0o400 config makes `get()` silently return
-  defaults (bot runs keyless) even though the file is less exposed than required.
-- **questionable** | `secret_store.py - set_value()` | Validates `value` for CR/LF but
-  not `name`; `_write_file_secret()` writes the name raw, so a name containing a
-  newline or `]` would corrupt the file. Only operator-controlled today (CLI argv), but
-  the guard is asymmetric.
-- **questionable** | `secret_store.py - _scrub_config_ini()` | Blanks by key *name*
-  across every non-`[secrets]` section, ignoring the section component of
-  `CONFIG_LOCATIONS`; an unrelated section reusing a key name (e.g. another
-  `user_agent`) would be blanked by migration.
-- **questionable** | `secret_store.py - list_stored()` / `_cmd_get()` | Env-tier
-  detection tests only that the variable is non-empty, without the
-  placeholder/whitespace filtering `get()` applies - an env var holding `changeme` is
-  reported as backend `env` while `get()` would return the file value or default.
 - **questionable** | `secret_store.py - KNOWN_SECRETS` (`sasl_password`) | No code
   anywhere calls `get("sasl_password")`; SASL PLAIN sends `NS_PW`
   (`internets.py - IRCBot._handle_cap()`), so the entry is inert and its "falls back to
   nickserv_password if unset" comment describes a fallback that is really "this key is
   never read".
-- **questionable** | `secret_store.py - _find_secrets_section()` | Exact-match header
-  detection misses `[secrets]` followed by an inline comment, which `configparser`
-  accepts; `set_value()` would then append a duplicate `[secrets]` section.
 - **test-gap** | `secret_store.py - _cmd_get()/_cmd_set()/_cmd_delete()/_cmd_list()/_cmd_status()/_cmd_migrate()/main()` |
   Only `_cmd_init()` has direct CLI-layer tests (`tests/test_secret_store.py - TestInit`);
   the other handlers' exit codes and never-print-the-value output contract are untested.

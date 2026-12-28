@@ -146,7 +146,7 @@ concurrently scheduled command tasks touch the same dicts.
   whereas the failure path is unauthenticated-reachable and floodable.
 - `cmd_shadow_ban` / `cmd_shadow_unban` mutate the ban set on the loop, then
   `await asyncio.to_thread(self._save_shadow_bans)` for the disk write. The
-  worker thread iterates `self._shadow_bans` without a lock; see Findings.
+  worker writes a copy, under `_shadow_save_lock`.
 - `cmd_help` / `cmd_modules` / `cmd_reloadall` / `cmd_stats` snapshot
   `_modules` under `_mod_lock` and then iterate the snapshot lock-free, so a
   concurrent load/unload cannot cause "dict changed size during iteration".
@@ -154,8 +154,7 @@ concurrently scheduled command tasks touch the same dicts.
   and `cmd_fingerprint`. CPython dict reads are atomic; the auth-critical
   comparison logic tolerates a missing/stale value by failing closed
   (`cmd_auth` refuses to bind, `is_admin` denies).
-- `cmd_audit` and `cmd_fingerprint` perform synchronous file reads on the loop
-  (see Findings); bounded by audit rotation at 5 MB
+- `cmd_audit` and `cmd_fingerprint` read the audit log in a worker thread; bounded by audit rotation at 5 MB
   (`audit_log._MAX_BYTES`) and by the dispatcher's command timeout.
 
 ## Failure behavior
@@ -177,7 +176,7 @@ concurrently scheduled command tasks touch the same dicts.
   `TestAuth.test_backend_exception_counts_as_failure`).
 - `cmd_rehash` aborts with a user-visible error if `config.reload_config()`
   raises; a syntactically valid config with a bad `password_hash` prefix aborts
-  after log-level application (see Findings).
+  after the log level was applied, and that is audited.
 - `cmd_audit` reports `OSError` on log read by exception type only; garbage
   lines are dropped by `_audit_parse` returning `None`.
 - `cmd_fingerprint` treats every data source as optional: missing files return
@@ -487,7 +486,7 @@ audit before initiating shutdown (see Failure behavior).
 
 - **`cmd_mode`** - validates against `^[a-zA-Z+\- ]+$` and sends
   `MODE <botnick> <modes>` - always self-targeted; the regex cannot even
-  express a channel name (see Findings re: the docstring).
+  express a channel name.
 - **`cmd_snomask`** - validates `^[a-zA-Z+\-]+$`, sends
   `MODE <botnick> +s <mask>`.
 - **`cmd_raw`** - CR/LF/NUL rejection, 510-byte cap, full line to the wire,
@@ -623,34 +622,6 @@ the operator-supplied reason or None, deliberately not the default placeholder.
 
 ## Findings
 
-- **doc-drift | admin_cmds.py - cmd_mode | Docstring (which `.help mode`
-  displays) claims "Set a user or channel mode. Usage: .mode <target>
-  <modes>", but the implementation always sends `MODE <botnick> ...` and the
-  `^[a-zA-Z+\- ]+$` allowlist cannot express a channel name or ban mask; the
-  in-band usage string (`usage: .mode <+/-modes>`) matches the code, the
-  docstring does not.**
-- **doc-drift | admin_cmds.py - cmd_auth (comment, failure-audit block) | The
-  comment asserts "record() writes and fsyncs", but
-  `audit_log.AuditLog.record()` performs open-append/write/chmod with no
-  fsync; the off-loop rationale still holds (it is blocking I/O), the fsync
-  claim is inaccurate.**
-- **questionable | admin_cmds.py - cmd_shadow_ban / cmd_shadow_unban |
-  `asyncio.to_thread(self._save_shadow_bans)` has the worker thread iterate
-  `self._shadow_bans` (`sorted(...)` in `internets.py -
-  IRCBot._save_shadow_bans`) with no lock while a concurrently scheduled
-  shadow-ban task can mutate the set on the event loop; a mid-iteration
-  mutation raises inside the save, which the host's broad `except` degrades to
-  a warning - the persist is then silently skipped for that call.**
-- **questionable | admin_cmds.py - cmd_rehash | The bad-hash-prefix abort
-  returns AFTER the new log level has been applied but BEFORE sessions are
-  cleared and before `_audit(nick, "rehash", ...)`, so a partially applied
-  rehash (log level changed, sessions kept, bad hash now live for the next
-  auth) leaves no audit record.**
-- **questionable | admin_cmds.py - cmd_audit / _count_audit_mentions |
-  Synchronous reads of the audit log (up to the 5 MB rotation bound) run on
-  the event loop, in a file whose auth path offloads its audit WRITE to a
-  thread for exactly the loop-stall reason; bounded and admin-only, but
-  inconsistent.**
 - **test-gap | admin_cmds.py - _clean_actor | The control-byte strip is
   pinned by test, the 64-char truncation is not; an over-long hostmask
   silently truncating in audit records is unverified behavior.**

@@ -20,10 +20,7 @@ Please do not disclose publicly while a report is open.
 
 ## Before you report
 
-`docs/known-issues.md` is the permanent findings register: the single
-authoritative list of verified defects that are known and not yet fixed,
-several with security impact, each with the symbol, the verification, and the
-shape a fix would take. Read it first. A report matching an existing entry is a
+`docs/known-issues.md` lists what is known and not fixed. Read it first. A report matching an existing entry is a
 duplicate, and you will be pointed back at the entry.
 
 Those defects are deliberately not restated here. Two lists of the same

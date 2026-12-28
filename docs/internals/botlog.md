@@ -173,8 +173,8 @@ to be; `config.py` is its natural home (see Findings).
 
 The remaining import-time checks:
 
-- BUG-029: if POSIX `os.stat(CONFIG_PATH)` shows the world-readable bit
-  (`st_mode & 0o004`), warn with a `chmod 640` suggestion; `OSError` is
+- BUG-029: if POSIX `os.stat(CONFIG_PATH)` shows any group or other bit
+  (`st_mode & 0o077`), warn that `[secrets]` will not be used and to `chmod 600`; `OSError` is
   swallowed (the missing-file case already failed loudly in `config.py`).
 - Mode strings: `_MODE_VALID = ^[a-zA-Z+\- ]*$` applied to non-empty
   `USER_MODES` / `OPER_MODES` / `OPER_SNOMASK`; a violation is
@@ -209,7 +209,7 @@ string on bad input, `None` on success (callers relay the error).
 - `[]`: status report - base level, global debug flag, active subsystems,
   debug file path if configured.
 - `["LEVEL"]`: validates against `VALID_LEVELS`, sets `base_level`, and clears
-  `global_debug` (but not the subsystem set - see Findings).
+  `global_debug` and the subsystem set.
 - `["<logger>", "LEVEL"]`: target must start with `internets`; a dotless target
   is namespaced (`weather` is rejected, `internets` becomes
   `internets.internets` - characterized as odd by
@@ -304,14 +304,6 @@ paths, not enforced by the class.
   be addressed), while `apply_loglevel` requires the prefix and then keys on
   `"." in target`, producing `internets.internets` for the bare root name (test
   characterizes this rather than endorsing it).
-- **questionable** | `botlog.py - apply_loglevel()` | Setting a base level
-  clears `global_debug` but leaves per-subsystem debug sets active, whereas
-  `admin_cmds.py - cmd_rehash()` clears both; an operator raising the level to
-  WARNING still receives DEBUG from any previously enabled subsystem.
-- **questionable** | `botlog.py - _setup_logging()` | An unrecognized
-  `[logging] level` value degrades silently to INFO via
-  `getattr(logging, LOG_LEVEL, logging.INFO)`; the config guards elsewhere fail
-  loudly on bad values, this one does not even warn.
 - **test-gap** | `botlog.py` import block (lines 150-159) | The CLI `--debug`
   application at import (global and per-subsystem branches) has no direct test;
   `tests/test_config.py - TestCliArgs` pins only the parsed `cli_args` values,

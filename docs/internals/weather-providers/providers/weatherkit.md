@@ -180,17 +180,10 @@ the id is a known factory. `tests/run_tests.py` guards the
   `eventEndDateName` first, a field the module's own docstring does not list
   among the summary's fields and whose name reads as a date label rather than
   an event name; `name` or `description` look like the intended primaries.
-- **questionable** | `weatherkit/alerts.py - _fetch_detail()` - sends the Apple
-  bearer JWT to `detailsUrl`, a URL taken from the response body, with no host
-  allowlist. TLS and Apple's control of the payload make this low risk today,
-  but the credential is presented to whatever host the response names.
 - **questionable** | `weatherkit/__init__.py - WeatherKitProvider._headers()` -
   synchronous key read plus ES256 signing run on the event loop inside an
   `async` call path; small (about once an hour) but it is blocking work in a
   coroutine.
-- **questionable** | `weatherkit/hourly.py - fetch()` - hour labels are
-  formatted from the UTC `forecastStart` with no conversion to the location's
-  zone, so `%I %p` labels are UTC while the query is for an arbitrary point.
 - **test-gap** | `weatherkit/*` - no test constructs `WeatherKitProvider`, mints
   a JWT, or exercises the permission and PEM-header guards; the only coverage is
   flag aliasing and dependency pinning.

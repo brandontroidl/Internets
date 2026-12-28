@@ -146,11 +146,6 @@ reports `limit=None` even though the upstream is metered and billed per request.
 
 ## Findings
 
-- questionable | `google_pollen/pollen.py` | `pollen_cat_5` is imported with a
-  `# noqa: F401` and never used in the module; the category is computed by
-  `modules/weather.py - _format_pollen()` instead. The same import in
-  `google_pollen/__init__.py` is a deliberate re-export, but the one in
-  `pollen.py` is dead.
 - questionable | `pollen.fetch()` | `plantsDescription` is passed as the
   **string** `"false"` rather than a boolean. That happens to work because the
   API reads a query string, but the neighbouring `days=1` is passed as an int,

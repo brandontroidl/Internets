@@ -30,19 +30,14 @@ verification steps, is [docs/data-retention.md](docs/data-retention.md).
 The shipped `config.ini.example` autoloads 71 modules. Seven of them keep their
 own store of user data: `seen`, `tell`, `notes`, `remind`, `steam`, `claude`,
 `chatbot`. `location`
-keeps no file of its own but writes your saved location through the core store
-and logs it. `linktitle` persists nothing, and writes every URL it announces
-into the application log. The `privacy` module is in that list, so the erasure
+keeps no file of its own but writes your saved location through the core store.
+`linktitle` persists nothing, and logs only the site a link points to. The `privacy` module is in that list, so the erasure
 commands are available on a template install; a `config.ini` created from an
 earlier copy of the template may not have it.
 
-A deployment that copies the template verbatim therefore collects user data and
-offers **no `.privacy`, `.forgetme`, `.optout`, or `.optin` command at all**.
-The erasure mechanism exists and works; it is switched off by default while
-collection is switched on. Add `privacy` to `[bot] autoload` before putting the
-bot on a live network.
-
-This is recorded as item 4 in [docs/known-issues.md](docs/known-issues.md).
+If your `config.ini` predates that, add `privacy` to `[bot] autoload` before
+putting the bot on a live network. Without it the bot collects this data and
+offers no `.privacy`, `.forgetme`, `.optout` or `.optin`.
 
 ---
 
@@ -50,9 +45,7 @@ This is recorded as item 4 in [docs/known-issues.md](docs/known-issues.md).
 
 All of it is plain files in the bot's working directory. There is no database
 and nothing is sent to a central service operated by this project. Every file
-below is written 0600 (owner-only) with one exception: `internets.log` takes
-whatever the process umask gives it, and so do the segments it rotates into
-(`internets.log.1` through `.3`).
+below is written 0600 (owner-only).
 
 | What | Why it is kept | Where it lands |
 | --- | --- | --- |
@@ -174,40 +167,27 @@ is the command dispatcher, so read that one first:
 
 - **Every command you run is logged.**
   `internets.py - IRCBot._handle_privmsg()` writes one INFO line per accepted
-  command holding the command name, **the whole argument you typed**, your nick,
-  your full hostmask, and the channel it came from or `(PM)`. That covers the
-  text of your `.tell`, your `.note`, your `.remind`, and the raw string you
-  gave `.regloc` - a private message to the bot is logged the same as a channel
-  one. Only credentials are masked: `.auth` and `.deauth` arguments are replaced
-  wholesale, and everything else is passed through
-  `sender.py - redact_secrets()`, which masks the text after the first
-  occurrence of `AUTHENTICATE`, `IDENTIFY`, `REGISTER`, `IDENT`, `OPER`, `PASS`,
-  or `AUTH`, once per line. An argument containing none of those verbs is logged
-  verbatim. See the note under `.pwn` in "What leaves the machine".
-- `modules/location.py - cmd_regloc()` logs `regloc <nick> -> '<what you
-  typed>' (<resolved place>)`, so a saved location is written twice.
-- `modules/linktitle.py - LinkTitleModule.on_raw()` logs every URL it announces
-  with the channel it announced it in, and every URL it skips without the
-  channel. Neither line carries the nick that posted the URL, but the command
-  lines above can supply it.
+  command holding the command name, the argument you typed, your nick, your full
+  hostmask, and the channel it came from or `(PM)`. The argument is replaced
+  with `[REDACTED]` for `.auth`, `.deauth`, `.pwn`, `.tell`, `.notes`, `.remind`
+  and `.regloc`. For every other command it is logged, after
+  `sender.py - redact_secrets()` masks text following a word such as `IDENTIFY`
+  or `PASS`. That includes a place typed after `.weather` and a question asked
+  with `.claude` or `.chat`.
+- `modules/linktitle.py - LinkTitleModule.on_raw()` logs the site each link
+  points to, without the rest of the link, the channel, or the nick.
 - `modules/weather.py` logs the resolved place name, country, and
   latitude/longitude of every weather, alerts, history, and nowcast query. No
   nick is on those four lines, but they are timestamped alongside lines that
   carry one.
-- `internets.py - IRCBot._handle_membership()` logs
-  `event=account_change nick=<nick> account=<account>` when the network reports
-  that you logged in to or out of a services account, pairing your nick with
-  your account name. This needs the `account-notify` capability, which the bot
-  requests.
 - `modules/channels.py` logs admin-requested joins and parts by nick, and the
   nick-to-channel pairs of its verification flow.
 - `modules/privacy.py` logs `forgetme <nick>: removed [...]`, so the erasure
   request itself leaves a record naming you and what was deleted.
 
-Unlike the state files and `config.ini`, `internets.log` is created with the
-process umask and has no permission check. Nothing purges it. See item 15 in
-[docs/known-issues.md](docs/known-issues.md), which predates the command-line
-finding above and covers only the `regloc` and `linktitle` sites.
+`internets.log` and its rotated copies are readable by the bot's user only
+(mode 0600). Nothing purges them, and `.forgetme` does not reach them. Lines
+written by a version before this one may hold more than the list above.
 
 ### The optional debug log (`[logging] debug_file`)
 
@@ -315,17 +295,11 @@ Specifics worth stating plainly:
   `modules/geocode.py - _ua_has_contact()` refuses to call Nominatim unless the
   string contains an `@` with a dot after it, or `http://`, or `https://`. Every
   other module sends whatever is configured, unchecked.
-- **`.pwn` sends almost nothing, and then logs everything.** Over the network it
-  is exactly what it claims: `modules/secinfo.py - _pwn_sync()` hashes the
+- **`.pwn` sends almost nothing.** `modules/secinfo.py - _pwn_sync()` hashes the
   password locally and sends only the **first five hex characters** of the SHA-1
   digest, so the password and the full hash never reach the breach service. The
-  command also refuses to run in a channel. But the dispatcher logs the argument
-  of every command before running it, and a password is not a credential *verb*,
-  so nothing redacts it: a `.pwn` in a private message writes your **plaintext
-  password** into `internets.log`, where nothing purges it, `.forgetme` cannot
-  reach it, and the file's permissions are whatever the operator's umask gave
-  it. Treat any password you have typed at this bot as disclosed to its
-  operator.
+  command also refuses to run in a channel. The log shows
+  `[REDACTED]` in place of the password. Versions before 2026-08-16 logged it.
 
 Four things the bot does **not** send: the `.fx` conversion amount (only the
 currency codes go, and the arithmetic is local), the `.qr` payload (the bot
@@ -468,9 +442,8 @@ This list is verified, not cautionary boilerplate.
   `.skban` as a channel op, your nick and hostmask are permanent there.
 - **Backup files.** `store.py - Store._write()` copies each state file to
   `<name>.json.bak` before every write, so the previous `users.json` contents
-  survive in `users.json.bak` until the next successful write replaces it. That
-  `.bak` is written without a `chmod` and takes umask-default permissions,
-  typically world-readable (item 13, known issues).
+  survive in `users.json.bak` until the next successful write replaces it. The
+  copy is mode 0600 like the original.
 - **Quarantined files.** A state file that fails its integrity check is renamed
   to `<name>.json.corrupt.<timestamp>` and left in place with its contents
   intact.
@@ -481,13 +454,9 @@ This list is verified, not cautionary boilerplate.
 
 Two behavioural notes on `.forgetme` itself:
 
-- It reports what it deleted. If you were never tracked at all, a defect in the
-  ordering of its steps makes it report "tracking in 1 channel(s) (erased now)"
-  rather than "no stored records" (item 4, known issues). Nothing extra is
-  retained; the count is wrong, not the erasure.
-- Erasure is only as durable as the next successful disk write. No writer in
-  this codebase calls `os.fsync()`, so a host crash immediately after an
-  erasure can lose the write and restore the previous file contents.
+- It reports what it deleted. If nothing was stored, it says so.
+- Erasure is only as durable as the next disk write, which follows within 30
+  seconds. A crash before it restores the previous file contents.
 
 ---
 
@@ -502,7 +471,7 @@ What you have to decide, at minimum:
 
 1. **Whether to load the collecting modules at all.** `seen`, `tell`, `notes`,
    `remind`, `steam`, `claude`, and `chatbot` each keep their own file; `location` writes through
-   the core store; `linktitle` keeps no file but logs the URLs it saw. All
+   the core store; `linktitle` keeps no file and logs only site names. All
    nine are opt-in per deployment. A bot with none of them loaded still tracks
    channel presence in `users.json`, which is core behaviour you cannot switch
    off from config.
@@ -510,29 +479,25 @@ What you have to decide, at minimum:
    users have no way to see or erase what you hold. See the notice at the top.
 3. **Retention windows.** `[bot] user_max_age_days` (default 90, floored at 1
    so a misconfiguration cannot wipe the dataset) and `[seen] max_age_days`
-   (default 180, `0` disables pruning). The template ships no `[seen]` section,
-   so add one if you want to change it.
-4. **Log handling.** `internets.log` is created with your umask, holds data
-   `.forgetme` cannot reach, and rotates by size only. At the shipped INFO level
-   it already records every command every user runs, with their nick, hostmask,
-   and full argument text, which puts it closer to the debug file than its level
-   suggests and makes any password typed at `.pwn` readable to whoever can read
-   the file. Setting `UMask=0077` in the service unit is the immediate
-   mitigation. Decide how long you keep rotated segments and who can read them.
+   (default 180, `0` disables pruning).
+4. **Log handling.** `internets.log` is readable by the bot's user only, holds
+   data `.forgetme` cannot reach, and rotates by size only. It records most
+   commands with the nick, host and argument. Decide how long you keep rotated
+   segments and who can read them.
    Setting `[logging] debug_file` is a
    much larger decision than it looks: it records every IRC line in and out,
    permanently and regardless of the debug level, including private messages.
    Leave it unset unless you are debugging, and delete the file afterwards.
 5. **Backups.** `.bak`, `.corrupt.*`, rotated logs, and audit segments all
-   carry the same personal data as the live files, some at weaker permissions.
+   carry the same personal data as the live files, all mode 0600.
    An erasure request does not reach your backups unless you make it.
 6. **Telling your users.** Publish, somewhere your users can find it, who
    operates this bot and how to contact you. This document cannot do that for
    you.
 7. **Admin discipline.** `.fingerprint <nick>` assembles a cross-referenced
    profile of one user from hostmask, channels, `seen`, `tells`, `notes`, and
-   audit mentions, and it writes **no audit record** of having been run. Decide
-   who holds admin.
+   audit mentions, and each use is written to
+   the audit log. Decide who holds admin.
 
 Operational detail for all of the above is in
 [docs/state-and-persistence.md](docs/state-and-persistence.md),
@@ -560,9 +525,7 @@ because there is no address in this document that reaches you.
 ## Status of this document
 
 Every claim above was checked against the source in this repository, and each
-one names the symbol it came from so you can check it too. Where the code has a
-verified defect that affects privacy, this document states the defect rather
-than the intent, and links to
+one names the symbol it came from so you can check it too. Open limits are in
 [docs/known-issues.md](docs/known-issues.md).
 
 This notice covers the software as published. It says nothing about what any

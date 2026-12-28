@@ -127,10 +127,4 @@ caller); the other two enumerate `(ValueError, KeyError, TypeError[, IndexError]
 
 ## Findings
 
-- questionable | `astro2.py - moon_phase()` | The `if age < 0: age += _SYNODIC`
-  branch is dead code: Python's `%` with a positive modulus never returns a
-  negative value (verified: `(-3.0) % 29.53058867` = 26.53).
-- doc-drift | `astro2.py - _julian_day()` | Docstring attributes the algorithm to
-  Fliegel-Van Flandern, but the implementation is Meeus's floor-based
-  calendar-to-JD formula; Fliegel-Van Flandern is the pure-integer-division variant
-  and looks nothing like this code.
+None open.

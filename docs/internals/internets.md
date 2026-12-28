@@ -381,9 +381,14 @@ loaded (commands intact) and the error is reported - deliberate, since half-remo
 a module that failed to tear down would strand its commands. On success, its commands
 and registry entry are removed.
 
-`reload_module(name)`: strictly `unload` then `load`; an unload failure aborts the
-reload. `autoload_modules()` iterates `AUTO_LOAD` from config at startup, logging
+`reload_module(name)`: `module_import_error()`, then `unload` and `load`. A file that does
+not import, or an unload that fails, aborts the reload with the old version running. If
+the new instance does not start, the old class is installed again. `autoload_modules()` iterates `AUTO_LOAD` from config at startup, logging
 per-module success/failure.
+
+`module_import_error(name)` imports a loaded module's file without installing it and
+returns the reason if that fails. `.reload` and `.reloadall` call it before they unload
+anything, so a typo in the file leaves the running version in place.
 
 ### Shutdown
 
@@ -451,8 +456,8 @@ per-module success/failure.
   `_sasl_failed_permanently`), 421-for-CAP (no CAP support), and 451 (registration
   nudge). Falls back to NickServ IDENTIFY on SASL failure by simply completing CAP
   END and letting the MOTD hook send IDENTIFY. A multiline `CAP LS` reply is
-  collected in `_cap_offered` and answered once. See Findings for the
-  ACK-replacement issue.
+  collected in `_cap_offered` and answered once. Each `ACK` adds to
+  `_caps`; `CAP END` and SASL are sent only before login.
 - `_handle_numeric(line)`: 433 nick collision (append `_` up to base+3 chars, then
   `base + secrets.randbelow(90)+10`), 005 ISUPPORT (malformed tokens keep the
   current table - tested), 473 invite-only (asks the configured services nick for an
@@ -612,27 +617,10 @@ run() read loop
 
 ## Findings
 
-- **questionable | internets.py - IRCBot._handle_cap() ACK branch** -
-  `self._caps = set(params.split())` REPLACES the cap set on every ACK instead of
-  unioning. After a
-  post-registration `CAP NEW` -> `CAP REQ` -> `ACK`, previously granted caps vanish
-  from `_caps`, and any ACK that does not trigger SASL sends a `CAP END` even
-  mid-session. Currently low-impact because `_caps` is only consulted for `sasl`
-  during registration, but it makes `_caps` untrustworthy as session state.
-- **questionable | internets.py - IRCBot._handle_numeric() 005 branch** - unlike
-  every other consumed numeric, the 005 branch does not `return True`; a 005 line
-  falls through to `_handle_membership` and `_handle_privmsg`. Harmless today (no
-  later regex can match a 005), but it is the one inconsistency in an otherwise
-  strict matched-means-consumed convention.
 - **questionable | internets.py - IRCBot.run() read race** - each loop iteration
   creates and cancels a fresh `stop_task` (`self._stop.wait()`) per inbound line.
   Correct, but it is per-line task churn on the hottest path; a single long-lived
   stop task (or `asyncio.wait` with a persistent waiter) would do the same job once.
-- **questionable | internets.py - IRCBot.request_shutdown() pre-run window** - if
-  called before `run()` has created `_stop`/`_loop` (nothing does today, but the
-  console starts concurrently), it sets `_shutdown_initiated` without setting any
-  event; `_on_signal` would then ignore all subsequent signals as
-  "shutdown_already_in_flight" while no shutdown is actually in flight.
 - **test-gap | internets.py - IRCBot._process()/_dispatch()/_run_cmd()** - no
   behavioral test drives a line end-to-end through `_process` into a dispatched
   handler task, and there are no tests at all for

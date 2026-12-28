@@ -53,17 +53,9 @@ check before the thread spawn.
   an admin can point it anywhere, including internal hosts. Config is trusted
   in this codebase, so this is consistent, but it is the only user-visible
   fetch target in the batch that comes from config rather than a constant.
-- Residual splice: `level` (see Findings) - bounded by the sender stripping
-  CR/LF/NUL at the wire (`sender.py - Sender`, line-assembly sanitization) and
-  by XML 1.0 rejecting most control characters at parse time.
 
 ## Findings
 
-- questionable | idlerpg.py - `_lookup_sync()` | `level` is spliced into the
-  reply raw (no `strip_ctrl`, no `int()` coercion), inconsistent with the
-  module's own comment that third-party fields entering the IRC line get the
-  full-range strip; practical impact is minimal (XML parse plus sender-side
-  CR/LF/NUL stripping bound it) but the stated invariant is not applied.
 - questionable | idlerpg.py - `IdlerpgModule.on_load()` | default endpoint is
   plaintext `http://`, so queried player names and responses transit
   unencrypted; upstream may not offer HTTPS, in which case this is an upstream

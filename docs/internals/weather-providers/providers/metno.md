@@ -116,18 +116,6 @@ cache, not ours.
 
 ## Findings
 
-- defect | `metno/hourly.py - fetch()`, `metno/nowcast.py - fetch()` | The
-  time label is built with
-  `datetime.fromisoformat(t.replace("Z", "+00:00")).strftime("%I %p")`, which
-  formats a UTC-aware datetime in UTC. Every other provider's hourly labels
-  are location-local (Open-Meteo aligns on `utc_offset_seconds`, WeatherAPI
-  and Visual Crossing use local strings), so a metno hourly reply is shifted
-  by the location's UTC offset with no indication.
-- questionable | `metno/nowcast.py - fetch()` | Being outside radar coverage
-  is raised as an `HTTPError` and therefore recorded as a provider failure,
-  which can trip metno's circuit breaker for a location it will never cover.
-  `nws/_scope.py` solves the same problem the other way, by returning `None`
-  so the dispatcher falls through without recording a failure.
 - questionable | `metno/nowcast.py - fetch()` | `steps` defaults to 8 and
   `MetNoProvider.get_nowcast()` never forwards a caller-supplied value.
 - questionable | `metno/current.py`, `forecast.py`, `hourly.py` | `_humanize()`

@@ -34,9 +34,7 @@ Keyless; `is_configured()` is unconditionally True. `on_load()` reads only
 - Position endpoint down/malformed -> "ISS tracker unavailable".
 - Crew endpoint down or `message != "success"` -> position still reported, crew
   half says "crew data unavailable".
-- Malformed numeric position values raise inside `_fetch_sync` (see Findings) and
-  fall through to the dispatcher's generic catch (`internets.py` command wrapper:
-  logged, user gets an "internal error" notice).
+- A malformed position gives the module's own "unavailable" reply.
 
 ## Security notes
 
@@ -48,10 +46,6 @@ Keyless; `is_configured()` is unconditionally True. `on_load()` reads only
 
 ## Findings
 
-- questionable | `iss.py - _fetch_sync()` | `float(pos.get("latitude", 0))` and the
-  longitude twin are unguarded: a non-numeric upstream value raises ValueError,
-  escaping the module's own "ISS tracker unavailable" degradation and surfacing as
-  the dispatcher's generic internal-error notice instead.
 - questionable | `iss.py - _NOW/_PEOPLE` | Plain-HTTP endpoints (upstream
   limitation, not a code choice): response content is spoofable in transit;
   mitigations above bound the impact to display text.

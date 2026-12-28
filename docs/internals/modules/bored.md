@@ -41,11 +41,6 @@ request, no nick/channel sent, `strip_ctrl` on the composed line,
 
 ## Findings
 
-- defect | bored.py - `_fetch_sync()` | Cosmetic: the reply is built with
-  `\x02` IRC bold around "bored?" and then passed through `strip_ctrl`, whose
-  `[\x00-\x1f\x7f]` regex (`base.strip_ctrl`) strips those very bytes - the
-  intended bold never reaches the channel. Sanitize the upstream fields, not
-  the self-authored markup.
 - questionable | bored.py - `_strip_ctrl()` | Same no-op `base.strip_ctrl`
   alias as fact.py.
 - test-gap | bored.py - `_fetch_sync()` | No tests reference this module.

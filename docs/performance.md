@@ -62,17 +62,9 @@ call already executing on the loop has no await point to cancel at. So a
 handler that breaks the convention is not merely slow: it is unbounded, and it
 takes the whole bot with it.
 
-> **Known defect** (`modules/mathx.py - MathxModule.cmd_isprime()`,
-> [known-issues](known-issues.md#3-isprime-can-hang-the-entire-bot)): the live
-> example of exactly this. `cmd_isprime` calls `_isprime()` directly on the
-> loop while the sibling `modules/mathx.py - MathxModule.cmd_bignum()`
-> correctly uses `await asyncio.to_thread(_bignum, ...)`. A composite that
-> survives the 2^20
-> trial-division cap falls into `_pollard_rho`, whose outer loop has no
-> iteration bound, and the input cap permits 100 digits
-> (`_MAX_ISPRIME_DIGITS`). One message from any user in any channel stalls
-> every command from every user, indefinitely, and the 60 s timeout does not
-> fire. This is the concrete cost of the convention being unenforced.
+> `modules/mathx.py - MathxModule.cmd_isprime()` was the live example until
+> 2026-08-16: it factored on the loop with no bound, so one long number stalled
+> the bot for everyone. It now runs in a thread with an iteration budget.
 
 ### 1.4 The thread pool behind `to_thread`
 
@@ -369,9 +361,7 @@ dataset hits the same path as a damaged one.
 `store.py - _FLUSH_INTERVAL` = 30 s. The `store-flush` thread wakes on that
 interval and writes any dataset whose dirty flag is set. Each write serializes
 the **entire** dataset, computes a SHA-256 over the canonical JSON, writes a
-temp file, and replaces. There is no incremental write and no `os.fsync`
-anywhere in the codebase
-([known-issues](known-issues.md#12-concurrency-and-durability-gaps)).
+temp file, calls `os.fsync`, and replaces. There is no incremental write.
 
 The consequence for capacity: cost per flush is proportional to total dataset
 size, not to the number of changes. A 5 MB users file that gets one new entry
@@ -628,6 +618,6 @@ size, so a large file is a permanent tax rather than a one-time startup cost.
   envelope format, and the quarantine path.
 - [providers](providers.md) - the dispatcher, ranking, and the provider set.
 - [troubleshooting](troubleshooting.md) - diagnostics for the symptoms above.
-- [known-issues](known-issues.md) - the verified defects referenced here.
+- [known-issues](known-issues.md) - what is still open.
 - [internals/sender](internals/sender.md), [internals/store](internals/store.md),
   [internals/internets](internals/internets.md) - line-level detail.

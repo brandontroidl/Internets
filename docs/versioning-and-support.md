@@ -186,18 +186,6 @@ coverage, lint, and packaging jobs pin 3.12.
 must be resolved on the lowest supported version for marker-gated transitive
 dependencies to be captured. See [dependencies.md](dependencies.md).
 
-:::{warning}
-**Known defect.** The committed `requirements.lock` was generated on Python
-3.14, which dropped the marker-gated transitives (`typing_extensions>=4.4`,
-declared by the locked `aiohttp 3.14.3` for `python_version < "3.13"`, and
-`async-timeout` for `< 3.11`), so a `--require-hashes` install from the lock
-fails on every Python below 3.13 and the Tests workflow has been red on `main`
-since 2026-08-13. The supported *range* is unchanged; the currently committed
-lock does not honor it. Item 6 in [known-issues.md](known-issues.md); the full
-requirer table is in
-[dependencies.md](dependencies.md#regeneration-and-the-constraint-that-makes-it-fragile).
-:::
-
 :::{note}
 **Proposal, not established policy: dropping a Python version should be a
 MAJOR.** It follows from the operator-cost rule stated above - an operator whose
@@ -243,10 +231,9 @@ The full per-condition table, including the module-level and `[metrics]` cases,
 is [configuration.md](configuration.md#failure-summary). Do not duplicate it
 here.
 
-**Reload does not re-run the import-time validation.** `config.py -
-reload_config()` re-reads both files but skips the guards above, so a `.rehash`
-can install an empty `command_prefix` and turn every channel message into a
-command. Item 13 in [known-issues.md](known-issues.md).
+**Reload checks before it applies.** `config.py - reload_config()` reads the files
+into a trial config first and refuses an empty `command_prefix` or a cooldown that
+is not a number, leaving the running config as it was.
 
 ### The config compatibility contract
 
@@ -482,9 +469,8 @@ rather than dressed up as a service level:
 - There is no release schedule. Releases happen when there is something to
   release; the five tagged releases to date span 2026-05-19 to 2026-07-22.
 - Whether a finding becomes a fix is the maintainer's decision, not the
-  reporter's. [known-issues.md](known-issues.md) is the register of verified
-  defects that have deliberately not been changed, and it exists precisely so
-  that "known and not fixed" is a visible state rather than a silent one.
+  reporter's. [known-issues.md](known-issues.md) records what is known and not fixed, so
+  that it is a visible state rather than a silent one.
 
 An operator who needs a guaranteed response window needs to run their own fork
 and accept the maintenance, or fund the arrangement separately. Neither is

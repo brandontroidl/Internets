@@ -131,20 +131,6 @@ than a daily count.
 
 ## Findings
 
-- questionable | `air_quality.fetch()` | A bad or revoked token produces
-  `status: "error"` in a 200 response and is therefore raised as a generic
-  `HTTPError(status=None)`. `_dispatch.py - Dispatcher.dispatch()` reserves its
-  `mark_auth_failure()` fast-trip for `HTTPError.status in (401, 403)`, so a
-  permanently broken WAQI token burns one upstream request on every `.aqi`
-  dispatch until the ordinary five-consecutive-failure breaker trips, and
-  re-probes every 60 s thereafter. The upstream distinguishes the case
-  (`data` is a diagnostic string such as `"Unknown station"`) but the module
-  collapses it into the coverage-gap message.
-- questionable | `air_quality.fetch()` | A coverage gap raises, and the
-  dispatcher scores a raise as a health failure. WAQI is the global fallback,
-  so repeated lookups in a station-free region degrade its health score and can
-  push it behind `openaq`/`openmeteo` for locations where it does work. Same
-  design tension noted in [airnow.md](airnow.md).
 - questionable | `_BASE.format(lat=lat, lon=lon)` | Coordinates are placed in
   the URL path via `str.format` rather than passed as `params`. `_http.py`
   applies no path quoting, so correctness depends entirely on the caller having

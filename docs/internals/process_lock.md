@@ -76,11 +76,9 @@ on the main thread. The interesting concurrency is *inter-process*:
   exactly one wins, the loser gets `FileExistsError` mapped to `LockHeld`
   ("appeared during acquire"). The exclusive create is the real mutual
   exclusion primitive.
-- Two simultaneous starts over a *stale* file: both can observe the stale
-  file, both unlink it, and the interleaving `A-unlink, A-create, B-unlink,
-  B-create` lets B unlink A's fresh lockfile and both proceed owned. The
-  `release()` PID guard prevents the wrong process from unlinking on exit,
-  but not the dual-run itself. See Findings.
+- Two simultaneous starts over a *stale* file: `_remove_stale()` renames the file aside
+  and compares it with what was judged stale. If another process had already replaced
+  it, the fresh file is put back and this process gets `LockHeld`.
 - Ordering within `acquire()`: examine-existing (raise / reclaim / fail-open)
   strictly before create; payload write happens after the exclusive create on
   the same fd.
@@ -190,7 +188,8 @@ pinned by `tests/test_process_lock.py - TestPidIsAlive`.
 1. Resolve path; capture own pid, wall-clock start time, hostname
    (`socket.gethostname()`, `"unknown"` on failure).
 2. If a lockfile exists, parse it via `_read_existing()`:
-   - Parse failure -> warn, unlink, continue.
+   - Empty and under 2 s old -> `LockHeld`, because its owner may still be writing it.
+   - Other parse failure -> warn, remove, continue.
    - Same host -> probe `_pid_is_alive(other_pid)`; different host -> treat
      as alive without probing (cannot verify a foreign PID).
    - alive `True` -> raise `LockHeld` (file untouched).
@@ -280,14 +279,6 @@ Nothing dead or unreachable found.
 
 ## Findings
 
-- **Questionable** - `process_lock.py - ProcessLock.acquire()`: the
-  stale-reclaim path (examine, unlink, then `O_EXCL` create) is not atomic.
-  Two processes started simultaneously over the same stale lockfile can
-  interleave so that the second unlinks the first's freshly created lockfile
-  and both acquire, which is the dual-run the lock exists to prevent. The
-  `release()` PID guard contains the damage at exit but not during the run.
-  Window: microseconds, and only reachable after a crash left a stale file;
-  a flock-based or link-count-based protocol would close it.
 - **Questionable** - `process_lock.py` - the recorded `start_time` is
   captured but never used by any decision (liveness ignores it) and it is
   the *lock acquisition* wall-clock, not the process start time, so it
@@ -295,8 +286,7 @@ Nothing dead or unreachable found.
   docstring does state, but a comparison against `/proc/<pid>/stat` start
   time on POSIX would convert the conservative PID-reuse refusal into
   automatic recovery.
-- **Test-gap** - `tests/test_process_lock.py`: no test exercises the
-  concurrent stale-reclaim race (two acquirers over one stale file), and no
+- **Test-gap** - `tests/test_process_lock.py`: no
   test covers the restart contract (release-before-execv) at the
   `internets.py` level; the lock-side behavior it depends on (release
   idempotence, PID guard) is covered.

@@ -70,11 +70,10 @@ path the bot uses resolves against its working directory
 (ir-keyleak)=
 ## 1. A finance API key was published to a channel
 
-**This is a live defect, not a hypothetical.**
-`modules/stocks.py - _try_providers()` builds its failure reply from
-`str(exception)` for every provider that failed, and all three finance providers
-carry their credential in the query string. See
-[known-issues.md](known-issues.md) item 1.
+Fixed on 2026-08-16: `modules/stocks.py - _try_providers()` names the provider and
+the exception class only. This section applies to a bot older than that, and to
+any new module that puts exception text, which can hold a URL with a key in it,
+into a reply.
 
 ### Detection signals
 
@@ -287,14 +286,11 @@ containment.
 - Reload `stocks` only after the rotation is confirmed. Leaving it unloaded is a
   legitimate end state: the three command names it registers are `.stock`, `.s`
   (an alias for `.stock`), and `.crypto`.
-- The same URL-bearing-exception habit exists in `log.warning` calls in `imdb`,
-  `lastfm`, `youtube`, `steam`, and `twitch`. Those leak to the log rather than
-  the channel, which is lower severity but the same defect, and they are worth a
-  `grep -nE 'apikey=|api_key=|key=' internets.log` while you are here.
-- The fix shape is recorded in [known-issues.md](known-issues.md) item 1:
-  aggregate `type(e).__name__` and the provider name, never `str(e)`.
-  `weather_providers/pirateweather/_codes.py - safe_get_json()` is the in-repo
-  model.
+- Before 2026-12-27 the same text could reach the log from `imdb`, `lastfm`,
+  `youtube`, `steam`, and `twitch`, so it is worth a
+  `grep -nE 'apikey=|api_key=|client_secret=|key=' internets.log*` while you are here.
+- Never put `str(e)` in a reply or a log line for a keyed service; use
+  `type(e).__name__` and the provider name.
 
 ### What this bot cannot tell you
 
@@ -451,8 +447,7 @@ The session table is in memory only, and **nothing exposes it**. `.stats`
 (`admin_cmds.py - AdminCommandsMixin.cmd_stats()`) reports uptime, module and
 channel counts, traffic counters, send-queue depth, the audit record count, and
 RSS. It does not report the authenticated admins, in number or identity. The
-`authed_admins_count` metric that would have is one of the six with no update
-call site and renders as a constant zero (see [runbook 7](#ir-metrics)).
+`internets_authed_admins_count` metric gives the number, not who.
 
 So the session table cannot be captured at all before you clear it. The
 identities are recoverable only from the log lines above (`Auth granted:` with
@@ -735,17 +730,15 @@ implies runbooks 1 through 3 and 5 through 7 simultaneously.
 | `audit.log.key` | 0600 | Ability to forge the audit chain undetectably |
 | `audit.log`, `audit.log.*` | 0600 | Admin action history, hostmasks (PII) |
 | `users.json` | 0600 | Nick, hostmask, first/last seen, opt-out flags |
-| `users.json.bak` | umask default | The same PII, typically world-readable |
+| `users.json.bak` | 0600 | The same PII, one write older |
 | `locations.json` | 0600 | Per-nick saved locations |
-| `internets.log`, `.1`-`.3` | umask default | Nick-to-location pairs, announced URLs |
+| `internets.log`, `.1`-`.3` | 0600 | Commands with nick and host |
 | Module stores | varies | `seen.json`, `tells.json`, `notes.json`, `steamids.json`, `reminders.json` |
 | Process environment | n/a | Any `INTERNETS_*` secret set by the unit |
 
-Two of those rows are known defects rather than design:
-`store.py - Store._write()` writes `<name>.bak` with `Path.write_bytes` and no
-`chmod`, and `botlog.py` creates the log with the default umask and no check.
-Both are [known-issues.md](known-issues.md) items 13 and 15. Verified live: a
-`.bak` created under a 0022 umask lands at 0644 while the live file is 0600.
+Files written before 2026-12-27 may be looser: `users.json.bak` and
+`internets.log` used to take the umask default. The next write or restart
+tightens them, except log copies that were already rotated.
 
 ### Detection signals
 
@@ -808,11 +801,7 @@ files with their `.bak` and `.corrupt.*` siblings, and the service unit.
 
 ### Eradication: the rotation matrix
 
-`secret_store.py - KNOWN_SECRETS` registers **41** names.
-`CONFIG_LOCATIONS` maps **40** of them to a config section. `nasa_api_key` is
-read by `modules/apod.py` and `modules/astro2.py` but is in **neither**
-registry, so it is invisible to `secret_store list` and `migrate`, which brings
-the real total to **42**.
+`secret_store.py - KNOWN_SECRETS` registers **51** names.
 
 Enumerate what is actually set on this deployment before you start, so you
 rotate what exists rather than the whole catalogue:
@@ -821,19 +810,13 @@ rotate what exists rather than the whole catalogue:
 python -m secret_store list | grep -v '(unset)'
 ```
 
-Add the unregistered one by hand:
-
-```bash
-grep -n 'nasa_api_key' config.ini
-```
-
 **Verify-only versus recoverable.** Exactly one credential in this system is
 verify-only, and it is not in the secret store:
 
 | Credential | Storage | Class |
 |---|---|---|
 | `[admin] password_hash` | scrypt / bcrypt / argon2 hash | Verify-only |
-| The 41 `KNOWN_SECRETS` names, plus `nasa_api_key` | Plaintext, 0600 or environment | Recoverable |
+| The 51 `KNOWN_SECRETS` names | Plaintext, 0600 or environment | Recoverable |
 | `audit.log.key` | 32-byte hex, 0600 sidecar | Local, not issued |
 
 Everything in the recoverable class must be **reissued at its provider**.
@@ -853,7 +836,7 @@ Rotation, grouped by where you go to do it:
 | Meteomatics | `meteomatics_username`, `meteomatics_password` | Meteomatics account |
 | Apple WeatherKit | `weatherkit_team_id`, `weatherkit_service_id`, `weatherkit_key_id`, `weatherkit_key_file` | Apple Developer |
 | Air / marine / fire | `airnow_key`, `purpleair_key`, `waqi_token`, `openaq_key`, `iqair_key`, `tidecheck_key`, `firms_key`, `google_pollen_key` | Each provider console |
-| Satellites | `n2yo_api_key`, `nasa_api_key` | N2YO, NASA (unregistered) |
+| Satellites | `n2yo_api_key`, `nasa_api_key` | N2YO, NASA |
 | Media / social | `omdb_key`, `lastfm_key`, `youtube_key`, `steam_key`, `twitch_client_id`, `twitch_client_secret` | Each provider console |
 | Finance | `finnhub_key`, `alphavantage_key`, `twelvedata_key` | See [runbook 1](#ir-keyleak) |
 | Search / reputation | `brave_key`, `abuseipdb_key` | Brave, AbuseIPDB |
@@ -889,9 +872,8 @@ Rebuild rather than clean. A compromised host is not made trustworthy by
 removing what you found.
 
 1. Fresh host, fresh OS, fresh dedicated unprivileged user.
-2. Fresh checkout at a known-good tag, dependencies installed from
-   `requirements.txt` (see the lockfile defect in
-   [deployment.md](deployment.md#known-defect-the-dependency-lockfile)).
+2. Fresh checkout at a known-good tag, dependencies installed with
+   `pip install -r requirements.lock --require-hashes`.
 3. Fresh `config.ini` from `config.ini.example` via
    `python -m secret_store init`, then set every rotated secret with
    `python -m secret_store set`. Do **not** restore the old `config.ini`.
@@ -899,15 +881,14 @@ removing what you found.
    `users.json`, `shadow_bans.json`, and the module stores. Full procedure in
    [disaster-recovery.md](disaster-recovery.md).
 5. Do not restore `internets.pid`, `audit.log`, or `audit.log.key`.
-6. Deployment directory 0700; `config.ini` exactly 0600; `UMask=0077` in the
+6. Deployment directory 0700; `config.ini` 0600; `UMask=0077` in the
    unit.
 
 ### Follow-up
 
 - Notify users whose PII was in `users.json`, `internets.log`, and the module
-  stores, per whatever obligation applies to you. Note that `.forgetme` cannot
-  reach the bot log ([known-issues.md](known-issues.md) item 4), so the log's
-  contents are part of the exposure and were never erasable.
+  stores, per whatever obligation applies to you. Note that `.forgetme` does not
+  reach the bot log, so the log's contents are part of the exposure.
 - Rotate anything the bot host shared with other systems: SSH keys, deploy keys,
   the backup destination's credentials.
 - Add `privacy` and `health` to `autoload` if they were not there. The shipped
@@ -926,8 +907,7 @@ removing what you found.
 - **Whether files were read.** All the read paths are ordinary file reads by the
   bot user. No access is recorded.
 - **Whether the audit log is honest.** With `audit.log.key` in hand, an attacker
-  can rewrite it cleanly. Even without the key, the downgrade path in
-  [runbook 6](#ir-audit) makes forgery possible.
+  can rewrite it cleanly.
 - **When the compromise started.** The bot log's earliest evidence is bounded by
   `[logging] backup_count`, default 3 files of 5 MiB each.
 
@@ -1068,9 +1048,9 @@ Start with a reduced `autoload`, confirm each module you re-enable, and check
 `.modules` against your intended list. Watch for `event=module_load_failed`,
 which after a partial cleanup usually means a module lost an import.
 
-A failed `.reload` leaves the module **unloaded**: `reload_module()` unloads
-then loads, so a syntax error deregisters its commands with nothing to restore
-them ([known-issues.md](known-issues.md) item 13).
+A failed `.reload` keeps the running version: the file is imported before
+anything is unloaded, and if the new version will not start, the old one is put
+back. The reply says which happened.
 
 ### Poisoned dependency
 
@@ -1123,15 +1103,8 @@ replaced, so a hash change under a fixed version should not happen - but that is
 an index policy this repository cannot verify, so treat it as a strong signal to
 investigate rather than as proof of tampering.
 
-:::{warning}
-**Known defect.** `requirements.lock` was generated on Python 3.14 rather than
-the 3.10 the script mandates, so it omits marker-gated transitives such as
-`typing_extensions>=4.4`, and a `--require-hashes` install fails on Python 3.10
-through 3.12. The practical consequence during an incident is that the hash
-pinning you would want to lean on **does not currently install cleanly** on
-those versions. Regenerate the lock per the script before relying on it. See
-[known-issues.md](known-issues.md) item 6.
-:::
+The lock is resolved on Python 3.10 and installs with `--require-hashes` on every
+supported version. Regenerate it only with `scripts/regen-lockfile.sh`.
 
 Eradication for a poisoned dependency is a rebuilt virtualenv from a regenerated
 lock, on a host you trust, plus the [runbook 4](#ir-host) treatment - the package
@@ -1198,37 +1171,28 @@ of 64 zeros, recomputes each digest over a NUL-separated canonical form of
 Verified live, in a scratch directory:
 
 - Editing one field of one record: `verify()` returns `(False, 1)`. Detected.
-- **Rewriting that same record as an unversioned legacy record with a
-  recomputed plain SHA-256 digest: `verify()` returns `(True, -1)`.** The forged
-  `"action": "tampered"` sits in the chain and verification reports it intact.
+- Rewriting a record as an unversioned legacy record with a recomputed plain
+  SHA-256 digest: detected, because a legacy record is refused once any keyed
+  record has been seen.
+- Replacing the whole file, or cutting records off the end, while the bot runs:
+  detected, because the chain must end at the last record it wrote.
 
 ### What verification does not cover
 
-:::{warning}
-**Known defect (verify downgrade).** Because each record chooses the algorithm
-that validates it, anyone who can write `audit.log` can rewrite the chain from
-any position as unversioned records, with **no key required** - the algorithm is
-in `audit_log.py`. Reproduced above. Treat an intact verdict as evidence that
-accidental corruption is absent, not as proof against a deliberate local writer.
-[known-issues.md](known-issues.md) item 5.
-:::
+After a restart the bot no longer remembers its last record, so a file that was
+replaced wholesale with legacy records, or cut short, verifies. Keep an off-host
+copy if that matters to you.
 
 Three further limits, all real:
 
-- **Rotated segments are never verified.** `verify()`, `count()`, `.audit`, and
-  `.health` open only the live `audit.log`. `audit.log.<UTC stamp>` files are
-  invisible to all of them. Deleting an entire rotated segment is undetectable
+- **Only `.health` checks rotated segments.** `verify()`, `count()` and `.audit` read
+  the live `audit.log`. Deleting an entire rotated segment is undetectable
   by the bot's own tooling.
-- **Tail truncation is undetectable from the file alone.** Removing the last N
-  records leaves a chain that verifies perfectly. The module docstring says so.
-- **No `fsync` anywhere in the codebase.** Verified: the only occurrence of the
-  string is a stale comment in `admin_cmds.py` claiming `record()` fsyncs. A
-  power loss can drop the most recent records, including the shutdown record
-  written moments before exit. A gap at the tail after an unclean stop is
-  expected, not evidence of tampering.
-- **Rotation is not atomic against itself.** The stamp has one-second
-  granularity and `Path.rename()` overwrites silently, so two rotations inside
-  one second destroy the earlier segment.
+- **Tail truncation is undetectable once the bot has restarted.** While it runs, it
+  knows its last record and `.audit verify` reports a shorter chain as broken.
+- **Records are synced to disk.** A gap at the tail after an unclean stop is therefore
+  not explained by the crash.
+- **Two rotations in one second** get `-1`, `-2` added to the name.
 
 ### Immediate containment
 
@@ -1319,7 +1283,8 @@ is advertised as tamper-evident.
 
 There is no repair. A chain that verified false is a chain whose contents you
 cannot trust from the divergence point onward, and a chain that verified true
-may still have been rewritten by the downgrade path.
+may still have been rewritten by someone who held the key, if the bot has restarted
+since.
 
 The honest recovery is to draw a line:
 
@@ -1333,30 +1298,15 @@ The honest recovery is to draw a line:
 
 - If tamper evidence matters to you, ship `audit.log` off-host as it is written.
   An external append-only sink is the only thing that closes the tail-truncation
-  and downgrade gaps, and it is explicitly out of scope for this bot.
+  gap, and it is explicitly out of scope for this bot.
 - Rotated segments accumulate at 5 MiB each. Archive them off-host with the key,
   per the quarterly item in
   [operations.md](operations.md#routine-maintenance-checklist).
 
 ### What this bot cannot tell you
 
-- **Whether records were deleted from the tail.** By construction.
-- **Whether a rotated segment was altered or deleted.** Nothing in the bot reads
-  them.
-- **Whether the chain was downgraded.** `verify()` reports intact either way.
-  You would have to check every record for a missing `v` field yourself:
-
-  ```bash
-  python -c "
-  import json
-  for i, l in enumerate(open('audit.log')):
-      if json.loads(l).get('v') != 2:
-          print('legacy record at index', i)
-  "
-  ```
-
-  On a deployment that has only ever run 3.0.0 or later, **any** hit is a
-  finding.
+- **Whether records were deleted from the tail before the last restart.**
+- **Whether a rotated segment was deleted.** `.health` reports altered ones.
 - **What an admin read.** Read-only commands are not audited.
 
 (ir-metrics)=
@@ -1364,10 +1314,9 @@ The honest recovery is to draw a line:
 
 ### What the endpoint is
 
-`metrics.py` runs a `http.server.HTTPServer` on a background daemon thread,
+`metrics.py` runs a `http.server.ThreadingHTTPServer` on a background daemon thread,
 serving Prometheus text exposition on `GET /metrics` and 404 for every other
-path. It is **unauthenticated**, has **no TLS**, and is **single-threaded with
-no socket timeout**.
+path. It is **unauthenticated**, and has **no TLS**.
 
 The only bind guard is a refusal of *unspecified* addresses. `expose()` parses
 the host with `ipaddress`, unwraps IPv4-mapped IPv6, and raises only when the
@@ -1449,16 +1398,11 @@ only labelled call site is `commands_total.inc(labels={"module": ..., "command":
 ...})`. So the disclosure is a command inventory, a usage profile, and a
 liveness oracle - reconnaissance, not a data breach.
 
-The other six metrics have no update call site anywhere and render as a constant
-zero ([known-issues.md](known-issues.md) item 13): `provider_calls_total`,
-`provider_quota_used`, `module_loaded`, `provider_active`, `sender_queue_depth`,
-`authed_admins_count`. Do not read meaning into them, and do not build alerts on
-them.
+Labels on the provider metrics name weather providers, and `module_loaded` names
+modules. None of the values describes a user.
 
-The more serious exposure is availability, not confidentiality. `HTTPServer` is
-single-threaded with no socket timeout, so **one client holding a connection
-open blocks every subsequent scrape**, and the port is an unauthenticated
-network surface on a host whose whole design otherwise has none.
+The port is also an unauthenticated network surface on a host whose whole design
+otherwise has none.
 
 ### Recovery and follow-up
 
@@ -1481,7 +1425,7 @@ network surface on a host whose whole design otherwise has none.
 
 - [security-model.md](security-model.md) - the control inventory these runbooks
   respond to, and section 12's verified weaknesses.
-- [known-issues.md](known-issues.md) - every defect cited above, with its
+- [known-issues.md](known-issues.md) - what is still open, with its
   verification and fix shape.
 - [operations.md](operations.md) - routine procedures, including the maintenance
   checklist these runbooks assume you are running.

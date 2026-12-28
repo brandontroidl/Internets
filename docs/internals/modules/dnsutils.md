@@ -116,11 +116,4 @@ answer (`test_spf_dmarc_errors_are_nonfatal`).
 
 ## Findings
 
-- questionable | `dnsutils.py - _asn_sync()` | The address-range separator
-  in the reply f-string is the non-ASCII en dash U+2013 between `start` and
-  `end`, which contradicts the repository owner's stated no-dash output
-  preference; cosmetic.
-- questionable | `dnsutils.py - _dns_sync()` | `.dns` accepts ten record
-  types but the error and usage strings advertise only six
-  (`try A/AAAA/MX/TXT/NS/CNAME`), so SOA/PTR/SRV/CAA support is
-  undiscoverable from the command itself.
+None open.

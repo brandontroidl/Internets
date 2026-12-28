@@ -142,15 +142,6 @@ None. Every call is a fresh HTTP request; the only reuse is the shared
   `OpenMeteoProvider.get_nowcast()` never forwards a caller value, yet the
   request asks for `forecast_minutely_15=48` (12 hours); 40 of the 48 slots
   are fetched and discarded on every nowcast call.
-- questionable | `openmeteo/astronomy.py - fetch()` | Returns no moonrise,
-  moonset, phase or illumination while holding rank 2 in
-  `_dispatch.DEFAULT_RELIABILITY["astronomy"]`; `AstronomyResult` has no
-  `is_empty()`, so if the rank-1 `sunrisesunset` provider is unavailable the
-  dispatcher returns this moon-less result and never reaches `weatherapi`
-  (rank 3), which does carry moon data.
-- questionable | `openmeteo/air_quality.py - fetch()` | `int(aqi)` is
-  unguarded; a non-numeric `us_aqi` raises `ValueError` inside the provider
-  rather than yielding a partial result.
 - test-gap | `openmeteo/nowcast.py - fetch()` | The 15-minute window
   alignment repeats the hourly timezone logic verbatim but has no test; only
   the hourly variant is pinned.

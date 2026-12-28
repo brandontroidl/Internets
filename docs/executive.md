@@ -40,7 +40,7 @@ an optional, unauthenticated Prometheus metrics exporter that is off by default.
 | Dimension | Count |
 |---|---|
 | Command modules | 72 loadable, 71 registering at least one command |
-| Primary module commands | 175 (plus aliases) |
+| Primary module commands | 174 (plus aliases) |
 | Core commands | 4 public, 23 admin |
 | Weather providers | 32 (20 key-gated, 12 keyless) |
 | Weather capabilities | 14 dispatchable, 13 result types |
@@ -101,13 +101,10 @@ capability and walks the chain until one returns data. Details:
   leaves stale code running. See [operations.md](operations.md#restart-rehash-reload-which-one).
 - **Observability is thin but sufficient.** A rotating log with per-subsystem
   debug control, four admin health commands (`.health`, `.stats`, `.audit`,
-  `.providers`), and an optional Prometheus exporter of which four metrics are
-  live and six are registered but never updated. See
+  `.providers`), and an optional Prometheus exporter. See
   [metrics-and-observability.md](metrics-and-observability.md).
 - **Recovery is file-level.** Stop the bot, restore the directory, start it.
-  Worst-case loss on a hard kill is about 30 seconds of store mutations. There is
-  no `fsync` anywhere in the codebase, verified, so durability stops at the
-  kernel page cache.
+  Worst-case loss on a hard kill is about 30 seconds of store mutations.
 
 ## Security posture
 
@@ -122,7 +119,7 @@ each pointer:
 | Password storage | scrypt / bcrypt / argon2 with self-describing parameters; an unrecognized prefix exits at startup (`botlog.py - _validate_hash()`) | [internals/hashpw.md](internals/hashpw.md) |
 | Outbound request safety | Thread-local DNS pinning re-validated per redirect hop (`modules/_netsafe.py`), closing the resolve/connect TOCTOU without breaking TLS SNI | [security-model.md](security-model.md) |
 | Response handling | Every JSON fetch streams and caps the body before parse; no bare `r.json()` | [internals/modules/base.md](internals/modules/base.md) |
-| Secrets | Environment variable, then `config.ini[secrets]` read only at mode exactly 0600, failing closed (`secret_store.py - perms_ok()`) | [configuration.md](configuration.md) |
+| Secrets | Environment variable, then `config.ini[secrets]` read only when no other user can access the file (`secret_store.py - perms_ok()`) | [configuration.md](configuration.md) |
 | State integrity | Checksum envelope, atomic replace, quarantine instead of reset (`store.py - Store._read()`) | [state-and-persistence.md](state-and-persistence.md) |
 | Tamper evidence | HMAC-SHA256 chained audit log with a separate 0600 key sidecar (`audit_log.py - AuditLog`) | [logging-and-auditing.md](logging-and-auditing.md) |
 | Privilege | Refuses to run as root; no listener by default | [deployment.md](deployment.md) |
@@ -131,96 +128,22 @@ Accepted limitations, stated rather than defended: the metrics exporter has no
 authentication of its own; the interactive console is admin-equivalent without
 authentication to anyone holding the process's stdin; audit tail-truncation by
 someone holding both the log and its key is undetectable without an external
-append-only sink; and the log itself records user locations and browsed URLs that
-the `.forgetme` erasure path cannot reach.
+append-only sink; and the log records commands with nick and host, which the
+`.forgetme` erasure path cannot reach.
 
 (exec-risks)=
 ## Current known risks
 
-Seven verified defects are open. They are ordered by impact here; none has been
-fixed, because each is a behavior change that belongs to the owner rather than to
-a documentation pass. Full evidence for all of them, plus a long tail of
-lower-severity findings, is in
-[known-issues.md](known-issues.md).
+The defects this section used to list were fixed by 2026-12-27; the
+[known-issues](known-issues.md) page records each one. What remains is limits
+rather than faults:
 
-| # | Risk | Impact |
-|---|---|---|
-| 1 | Finance API keys published to the channel | Credential disclosure to every channel member |
-| 2 | Provider fallback disabled for 11 of 13 result types | Severe-weather alerts silently suppressed |
-| 3 | `.isprime` blocks the event loop | Any user can hang the whole bot |
-| 4 | Erasure cannot reach the bot log, and over-reports | Log retains user data `.forgetme` cannot remove |
-| 5 | Audit chain verifies legacy records unkeyed | Tamper evidence defeatable by a local writer |
-| 6 | Startup advises `chmod 640`, secrets require 0600 | Following the bot's own advice disables all secrets |
-| 7 | `requirements.lock` unusable below Python 3.13 | CI red on `main`; hash-pinned installs fail |
-
-**1. Finance API keys are published to the channel on a network failure.**
-`modules/stocks.py - _try_providers()` appends `str(exception)` to the
-"all providers failed" IRC reply. `urllib3` transport errors embed the full
-request URL including `token=` and `apikey=` query parameters, so an upstream
-outage while keys are configured broadcasts every finance API key to the channel.
-`sender.py - redact_secrets()` is log-only and does not scrub `PRIVMSG`.
-Reproduced empirically. A fix precedent already exists in-repo:
-`weather_providers/pirateweather/_codes.py - safe_get_json()` implements the
-redaction shape. Related, lower severity: the same URL-bearing pattern appears in
-`log.warning` calls across `imdb`, `lastfm`, `youtube`, `steam`, and `twitch`.
-
-**2. Provider fallback is silently disabled for 11 of 13 result types.**
-`weather_providers/_dispatch.py - Dispatcher.dispatch()` decides "this provider
-returned nothing, try the next" with
-`result is None or (hasattr(result, "is_empty") and result.is_empty())`. Only
-`WeatherResult` and `HourlyResult` implement `is_empty()`. For the other eleven
-result types a hollow result counts as success, ends the chain, and no
-lower-ranked provider is ever tried. The safety-relevant instance: a free-tier
-`tomorrowio` key returns an empty `AlertsResult` on 401/403, which suppresses
-NWS, GDACS, and ECCC severe-weather alerts entirely. Six further symptoms
-previously reported as separate provider bugs are this one cause. It is an
-interaction defect - every provider is correct in isolation - which is why
-per-file review kept missing it. See
-[internals/weather-providers/](internals/weather-providers/index.md).
-
-**3. `.isprime` is an any-user denial of service.**
-`modules/mathx.py - MathxModule.cmd_isprime()` runs the primality test
-synchronously on the event loop, unlike `cmd_bignum()` which offloads with
-`to_thread`, and a composite surviving trial division falls into an unbounded
-Pollard rho. A pasted 100-digit semiprime hangs the entire bot: no commands, no
-PING response, eventual disconnect.
-
-**4. Erasure does not cover the application log.**
-`config.ini.example` autoloads `seen`, `tell`, `linktitle`, `notes`, `remind`,
-`steam`, `location`, `claude`, and `chatbot`, all of which record user-derived data. It previously
-omitted `privacy`, so a verbatim copy tracked users with no `.forgetme`,
-`.optout`, `.optin`, or `.privacy` command; `privacy` and `health` are now in
-the template, and an existing deployment keeps its own `config.ini` until an
-operator edits that line. What remains is a compliance exposure rather than a
-code bug: `modules/linktitle.py` and `modules/location.py - cmd_regloc()` write
-user-derived data to `internets.log` at INFO, which `.forgetme` cannot reach,
-and `cmd_forgetme()` clears the opt-out flag before purging, so an untracked
-user is told a channel record was erased.
-
-**5. The audit chain can be downgraded.**
-`audit_log.py - AuditLog.verify()` selects the hash scheme from each record's own
-`v` field, so a record written without `v == 2` is verified with unkeyed SHA-256
-at any chain position. Anyone with write access to `audit.log` - no key needed,
-the algorithm is in the source - can truncate at any point and append forged
-legacy-format records that chain cleanly, and `verify()` reports the chain
-intact. Effective tamper evidence is reduced to the pre-3.0.0 scheme. Severity
-depends on where the key sits relative to the log; the log is 0600, so this is a
-local-writer threat, not a remote one.
-
-**6. The startup warning contradicts the secret store.**
-`botlog.py` logs `config.ini is world-readable - consider: chmod 640 config.ini`
-while `secret_store.py - perms_ok()` requires mode exactly 0600 and fails closed.
-An operator who follows the bot's own printed advice makes `[secrets]`
-unreadable, and the bot then runs keyless behind a single error line. The
-equality test also rejects stricter modes, so 0400 fails the same way.
-
-**7. The dependency lockfile is unusable on most supported Python versions.**
-`requirements.lock` was generated on Python 3.14, violating the resolve-on-3.10
-contract in `scripts/regen-lockfile.sh`, and therefore omits marker-gated
-transitives such as `typing_extensions>=4.4`. Every `--require-hashes` install
-below Python 3.13 fails, and the Tests workflow has been red on `main` since
-2026-08-13. This is a release-readiness risk rather than a runtime one: the
-project currently has no green CI signal.
+| Risk | Impact |
+|---|---|
+| Erasure does not reach the application log | The log keeps nick, host and the arguments of most commands until it rotates out |
+| Audit log and its key on the same host | Someone holding both, across a restart, can cut the end off undetected |
+| No end-to-end dispatch test in the suite | A break between parsing and a handler would be found by users |
+| Several sources are unofficial | Translation, DuckDuckGo search, Pollen.com and FML can stop working without notice |
 
 ## Invariants that should not be relaxed
 

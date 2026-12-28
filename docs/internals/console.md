@@ -94,8 +94,7 @@ the bot's stop event (via `request_shutdown`). Nothing persistent.
   `_print_status()` takes `bot._mod_lock` and `bot._auth_lock` for the dict/set reads.
   Two reads are *not* lock-guarded: `bot._nick` (a bare attribute read, written on the
   loop thread on nick changes) and the `log_filter` fields; both are single-reference
-  reads that are atomic in CPython, so this is benign, but the docstring's blanket
-  "lock-guarded accessors" claim is broader than the code (see Findings).
+  reads that are atomic in CPython, so this is benign.
 - Output interleaving: `print()` to the same terminal the log handler writes to; a
   status dump can interleave with log lines. Cosmetic only.
 
@@ -223,17 +222,7 @@ base log level plus global-debug flag, and active debug subsystems from
   exercises `should_skip_console()`'s fail-safe branches, the dispatch loop's exit
   conditions, or the `run_console` thread/event bridge (only the `--no-console` CLI
   flag is tested, in `tests/test_config.py - test_no_console_flag`).
-- doc-drift | console.py - _console_dispatch_loop() | The docstring claims
-  `_print_status` "reads bot fields through their dedicated threading.Lock-guarded
-  accessors", but `bot._nick` is a bare unguarded attribute read and the `log_filter`
-  fields are unsynchronized; benign in CPython (atomic reference reads) but the claim
-  is broader than the code.
 - questionable | console.py - _print_status() | Reads `IRCBot` private fields and takes
   its private locks directly instead of going through accessors, coupling the console
   to the bot's internals; a rename of `_authed`/`_mod_lock` breaks the console with no
   test to catch it.
-- questionable | console.py - run_console() | `__import__("os").getpid()` inline
-  instead of a top-level `import os`; obscure for zero benefit.
-- questionable | console.py - module logger | Logging to the root `"internets"` logger
-  rather than a `"internets.console"` child makes console events untargetable by the
-  per-subsystem `debug` facility the console itself controls.

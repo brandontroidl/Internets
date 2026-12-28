@@ -68,25 +68,4 @@ the 120-char cap bounds parsing. Nothing further.
 
 ## Findings
 
-- defect | physcalc.py - _rc_from_bands() | 5-band color codes are computed
-  wrongly: the first tolerance-pop condition (`bands[-1] in _RC_TOL and
-  bands[-1] not in _RC_MULT`) is always False because every `_RC_TOL` color is
-  also a `_RC_MULT` key, and the gold/silver branch only pops when
-  `len(bands) == 4`. A 5-band input therefore keeps its tolerance band as the
-  multiplier and folds 4 digits: `brown black black red brown` returns
-  `10.02k ohm` (correct: 10 kohm +/-1%) and `red red black brown gold` returns
-  `220.1 ohm +/-5%` (correct: 2.2 kohm +/-5%). Verified by direct call.
-  4-band and 3-band inputs are unaffected.
-- questionable | tests/test_physcalc.py - TestRc.test_five_band | The test
-  asserts the defective value (`10.02k ohm`), locking the bug in - a
-  change-detector test that restates the implementation instead of the
-  resistor-code contract.
-- questionable | physcalc.py - _fmt_time() | The year conversion divides by
-  3.155815e7 s (sidereal year) while `_LY_M` is defined via the Julian year
-  (31,557,600 s), so `.ly 4.2 ly` reports its own light-travel time as
-  `4.19993 yr` instead of `4.2 yr`. Verified by direct call. `encode.py -
-  _human_time()` uses the Julian value; this file disagrees with both.
-- questionable | physcalc.py - _ohm() | The R,P pair with `R=0` returns the
-  physically inconsistent `V 0 V :: I 0 A :: R 0 ohm :: P 36 W` (I is forced
-  to 0 when R is falsy) instead of rejecting R=0 like the other pairs do.
-  Verified by direct call.
+None open.

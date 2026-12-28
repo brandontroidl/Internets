@@ -88,9 +88,6 @@ acceptable; the tests only exercise the single-threaded invariant.
 
 ## Findings
 
-- questionable | crypto.py - `_fetch_sync()` | resolve-stage infrastructure
-  failures (`_get_json` returning None for a network error) are reported as
-  `no coin matched '<q>'` - misleading not-found during a CoinGecko outage.
 - questionable | crypto.py - `CryptoModule.cmd_crypto()` | rate-limit check
   precedes the empty-arg usage reply, so even asking for usage costs a
   rate-limit token (all sibling modules check args first).

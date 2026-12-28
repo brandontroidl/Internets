@@ -91,9 +91,5 @@ Unreadable/malformed store: warn, start empty (entries lacking
   on the event-loop thread (blocking file I/O during `.forgetme`), unlike the
   command paths which offload via `asyncio.to_thread`; a single small JSON
   write, but inconsistent with the module's own pattern.
-- questionable | tell.py - TellModule.on_raw() | in the expired-empty branch
-  both arms set `changed = True` unconditionally, making the later
-  `if changed:` guard dead; harmless but implies a condition that no longer
-  exists.
 - test-gap | tell.py - TellModule | no `tests/test_tell*` exists; queue caps,
   TTL expiry, and the `on_raw` delivery/reply-target logic are untested.

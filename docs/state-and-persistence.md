@@ -114,13 +114,9 @@ current canonical shape plus one explicitly handled legacy shape.
 envelope and no checksum. Each writer implements the same sequence inline:
 `tempfile.mkstemp` in the target directory, write, `chmod 0o600`,
 `os.replace`, unlink the temp file on any error. Corruption in these files is
-detected only as a parse failure at load, and the response is always "log a
-warning and start empty" - there is no quarantine, so the next successful
-flush overwrites the damaged file.
-
-That asymmetry is deliberate for the core datasets (losing opt-out flags and
-the rejoin list silently is the failure quarantine exists to prevent) but it
-means module stores are strictly less recoverable than store-owned ones.
+detected only as a parse failure at load, and the damaged
+file is kept as `<name>.corrupt.<epoch>` while the module starts empty
+(`modules/base.py - quarantine()`).
 
 ```{graphviz}
 digraph atomic_write {
@@ -139,10 +135,9 @@ digraph atomic_write {
 }
 ```
 
-The `.bak` step (dashed) exists only in `store.py - Store._write()`. No
-writer calls `fsync` before the rename, so the atomic replace guarantees a
-reader never sees a torn file but does not guarantee the newest version
-survives a power loss.
+The `.bak` step (dashed) exists only in `store.py - Store._write()`. Every
+writer calls `os.fsync` before the rename, so a power loss leaves either the old
+file or the new one, whole.
 
 ## Write timing, flush, and locking
 
@@ -151,7 +146,7 @@ survives a power loss.
 | `locations.json` | dirty flag, flush thread every 30 s | `_loc_lock` |
 | `channels.json` | dirty flag, same thread; forced first in shutdown | `_chan_lock` |
 | `users.json` | dirty flag, same thread; prunes before writing | `_user_lock` |
-| `shadow_bans.json` | `.shadow-ban` / `.shadow-unban`, via `to_thread` | none |
+| `shadow_bans.json` | `.shadow-ban` / `.shadow-unban`, via `to_thread` | `_shadow_save_lock`, on a copy |
 | `seen.json` | dirty flag, asyncio task every 60 s, and `on_unload` | `SeenModule._lock` |
 | `tells.json` | every mutating command and every delivery | `TellModule._lock` |
 | `notes.json` | every mutating subcommand, via `to_thread` | `NotesModule._lock` |
@@ -192,14 +187,10 @@ lockfile carrying `pid|start_time|hostname`, with liveness probing so a
 `kill -9` does not permanently wedge startup. See
 [internals/process_lock](internals/process_lock.md).
 
-> **Known defect** (`process_lock.py - ProcessLock.acquire()`, ledger entry
-> "process_lock stale-reclaim not atomic"): the stale-lock path is
-> read, unlink, then exclusive create. Two processes starting simultaneously
-> over the same stale lockfile can interleave so that the second unlinks the
-> first's freshly created file and both acquire. The window is microseconds
-> and is only reachable after a crash left a stale file, but the outcome is
-> exactly the dual-run the lock exists to prevent, and the cross-process
-> safety of every writer above depends on it.
+A stale lockfile is renamed aside and compared with what was judged stale before the
+new one is created, so of two processes starting together over the same stale file,
+one gets `LockHeld`. An empty lockfile less than two seconds old counts as held,
+because another process may be about to fill it.
 
 ## Startup restoration
 
@@ -393,43 +384,25 @@ What it cannot reach:
   A `.forgetme` run leaves the previous `users.json` contents intact in
   `users.json.bak` until the next successful write replaces it.
 
-> **Known defect** (`modules/privacy.py - cmd_forgetme()`): step 2 clears the
-> opt-out flag before `user_purge` runs. For a nick with no tracked records,
-> `Store.set_opt_out()` creates the synthetic `"*"` sentinel row, which
-> `user_purge` then deletes and counts, so an untracked user is told
-> "tracking in 1 channel(s) (erased now)" and never receives the honest
-> "no stored records" reply.
-
-> **Known defect** (`store.py - Store._write()`, backup branch): the `.bak`
-> copy is written with `Path.write_bytes` and never chmodded. On first
-> creation it takes umask-default permissions (typically 0644), so the PII
-> that the 0600-before-replace sequence protects in `users.json` is
-> world-readable in `users.json.bak`.
-
-> **Known defect** (privacy, logging): `modules/location.py - cmd_regloc()`
-> logs `regloc <nick> -> '<raw input>' (<resolved place>)` at INFO, and
-> `modules/linktitle.py` logs every announced and every skipped URL together
-> with the target channel at INFO. Both land in `internets.log`, where
-> `.forgetme` cannot purge them. See
-> [logging-and-auditing](logging-and-auditing.md).
+Neither the bot log nor the `.bak` copy of a file is cleaned by `.forgetme`; the
+`.bak` is replaced at the next write.
 
 ## Permissions
 
 | Artifact | Mode | Enforcement |
 | --- | --- | --- |
 | store JSON files | 0600 | `chmod` on the temp file *before* the replace |
-| `<name>.json.bak` | umask default | none (see defect above) |
+| `<name>.json.bak` | 0600 | written through a 0600 temp file |
 | module JSON stores | 0600 | `mkstemp` default, or explicit `chmod` |
 | `audit.log`, `audit.log.key` | 0600 | `os.open` mode bits, re-chmod after each append |
-| `config.ini` | 0600 required | `secret_store.perms_ok()`, fail-closed on read |
+| `config.ini` | no group or other access | `secret_store.perms_ok()`, fail-closed on read |
 | `internets.pid` | 0644 | deliberate; contents are diagnostic, not secret |
-| `internets.log` | umask default | none |
+| `internets.log`, `.1`-`.3` | 0600 | `botlog.py - _PrivateRotatingFileHandler` |
 
 All `chmod` calls are POSIX-gated (`os.name != "nt"`); on Windows the
-operator owns the ACLs. Note the asymmetry: `config.ini` permissions are
-*enforced* (a mode other than exactly 0600 makes `secret_store.get()` refuse
-to read the file and the bot runs keyless), while the log file, which can
-contain user URLs and locations, is left at umask default.
+operator owns the ACLs. `config.ini` is
+checked on every read: if group or others have any access, `secret_store.get()`
+refuses the file and the bot runs keyless.
 
 ## Backup
 
@@ -460,13 +433,8 @@ Restoring is a file copy plus a permissions check: confirm 0600 on the state
 files, `config.ini`, and the audit pair before starting the process, because
 a loose `config.ini` mode makes every secret lookup return its default.
 
-> **Durability caveat**: no writer in the codebase calls `os.fsync()` -
-> verified by repository-wide search. Every atomic replace guarantees a
-> reader never observes a partial file, but a host crash or power loss
-> shortly after a write can still lose the newest version at the filesystem's
-> discretion. For the store this degrades to a detected, recoverable event
-> (checksum plus quarantine plus `.bak`); for the audit log and the module
-> stores it is a silent loss of the most recent records.
+Every writer syncs before the rename, so a write that finished survives a power loss.
+The store can still lose up to 30 seconds that had not been written yet.
 
 ## Related reading
 

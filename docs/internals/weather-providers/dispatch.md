@@ -229,25 +229,6 @@ Convenience accessors; `health_summary()` delegates to
 
 ## Findings
 
-- questionable | `_dispatch.py - DEFAULT_RELIABILITY["nowcast"]` | Ranks
-  `meteomatics` at 2, but the meteomatics provider implements no `get_nowcast`
-  (only current/forecast/hourly exist in
-  `weather_providers/meteomatics/__init__.py`), so the entry is dead - either
-  a planned endpoint never wired or a stale rank.
-- questionable | `_dispatch.py - DEFAULT_RELIABILITY["current"]` | `stormglass`
-  implements `get_weather` (`weather_providers/stormglass/__init__.py`) but is
-  absent from the `current` table, silently sorting at rank 99 - exactly the
-  failure shape `TestDefaultReliability.test_metno_ranked_for_its_capabilities`
-  was added to catch for metno.
-- test-gap | `tests/test_dispatcher.py -
-  TestDefaultReliability.test_every_registered_capability_is_ranked` | Runs
-  `configure(ConfigParser())`, which registers only keyless providers, so the
-  completeness check never sees keyed providers - which is why the stormglass
-  gap above survives it.
-- questionable | `_dispatch.py - Dispatcher._sorted_for_capability()` | The
-  shim's comment says "New code should call sort_chain directly", yet
-  `modules/weather.py - _send_provider_list()` still calls the private name;
-  the shim is load-bearing, not legacy.
 - doc-drift | file naming | `tests/test_dispatcher.py` tests this module
   (`_dispatch.py`) plus package helpers from `__init__.py`; there is no
   `dispatcher.py`. Worth renaming or noting in the test header.

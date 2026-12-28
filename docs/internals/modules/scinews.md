@@ -25,9 +25,7 @@ Handler: `scinews.py - ScinewsModule.cmd_sci()`. Unknown topic replies with the 
 list. `.sci read` without a prior list (or after the 600 s `_LIST_TTL`) replies
 "run .sci first".
 
-Note the module docstring advertises a `physics / cs / math / bio / astro / space`
-topic set that does not match the derived `_TOPICS` (there is no `cs` or `astro`
-tag); see Findings.
+`.sci sources` lists the tags.
 
 ## Integration
 
@@ -115,8 +113,8 @@ og preference, first-paragraph fallback).
 
 - Per-feed failure (`requests.RequestException` or over-cap `ValueError`): logged at
   warning, feed contributes nothing (`_fetch_one()` returns `[]`).
-- All feeds failing: "no headlines right now (feeds unreachable?)" - but the empty
-  result is still cached for 120 s (see Findings).
+- All feeds failing: "no headlines right now (feeds unreachable?)". An empty result is
+  not cached, so the next request tries again.
 - Reader: `SSRFBlocked` -> "can't read that article (...)"; transport error ->
   "could not fetch article"; over-cap -> "could not fetch article (too large)";
   unparseable/empty lead -> "(no preview available)". The reader never raises to the
@@ -139,19 +137,6 @@ og preference, first-paragraph fallback).
 
 ## Findings
 
-- doc-drift | `scinews.py` module docstring | Advertises topics
-  `all / physics / cs / math / bio / astro / space` but the real set derived from
-  `_FEEDS` has no `cs` or `astro` tag (cs lives under `tech`, astronomy under
-  `space`) and omits bio-adjacent extras (bsd, chem, earth, eng, linux, security);
-  `.sci sources` prints the correct set.
-- questionable | `scinews.py - _parse_feed()` | For an entry with multiple `<link>`
-  children (Atom entries with `rel="alternate"` plus `rel="enclosure"`, e.g. the
-  BSD Now podcast feed) the last link element wins with no `rel` filtering, so the
-  stored URL - and what `.sci read` then fetches - can be a media enclosure rather
-  than the article page.
-- questionable | `scinews.py - ScinewsModule._get_items()` | A total-failure empty
-  merge is cached for `_CACHE_TTL` (120 s), so a transient network blip pins
-  "no headlines" for 2 minutes with no retry.
 - test-gap | `scinews.py - _http_bytes()` | The feed-side size-cap rejection path
   (ValueError at > 12 MiB) and the reader's over-cap branch in `_read_article()`
   have no test; `tests/test_scinews.py` covers parsing, merge, gating and SSRF only.

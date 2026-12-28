@@ -49,13 +49,6 @@ markers in the output are the module's own).
 
 ## Findings
 
-- questionable | ghinfo.py - `_fetch_sync()` | Unlike pkginfo's
-  `_valid_pkg()`, there is no charset or `..` guard on owner/name: `.gh ../x`
-  passes the slash-count check and, because `quote` does not encode dots,
-  produces `https://api.github.com/repos/../x` - a traversal-shaped path to
-  the trusted host. Impact is negligible (read-only public API, server-side
-  normalization), but it is the exact pattern pkginfo explicitly blocks, so
-  the two modules disagree on the standard.
 - test-gap | ghinfo.py - `_fetch_sync()` | The 60 req/hr unauthenticated
   limit surfaces as a 403 from GitHub, which `fetch_json` raises as an HTTP
   error and the module reports as the generic `lookup failed`; no test or

@@ -143,10 +143,6 @@ contract. `tests/test_weather_flags.py` covers `-tc`.
 - **Questionable | `tidecheck/tides.py - fetch()`** - `height` is accepted only
   when already numeric, so an API returning `"1.8"` silently yields `None` while
   the time still renders. The parallel `noaa_coops` code coerces with `float()`.
-- **Questionable | `tidecheck/tides.py - fetch()`** - "first high, first low"
-  trusts an undeclared upstream ordering and never filters out past extremes,
-  so a list beginning in the past reports a stale "next" tide (the same class of
-  defect as `noaa_coops`'s `date=today`).
 - **Questionable | `tidecheck/tides.py`** - no datum or unit is requested or
   recorded, yet the values populate `next_high_m` (metres) alongside CO-OPS
   MLLW heights.

@@ -92,7 +92,7 @@ Mechanism: [internals/console.md](internals/console.md).
 | Empty `command_prefix` | `config.py` | `SystemExit` (every message would be a command) |
 | `password_hash` prefix not scrypt / bcrypt / argon2 | `botlog.py - _validate_hash()` | CRITICAL, exit 1 |
 | `user_modes` / `oper_modes` / `oper_snomask` outside `^[a-zA-Z+\- ]*$` | `botlog.py` | CRITICAL, exit 1 |
-| World-readable `config.ini` (POSIX) | `botlog.py` | WARNING only, suggests `chmod 640` |
+| `config.ini` accessible to group or others (POSIX) | `botlog.py` | WARNING; `[secrets]` is not used until it is `chmod 600` |
 | Empty `password_hash` | `botlog.py` | WARNING only; admin auth disabled, bot still runs |
 
 A present-but-incomplete `config.ini` (missing a section or key, a non-integer
@@ -176,15 +176,6 @@ proceeds anyway, which produces exactly that self-deadlock on the next boot. If 
 `.restart` never comes back and the log carries that event, delete the lockfile and
 start manually.
 
-:::{warning}
-**Known defect (concurrency window).** The stale-reclaim path is examine, unlink,
-then exclusive-create, which is not atomic. Two processes started simultaneously over
-the same stale lockfile can interleave so both acquire. The window is microseconds and
-only reachable after a crash left a stale file. Recorded in
-[internals/process_lock.md](internals/process_lock.md#findings) and the reconstruction
-findings ledger.
-:::
-
 (ops-refresh)=
 ## Restart, rehash, reload: which one
 
@@ -200,7 +191,8 @@ stale values running.
 
 ### `.reload` - command modules only
 
-`IRCBot.reload_module()` is strictly `unload_module()` then `load_module()`, and
+`IRCBot.reload_module()` checks that the file imports, then calls `unload_module()` and
+`load_module()`, and
 `load_module()` builds a fresh module object every time via
 `spec_from_file_location` + `module_from_spec` + `exec_module`. **No `sys.modules`
 entry is ever created for the loaded module**, so editing a command module file and
@@ -237,15 +229,6 @@ What does not: every module-level constant in `config.py`, including `NS_PW`,
 
 Look for `event=rehash_ok` or `event=rehash_failed`. A malformed config on rehash is
 caught and logged; the previous in-memory values survive rather than killing the bot.
-
-:::{warning}
-**Known defect (config).** Import-time validation is not re-applied on reload. A
-rehash can load an **empty `command_prefix`** into the live `cfg`, and
-`IRCBot._cmd_prefix()` then returns `""` because the key exists so the constant
-fallback never fires - recreating the every-message-is-a-command hazard the
-import-time guard exists to prevent. Recorded in
-[internals/config.md](internals/config.md#findings).
-:::
 
 ### `.restart` - full process replacement
 
@@ -300,13 +283,6 @@ Three routes, all mutating the same process-global filter instance:
 active subsystems, and the debug file path. Valid levels are DEBUG, INFO, WARNING,
 ERROR.
 
-:::{warning}
-**Known defect (log control).** Setting a base level via `.loglevel LEVEL` clears
-`global_debug` but leaves per-subsystem debug sets active, so raising the level to
-WARNING still emits DEBUG from any previously enabled subsystem. Only `.rehash`
-clears both. Recorded in [internals/botlog.md](internals/botlog.md#findings).
-:::
-
 ## Audit log
 
 `audit_log.py` records every privileged action as one JSON line in `./audit.log`,
@@ -341,34 +317,13 @@ the chain, verify is only ever a statement about the live file.
 
 ### What review will not catch
 
-:::{warning}
-**Known defect (verify downgrade).** `AuditLog.verify()` picks the hash algorithm
-from each record's own `v` field. A record lacking `v == 2` is verified with
-**unkeyed** SHA-256, at any chain position. Anyone with write access to `audit.log`
-alone - no key needed, the algorithm is in the source - can truncate at any record
-and append forged legacy-format records that chain cleanly, and `verify()` will
-report the chain intact. This contradicts the module docstring's claim that all
-non-tail edits are caught, and reduces effective tamper-evidence to the pre-3.0.0
-scheme. Verified by the orchestrator; see the reconstruction findings ledger and
-[internals/audit_log.md](internals/audit_log.md#findings). Operator consequence:
-treat an intact verdict as evidence of accidental corruption being absent, not as
-proof against a motivated local writer. Ship `audit.log` off-host if that matters.
-:::
+An intact verdict covers edits, reordering and deletions inside the file, and records
+cut off the end while the bot is running. It does not cover someone who holds
+`audit.log.key` too, or a deleted rotated segment. Ship `audit.log` off-host if that
+matters.
 
-Three further limits, all in
-[internals/audit_log.md](internals/audit_log.md#findings):
-
-- **Rotated segments are never verified or displayed.** `verify()`, `.audit`,
-  `count()`, and `.health` read only the live file. Deleting a whole rotated segment
-  is undetectable by the bot's own tooling; inspect segments on disk.
-- **No `fsync`.** `record()` writes and closes, so durability stops at the kernel
-  page cache. A power loss can drop the most recent records, including the
-  restart/shutdown record written moments before exit. Two source comments claim
-  otherwise; they are stale.
-- **Same-second rotation collision.** The rotation stamp has one-second granularity
-  and `Path.rename()` replaces silently, so two rotations inside one second would
-  destroy the first segment. Implausible under the capped auth-flood path, but the
-  failure is silent.
+- **Rotated segments are checked by `.health` only**, and never displayed. Deleting a
+  whole one is undetectable by the bot's own tooling.
 
 ### Key handling
 
@@ -401,10 +356,9 @@ Module-owned state files (for example `seen.json`, `tells.json`, `notes.json`,
 
 Writes are atomic: a `mkstemp` temp file in the same directory, chmod 0600 **before**
 the rename, a one-deep `<name>.bak` copy of the previous good file, then
-`os.replace()`. Readers never observe a half-written file. There is no `fsync` before
-the rename, so a power loss can still lose the newest version; the checksum envelope,
-the quarantine path, and the `.bak` turn that into a detected and recoverable event
-rather than silent corruption.
+`os.replace()`. Readers never observe a half-written file. The file is
+synced before the rename. The checksum envelope, the quarantine path, and the `.bak`
+make a damaged file a detected and recoverable event.
 
 Every file carries a v2 envelope: `{"schema": 2, "checksum": <sha256>, "data": ...}`.
 A file that is unreadable, over 10 MiB, not valid JSON, wrong schema, checksum
@@ -414,15 +368,6 @@ mismatched, or the wrong top-level type is **quarantined** to
 reset, because the next flush would then overwrite the only copy. Recovery is a
 manual rename of the `.corrupt.*` or the `.bak` back into place while the bot is
 stopped.
-
-:::{warning}
-**Known defect (permissions).** The `.bak` copy is written with `Path.write_bytes`
-and never chmodded, so on first creation it takes umask-default permissions
-(typically 0644) while the live file is 0600. The PII in `users.json` is therefore
-world-readable in `users.json.bak`. Verified; recorded in the findings ledger and
-[internals/store.md](internals/store.md#findings). Until it is fixed, `chmod 600
-*.bak` belongs in the maintenance checklist.
-:::
 
 ### What to back up
 
@@ -450,29 +395,6 @@ uptime, module count with per-module configured badges, weather provider states,
 sender queue depth, store dirty flags, geocode cache stats, authenticated admin
 count, audit chain integrity, and bot counters. Every probe is individually wrapped,
 so a broken subsystem degrades one line instead of failing the command.
-
-:::{warning}
-**Known defect (shadowed public `.uptime`).** `modules/health.py - HealthModule`
-registers `uptime` alongside `health`, intending a public, module-load-relative
-uptime. It is unreachable: `IRCBot._dispatch()` resolves `_CORE` before the module
-registry, and `_CORE` maps `uptime` to the admin-gated
-`admin_cmds.py - cmd_uptime()`. The module loader's collision check only compares
-against other *modules*, so nothing rejects or warns about the shadowing at load time.
-Every `.uptime` invocation therefore runs the core admin handler and a non-admin gets
-the auth prompt, never the intended public figure. A secondary effect: the
-`internets_commands_total` metric labels the call `module="health"` because the label
-is derived from the module registry, while the core handler is what actually ran.
-Discovered during this documentation pass; not previously in the findings ledger.
-:::
-
-:::{warning}
-**Known defect (health).** The store section reads `store._dirty_locations` and
-`store._dirty_channels`, but `store.py - Store` defines `_dirty_locs` and
-`_dirty_chans`. The `getattr` default means `.health` prints `?` for those two
-datasets permanently while looking wired. Only `_dirty_users` is real. Verified;
-recorded in the findings ledger and
-[internals/modules/health.md](internals/modules/health.md#findings).
-:::
 
 `.stats` reaches into `sender._q.qsize()` for queue depth, documented as approximate
 but adequate. A persistently non-zero queue depth means outbound throttling is
@@ -503,25 +425,10 @@ Operational constraints to plan around:
   *unspecified* binds (`0.0.0.0`, `::`, `::0`, IPv4-mapped equivalents, empty or
   whitespace host) by parsing with `ipaddress` and testing `is_unspecified`. A
   specific routable IP, or a hostname resolving to one, **passes the guard and
-  binds**, despite an error message that says loopback-only. Bind loopback and front
+  binds**. Bind loopback and front
   it with an authenticating reverse proxy if you need off-host scraping.
-- **Single-threaded server.** It is `HTTPServer`, not `ThreadingHTTPServer`, with no
-  socket timeout: one stalled scraper connection blocks subsequent scrapes.
 - **Nothing persists.** All counters reset on restart. Rate queries are unaffected;
   raw totals are not.
-
-:::{warning}
-**Known defect (unwired metrics).** Six of the ten registered metrics have no update
-call site anywhere in the codebase: `internets_provider_calls_total`,
-`internets_provider_quota_used`, `internets_module_loaded`,
-`internets_provider_active`, `internets_sender_queue_depth`, and
-`internets_authed_admins_count`. A metric with no samples renders as a constant
-`name 0`, which reads on a dashboard as healthy-but-idle rather than
-not-instrumented. Do not build alerts on those six. The four live ones are
-`internets_commands_total`, `internets_reconnects_total`,
-`internets_dropped_messages_total`, and `internets_audit_records_total`. Recorded in
-[internals/metrics.md](internals/metrics.md#findings).
-:::
 
 ## Upgrade procedure
 
@@ -546,23 +453,11 @@ A pull that touched **only** command modules under `modules/` can be picked up w
 `.reloadall` and no restart - but only those files, never helpers, providers,
 `config.py`, or core files. See [Refresh semantics](#ops-refresh).
 
-:::{warning}
-**Known defect (dependencies).** `requirements.lock` was generated on Python 3.14,
-violating the resolve-on-3.10 contract in `scripts/regen-lockfile.sh`, and omits
-marker-gated transitives (`typing_extensions>=4.4`, pulled by `aiohttp`). Every CI
-leg below Python 3.13 fails the `--require-hashes` install, and the Tests workflow has
-been red on `main` since 2026-08-13. If you install from the lock on Python 3.10 to
-3.12 you will hit the same failure. Regenerate the lock per the script until this is
-fixed. Recorded in the findings ledger and
-[internals/ci-and-packaging.md](internals/ci-and-packaging.md#findings).
-:::
-
 ## Routine maintenance checklist
 
 Weekly, or after any incident:
 
-- [ ] `.health` - every line reads plausibly; note that two store dirty flags print
-      `?` by defect, not by fault.
+- [ ] `.health` - every line reads plausibly.
 - [ ] `.audit verify` - intact, and the record count moved about as much as the
       admin activity you expect.
 - [ ] `.stats` - sender queue depth near zero, dropped-message counter not climbing,
@@ -572,7 +467,7 @@ Weekly, or after any incident:
 - [ ] Disk: `audit.log` size against the 5 MiB rotation point, log file plus its
       three backups, no accumulating `*.corrupt.*` files.
 - [ ] Permissions: `config.ini` 0600, `audit.log` and `audit.log.key` 0600,
-      `*.json` 0600, and `chmod 600 *.bak` for the known `.bak` defect above.
+      `*.json`, `*.json.bak` and `internets.log*` 0600.
 - [ ] Backups ran and a restore was spot-checked at least once per quarter. A
       recovery path you have never executed is unverified.
 

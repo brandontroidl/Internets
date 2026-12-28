@@ -92,13 +92,9 @@ single `await get_json(...)`.
 
 ## Failure behavior
 
-Unlike the other providers in this group, three endpoints raise a bare
-`ValueError("WWO: no ... data")` when the payload has no `weather` array:
-`astronomy.fetch()`, `historical.fetch()`, `marine.fetch()`. The dispatcher
-catches every exception and falls through, and `ValueError` is not in
-`_dispatch._BUG_EXC_TYPES`, so it logs at warning rather than error. But it is
-recorded as a *failure* by `_health`, which is the wrong signal for a location
-the provider simply does not cover (see Findings). `current` and `forecast`
+`astronomy.fetch()`, `historical.fetch()` and `marine.fetch()` raise `NoData` when the
+payload has no `weather` array, which moves the chain on without counting a failure.
+`current` and `forecast`
 instead return sparse results whose `WeatherResult.is_empty()` is true, which
 the dispatcher treats as no-data without penalizing health.
 
@@ -134,27 +130,6 @@ known-provider set. `tests/test_weather_flags.py` pins `-wwo` /
 
 ## Findings
 
-- **questionable** | `worldweatheronline/{astronomy,historical,marine}.py -
-  fetch()` - raising `ValueError` for "no data" makes an uncovered location
-  (an inland query against `marine.ashx`, for instance) look like a provider
-  outage to `_health.ProviderHealth.record_failure()`, which can trip the
-  circuit breaker for a provider that is working correctly. The rest of the
-  tree returns an empty dataclass instead; `stormglass/marine.py` was changed
-  away from exactly this pattern (its `fix:` comment records the reason).
-- **questionable** | `worldweatheronline/marine.py - fetch()` -
-  `wave_period_s` and `swell_period_s` are both filled from
-  `swellPeriod_secs`, so the two reported periods are always identical and the
-  wave period is really the swell period.
-- **questionable** | `worldweatheronline/_codes.py - _val()` - defined and
-  exported but not called by any endpoint module in the package (each parses
-  its own nesting inline). Dead helper. Likewise `current.py` imports
-  `deg_to_card` and never uses it, since WWO supplies `winddir16Point` already
-  as a cardinal string.
-- **doc-drift** | `worldweatheronline/hourly.py` - the module docstring says
-  "3-hourly intervals" while the request sends `tp=1` (one-hour timesteps).
-- **questionable** | `worldweatheronline/current.py - fetch()` - the visibility
-  scale is guarded by `if c.get("visibility")`, so an upstream `"0"` (a legal
-  zero-visibility reading) is discarded as missing rather than converted.
 - **test-gap** | `worldweatheronline/*` - six endpoint modules, none with
   parsing coverage; the marine direction and historical precipitation fixes
   recorded in the `fix:` comments have no regression test.

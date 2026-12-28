@@ -98,17 +98,6 @@ an error and reports tracking as NOT erased.
 
 ## Findings
 
-- defect | privacy.py - PrivacyModule.cmd_forgetme() | step 2's
-  `_store_set_opt_out(nick, False)` runs BEFORE `user_purge`; for a nick with
-  no tracked records, `store.Store.set_opt_out()` creates the `"*"` sentinel
-  row, which `user_purge` then deletes and counts, so an untracked user is
-  told "tracking in 1 channel(s) (erased now)" and never gets the honest
-  "no stored records" reply (evidence: set_opt_out's not-seen branch creates
-  the sentinel unconditionally, store.py:443-452).
-- doc-drift | privacy.py - PrivacyModule class docstring | claims "All
-  commands are PM-only", but `cmd_optout`/`cmd_optin` never call
-  `_require_pm()`; they leak nothing (NOTICE replies), yet the docstring and
-  the code disagree.
 - questionable | privacy.py - PrivacyModule.cmd_forgetme() | none of the four
   commands calls `bot.rate_limited()`, unlike nearly every other module;
   `.privacy` in particular emits several lines per invocation.

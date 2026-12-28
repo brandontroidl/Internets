@@ -10,10 +10,6 @@ one page per provider in
 [internals/weather-providers/providers/index](internals/weather-providers/providers/index.md).
 To add a provider, see [writing-providers](writing-providers.md).
 
-Read the [dispatcher fallback defect](#known-defect-fallback-is-disabled-for-11-of-14-capabilities)
-section before you reason about why a command returned no data. It changes the
-behaviour most of this document would otherwise imply.
-
 ## The two layers
 
 The weather system is split at a hard boundary.
@@ -246,80 +242,24 @@ The gate that decides "no usable data, try the next one" is a single expression
 inside `weather_providers/_dispatch.py - Dispatcher.dispatch()`, and it is the
 subject of the next section.
 
-## Known defect: fallback is disabled for 11 of 14 capabilities
+## When a provider has nothing
 
-**Verified by direct enumeration against the source. Do not read the fallback
-semantics above as working for the capabilities named here.**
+The chain moves on when a provider returns `None`, raises, or returns a result
+whose `is_empty()` is true. Every result type in `weather_providers/base.py`
+defines `is_empty()` except two, where an empty result is an answer: no active
+alerts, and no fires nearby. A test fails if a new type forgets it.
 
-The dispatcher decides whether a returned result counts as an answer with:
+- **`NoData`** (`weather_providers/_http.py`): raise it when the provider works but
+  does not cover the place or date. It is not counted as a failure, so asking
+  about uncovered places cannot trip the circuit breaker.
+- **`is_partial()`**: the result is usable but lacks its main value, such as air
+  quality without an index. It is kept and returned only if no later provider has
+  a complete one.
+- An alerts provider that cannot tell must return `None` or raise, never an empty
+  `AlertsResult`, which would hide real alerts further down the chain.
 
-```python
-if result is None or (hasattr(result, "is_empty") and result.is_empty()):
-    continue
-```
-
-That is the per-provider result check in
-`weather_providers/_dispatch.py - Dispatcher.dispatch()`. The `hasattr` guard
-means a result type that does not define
-`is_empty()` can never be judged empty. Only two of the 13 result dataclasses
-define it:
-
-- Implements `is_empty()`: `WeatherResult` (no temperature and no forecast
-  days), `HourlyResult` (no hour entries).
-- Does **not** implement it: `AlertsResult`, `AirQualityResult`,
-  `AstronomyResult`, `HistoricalResult`, `MarineResult`, `NowcastResult`,
-  `UVResult`, `PollenResult`, `WildfireResult`, `SpaceWeatherResult`,
-  `TideResult`.
-
-For the 11 capabilities backed by those types, **a hollow result counts as
-success**. It records a health success, ends the chain, and returns to the
-formatter, which renders a row of `N/A`. No lower-ranked provider is ever
-tried, and nothing is logged as a failure.
-
-Every provider is individually correct here. The defect lives in the interaction
-between the provider contract and the dispatcher guard, which is why per-file
-review kept surfacing it as a series of unrelated provider bugs.
-
-### Confirmed user-visible consequences
-
-| Capability | Shadowing provider | Suppressed fallback |
-| --- | --- | --- |
-| `alerts` | `tomorrowio` returns an empty `AlertsResult` on 401/403 (free tier) | `nws`, `gdacs`, `eccc` never queried |
-| `marine` | `nws` returns an all-`None` `MarineResult` | `openmeteo` wave data never queried |
-| `air_quality` | `openweathermap` returns a hollow result on an empty list | lower-ranked AQ providers never queried |
-| `air_quality` | `openaq` station without PM2.5 yields `aqi=None`, prints "AQI N/A" | `openmeteo`, `iqair` never queried |
-| `astronomy` | `openmeteo` populates no moon fields | `weatherapi` (rank 3) never queried |
-| `wildfire` | `nifc` returns empty outside US coverage | `firms` never queried |
-| `pollen` | `pollendotcom` non-coercible index, prints "No pollen data" | `openmeteo` never queried |
-| `astronomy` | `sunrisesunset` HTTP 200 with an empty results object | chain ends on an empty answer |
-
-The `alerts` row is safety relevant. With a free-tier Tomorrow.io key
-configured, a severe weather warning that NWS is publishing can be silently not
-shown, because Tomorrow.io's 401 became an empty-but-successful
-`AlertsResult`. This is the failure mode to check first when a user reports
-that `.alerts` said nothing during an active warning.
-
-### Operator mitigations available today
-
-- Do not configure a Tomorrow.io key unless the tier actually serves alerts. It
-  ranks above `gdacs`/`eccc` (rank 9 versus 10 and 11) and below `nws` (rank
-  1), so the `alerts` exposure is to the non-US and global-hazard providers
-  behind it. Removing the key drops Tomorrow.io from the registry entirely.
-- Force a known-good provider per query when a result looks hollow: `.al -nws`,
-  `.sea -om`, `.fire -firms`. `force_provider` bypasses the ranking and returns
-  that provider's answer directly.
-- Watch for the shape in the log: a chain that ends after one provider with no
-  `dispatch_fail` line and an all-`N/A` reply is this defect, not an outage.
-
-The codebase already recognizes the pattern in one place:
-`tests/test_provider_fixes.py` pins a Tomorrow.io air-quality fix that raises
-instead of returning empty. The remedy was applied to one provider rather than
-to the contract.
-
-Fix shape, **owner decision, not applied**: give every result dataclass an
-`is_empty()`, or invert the dispatcher guard so a result must positively signal
-that it carries data. Either is a behaviour change on a live weather path and is
-out of scope for documentation. Tracked in [known issues](known-issues.md).
+Hour labels are in the queried place's time when the provider reports its UTC
+offset. Otherwise they end in `UTC` (`weather_providers/base.py - clock_label()`).
 
 ## Reliability ranking
 
@@ -360,11 +300,11 @@ the third sort key, so it can reorder providers that share a rank but cannot
 promote a rank-14 provider above a rank-1 one. That is intentional: accuracy
 ordering is a code decision, not an operator decision.
 
-### Known defect: unranked providers sort at 99 silently
+### Unranked providers sort last
 
 A provider that implements a capability but is missing from that capability's
-rank table gets rank 99 and sorts to the back of the chain with no warning, no
-log line, and no test failure.
+rank table gets rank 99 and sorts to the back of the chain. A test checks that every
+shipped provider is ranked for exactly the capabilities it has.
 
 One live instance, verified: **`stormglass` implements `get_weather` (the
 `current` capability) but does not appear in `DEFAULT_RELIABILITY["current"]`**.

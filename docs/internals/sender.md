@@ -309,10 +309,6 @@ priority-1 traffic; unlimited rate for priority 0. Pinned by
   spends priority-1 tokens) with no drop accounting; `tests/test_sender.py -
   TestDrainRateLimiting.test_closing_writer_skips_flush` pins the discard, but the
   dropped-message counters never see these losses.
-- questionable | sender.py - Sender.start() | Replacing `_q` discards any items enqueued
-  between construction and `start()` (or racing a reconnect) without drop accounting;
-  the live wiring in `internets.py - IRCBot._connect()` makes the window two adjacent
-  statements, so this is latent rather than live.
 - questionable | sender.py - Sender._drain() | The token wait is a 50 ms poll loop
   rather than an event/computed sleep; wakes up to 30 times per queued message during
   throttling. Cheap, but a computed `await asyncio.sleep(needed)` would be exact.

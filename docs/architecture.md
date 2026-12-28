@@ -82,17 +82,6 @@ Command handlers are coroutines. Anything blocking inside one - HTTP through
 hundred call sites do this (95 in `modules/`, 5 in `admin_cmds.py`). Nothing in
 the loader or the dispatcher checks it.
 
-:::{warning}
-**Known defect: .isprime blocks the event loop.**
-
-`modules/mathx.py - MathxModule.cmd_isprime()` runs its primality test
-synchronously on the loop thread (the sibling `cmd_bignum` uses `to_thread`
-correctly). A composite that survives trial division falls into an unbounded
-Pollard rho, so a pasted 100-digit semiprime stalls the entire bot for every user.
-Verified; recorded in [known issues](known-issues.md). The 60 s command timeout does
-not help: `asyncio.wait_for` cannot interrupt a synchronous call.
-:::
-
 ### 2.3 Bounds
 
 Every resource an inbound line can consume is capped. These are class attributes on
@@ -374,18 +363,6 @@ the bot accessors modules may use - is in
 Loading a module is arbitrary code execution by design. Only admins can invoke
 `.load`, and the autoload list comes from the operator's config file.
 
-:::{danger}
-**Known defect: API keys published to the channel.**
-
-`modules/stocks.py - _try_providers()` builds its "all providers failed" reply by
-joining `f"{name}: {e}"` for every provider and returns it to the user. urllib3
-transport errors embed the full request URL including `token=` and `apikey=`
-query parameters, so a network outage while keys are configured publishes every
-finance API key to the channel.
-`sender.py - redact_secrets()` is log-only and does not scrub PRIVMSG bodies.
-Verified empirically and reproduced; see [known issues](known-issues.md).
-:::
-
 ### 7.2 Weather provider layer
 
 `weather_providers/` is the one subsystem with its own internal architecture. Its
@@ -438,7 +415,7 @@ process working directory, each owned by exactly one component.
 | `shadow_bans.json` | `internets.py - IRCBot` | bans plus reasons, 0600 | on mutation |
 | `audit.log` + `.key` | `audit_log.py - AuditLog` | JSON lines, hash-chained, 0600 | per privileged action |
 | `internets.pid` | `process_lock.py` | `pid\|start_time\|hostname` | acquire and release |
-| `config.ini` | operator, `secret_store.py` | ini, must be exactly 0600 | operator or CLI only |
+| `config.ini` | operator, `secret_store.py` | ini, no group or other access | operator or CLI only |
 | `internets.log` | `botlog.py` | rotating text | continuously |
 | module state | individual modules | per-module JSON | per module |
 
@@ -455,27 +432,9 @@ Three invariants hold across the `Store` datasets:
    before the rename so the final file is never momentarily world-readable, copy
    the current good file to `<path>.bak`, then `os.replace`.
 
-Crash exposure is up to 30 s of unflushed mutation. There is no `fsync` before the
-rename, so a power loss can still lose the newest version; the envelope plus
-quarantine plus `.bak` turn that into a detected, recoverable event rather than
-silent corruption.
-
-:::{warning}
-**Known defects in the persistence path.**
-
-- `store.py - Store._write()` creates `<path>.bak` with `Path.write_bytes` and
-  never chmods it, so on first creation it takes umask-default permissions
-  (commonly 0644). The PII in `users.json` that the 0600-before-replace sequence
-  protects is world-readable in `users.json.bak`.
-- `modules/health.py` reads `_dirty_locations` / `_dirty_channels`, but the fields
-  are `_dirty_locs` / `_dirty_chans`, so `.health` permanently reports `?` for two
-  datasets while looking wired.
-- `audit_log.py - AuditLog.verify()` dispatches the hash scheme on each record's
-  own `v` field, so records rewritten without `v` verify under unkeyed SHA-256 at
-  any chain position. A writer to `audit.log` can rewrite the chain from any point
-  and `verify()` still reports it intact, reducing tamper evidence to the
-  pre-3.0.0 scheme. All three are recorded in [known issues](known-issues.md).
-:::
+Crash exposure is up to 30 s of unflushed mutation. The file is synced
+before the rename; the envelope plus quarantine plus `.bak` turn a damaged file
+into a detected, recoverable event rather than silent corruption.
 
 Full formats, retention rules, and recovery procedures:
 [state-and-persistence](state-and-persistence.md),
@@ -563,16 +522,6 @@ every redirect hop. See
 all: the trust boundary is physical access to the process's stdin, which is why it
 is refused on a non-TTY. Config and secrets are operator-trusted input; the only
 mechanical check is the permission gate on `config.ini`.
-
-:::{warning}
-**Known inconsistency: two different permission targets for config.ini.**
-
-`botlog.py` warns on a world-readable `config.ini` and advises
-`chmod 640 config.ini`, while `secret_store.py - perms_ok()` requires the mode to
-be **exactly** 0600 and fails closed otherwise. An operator following the log's own
-advice makes the `[secrets]` section unreadable, and the bot then runs keyless with
-only an error line to say so. Verified against both sources.
-:::
 
 The full threat model, including what is explicitly out of scope, is in
 [security-model](security-model.md).

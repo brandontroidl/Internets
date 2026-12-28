@@ -421,7 +421,7 @@ one depends on them.
 ## 5. Known-issues lifecycle
 
 [known-issues](known-issues.md) is the defect register. It is not a backlog and
-not a wish list.
+not a wish list. A fixed entry moves to the table at the end, with its number and date.
 
 ### What enters it
 
@@ -447,10 +447,9 @@ that test does not close the entry; it changes the entry to record that the code
 was changed and the test is still owed.
 
 The reason is the register's own history. Its closing section records that no
-end-to-end dispatch test exists, that 43 of the 80 files under `modules/` have
-no behavioral test at all, and that
-`tests/test_physcalc.py - TestRc.test_five_band` asserts the output of a
-miscalculated resistor decode, locking a defect in as expected behavior. A test
+end-to-end dispatch test exists, that about half of the files under `modules/` have
+no behavioral test. A resistor test once asserted a miscalculated value, which locked
+the fault in as expected behavior. A test
 that was never seen failing has unknown power, and one written to match current
 output has negative power. A test written after the fix, which is the common
 case here, recovers its proof value by mutation: break the invariant in the

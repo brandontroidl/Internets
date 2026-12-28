@@ -214,7 +214,7 @@ Two SSRF guards coexist deliberately:
 | TOCTOU | open (caller must connect to returned IP) | closed via thread-local DNS pin |
 | Redirects | n/a | re-validated and re-pinned per hop |
 | IPv4-mapped IPv6 | via `ipaddress.is_private` (correct on current interpreters, verified locally on 3.14.6) | explicit `ipv4_mapped` unwrap, interpreter-independent |
-| IPv6 site-local `fec0::/10` | NOT blocked (see Findings) | blocked (`is_site_local`) |
+| IPv6 site-local `fec0::/10` | blocked | blocked (`is_site_local`) |
 | Metadata hostnames | not special-cased (IP check catches the resolved address) | `METADATA_HOSTS` name blocklist as defense-in-depth |
 | Failure signal | `ValueError` | `None` / `SSRFBlocked` |
 
@@ -258,6 +258,18 @@ separating space instead of wrapping. Aliases are written into `usage` as
 `cmd/.alias`. Keeping every module on this one helper is what keeps `.help` uniform
 and lets `.help <cmd>` match on the leading token. Tested in `test_help.py`
 (per-line compactness bound).
+
+### strip_line()
+
+`strip_line(s, max_len=400)` is `strip_ctrl()` for a finished line that carries the
+module's own bold. Write the bold as `BOLD`; control bytes from outside text are removed
+first and `BOLD` becomes `\x02` last.
+
+### quarantine()
+
+`quarantine(path)` renames a state file that does not parse to
+`<name>.corrupt.<epoch>` and logs it, so that the next save cannot overwrite it. The
+module then starts empty.
 
 ### strip_ctrl()
 
@@ -377,12 +389,6 @@ the other.
 
 ## Findings
 
-- questionable | `base.py - resolve_public()` | Does not block IPv6 site-local
-  `fec0::/10`: `is_site_local` is unchecked and on the current interpreter
-  (verified: Python 3.14.6, `fec0::1` has `is_private=False`, `is_reserved=False`)
-  none of the checked predicates catch it, while `_netsafe.ip_is_blocked()` blocks it
-  explicitly - the two SSRF guards disagree. Exploitability is low (deprecated range,
-  requires a AAAA answer plus a route), but the check sets should match.
 - questionable | `base.py - fetch_json()` | The scalar `timeout=10` bounds connect
   and each socket read, not total duration; a slow-drip upstream can hold a
   `to_thread` worker (and its `_MAX_TASKS` slot) far past 10 s, backstopped only by
@@ -408,7 +414,7 @@ them behaves exactly as before.
 Command names whose ARGUMENT is itself a secret. The dispatcher masks the
 argument in its log line for these. `redact_secrets()` only masks a credential
 following a credential verb, so a command whose whole argument is the secret has
-nothing to key on - which is how `.pwn` wrote passwords to disk (known issue 22).
+nothing to key on - which is how `.pwn` wrote passwords to disk.
 Declared by the module that owns the command, so a new one cannot be forgotten
 in a core list.
 

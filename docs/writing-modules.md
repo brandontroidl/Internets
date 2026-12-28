@@ -193,10 +193,8 @@ caller.
 - Nothing enforces this. There is no automatic offload and no watchdog; the
   60 s command timeout cancels the coroutine but not the thread or the blocking
   call underneath it.
-- The failure is not theoretical. `mathx.cmd_isprime` runs its primality test
-  synchronously on the loop while its sibling `cmd_bignum` offloads correctly,
-  and a pasted 100-digit semiprime falls into an unbounded Pollard rho and
-  hangs the entire bot for every user. See the findings ledger.
+- The failure is not theoretical. `mathx.cmd_isprime` once factored on the loop
+  without a bound, and one pasted 100-digit number hung the bot for everyone.
 
 ## 5. Outbound HTTP: the mandatory patterns
 
@@ -365,6 +363,7 @@ def on_load(self) -> None:
                     "weather", "user_agent", "Internets/1.0")
     self._key = cred(self.bot.cfg, "mymod_key", "mymod", "api_key")
 
+
 def is_configured(self) -> bool:
     return bool(getattr(self, "_key", ""))
 ```
@@ -462,6 +461,7 @@ never sees a torn file.
 import json, os, tempfile, threading
 from pathlib import Path
 
+
 class MyModule(BotModule):
     def on_load(self) -> None:
         self._file = Path(self.bot.cfg.get("mymod", "file",
@@ -509,8 +509,7 @@ class MyModule(BotModule):
 Take the snapshot under the lock and write outside it. The write runs in a
 `to_thread` worker while handlers keep mutating `self._data` on the loop;
 iterating the live dict from the worker is a "dictionary changed size during
-iteration" waiting to happen. `notes.py` and `steam.py` both have that defect
-today, as does the core shadow-ban save.
+iteration" waiting to happen.
 
 ### Flushing
 
@@ -529,6 +528,7 @@ async def _periodic_flush(self) -> None:
             await asyncio.to_thread(self._save_sync)
     except asyncio.CancelledError:
         return
+
 
 def on_unload(self) -> None:
     t = getattr(self, "_flush_task", None)
@@ -644,9 +644,8 @@ Route every API field, every header value, every user echo, and every feed
 title through it. It coerces non-string input, so `strip_ctrl(None)` is `""`
 and `strip_ctrl(42)` is `"42"`.
 
-`tests/run_tests.py` carries a completeness gate that greps a fixed list of
-security-relevant modules for a `strip_ctrl` reference. If your module emits
-upstream or user-derived text, add its name to that tuple. Note what the gate
+`tests/run_tests.py` carries a completeness gate that looks in every module that
+uses the network for a `strip_ctrl` reference. Note what the gate
 proves: a call site exists somewhere in the file, not that the string you
 emitted passed through it.
 
@@ -662,8 +661,9 @@ desc = strip_ctrl(data["desc"], 300)
 line = f"\x02{name}\x02: {desc}"
 ```
 
-Do not call `strip_ctrl` on the assembled line: it removes your `\x02` too.
-`bored.py` does exactly that and silently loses its intended bold.
+Do not call `strip_ctrl` on the assembled line: it removes your `\x02` too. To clean a
+finished line, write the bold as `BOLD` and pass it through `strip_line()`, both from
+`modules/base.py`.
 
 ### The 400-character reality
 
@@ -680,17 +680,10 @@ and each line goes through the token-bucket sender. Multi-line output is fine
 when you mean it (a header then one line per item), but every line costs a
 token, so cap the item count yourself.
 
-The trap is passing a value longer than 400 through the default `strip_ctrl`:
-
-:::{admonition} Known defect: `.qr`
-:class: warning
-`qr.py` advertises and accepts up to 1000 characters, builds an image URL from
-the encoded input, and then emits it through a `strip_ctrl` call left at the
-400-character default. Long inputs produce a silently truncated, broken link.
-The advertised cap is unreachable anyway, since the dispatcher already refuses
-an `arg` over 400 characters. When the string you are emitting is a URL or any
-other atom that must survive intact, pass an explicit `max_len`.
-:::
+The trap is passing a value longer than 400 through the default `strip_ctrl`, which
+cuts it. When the string is a URL or anything
+else that is useless when partial, refuse input that would not fit, as
+`modules/qr.py - QRModule.cmd_qr()` does.
 
 ## 10. Privacy erasure
 
@@ -778,7 +771,7 @@ Conventions the suite enforces or expects:
   invariant unguarded.
 
 ```console
-$ pytest tests/                   # main suite, 48 files
+$ pytest tests/                   # main suite, 51 files
 $ python tests/run_tests.py       # standalone regression suite
 $ pytest tests/test_mymod.py -v
 ```
@@ -797,9 +790,8 @@ During development, from an authed admin session or the console:
 
 Edit, then `.reload mymod`. Two things to know before you rely on that loop:
 
-- A failed reload leaves the module **unloaded**. `reload_module()` unloads
-  first, and if the load then fails (a syntax error in the file you just
-  edited, a `COMMANDS` typo) nothing restores it. Confirm with `.modules`.
+- A failed reload keeps the running version. The file is imported before anything is
+  unloaded, and if the new version will not start, the old one is put back.
 - Editing a helper (`base.py`, `geocode.py`, `units.py`, `_netsafe.py`, or
   anything under `weather_providers/`) and reloading a command module picks up
   nothing. Helpers stay cached in `sys.modules`. Use `.restart`.

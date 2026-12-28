@@ -93,15 +93,6 @@ the no-saved-location prompt on the weather side by
 
 ## Findings
 
-- questionable | location.py - LocationModule.cmd_regloc() / cmd_myloc() |
-  Neither handler checks `IRCBot.rate_limited()` before calling `geocode()`
-  (weather.py's `_geo()` does); only the global per-nick flood cooldown
-  applies, so `.regloc` spam can reach Nominatim faster than the weather
-  commands are allowed to.
-- questionable | location.py - LocationModule.cmd_regloc() | The
-  `log.info` line writes a nick-to-location association into the bot log,
-  which `.forgetme` does not purge; the store record is erasable, the log
-  line is not.
 - test-gap | location.py - LocationModule | No tests exercise the module's
   own handlers (regloc success/miss, myloc raw-string degradation, delloc
   both branches); only the underlying `Store` methods are tested.

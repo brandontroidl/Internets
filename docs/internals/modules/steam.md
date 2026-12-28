@@ -64,9 +64,8 @@ timeout 10 s, key in query string:
 ## Concurrency
 
 Command handlers run on the event loop; lookups and saves run in
-`asyncio.to_thread` workers. `_lock` serializes `_save_ids()` against
-`forget()`. However `cmd_regsteam()` mutates `self._ids` on the loop thread
-without taking the lock (see Findings), and `cmd_steam()` reads it lock-free
+`asyncio.to_thread` workers. `_lock` guards `self._ids`; a save copies it under the lock and
+writes the copy under `_save_lock`. `cmd_steam()` reads it lock-free
 (single dict `get`, atomic under the GIL - acceptable).
 
 ## Failure behavior
@@ -84,19 +83,6 @@ hitting IRC; HTTP exclusively via `fetch_json`.
 
 ## Findings
 
-- defect | steam.py - `SteamModule._save_ids()` | if `tempfile.mkstemp` itself
-  raises, the cleanup path `os.unlink(tmp)` references an unbound local -> the
-  `UnboundLocalError` (not an `OSError`) escapes the handler and masks the
-  original failure; low likelihood (mkstemp fails only on permissions/disk)
-  but the error branch is wrong.
-- questionable | steam.py - `SteamModule.cmd_regsteam()` | `self._ids[...] = sid`
-  happens outside `self._lock` while another registration's `_save_ids()` may
-  be iterating the same dict in `json.dump` inside a worker thread; a
-  concurrent mutation can raise "dict changed size during iteration", which
-  `_save_ids` swallows as a failed (skipped) save.
-- questionable | steam.py - `_get_status()` / `_register_sync()` |
-  `log.warning` on failure embeds the request URL including `key=<steam_key>`
-  in the bot log (log-only leak; batch-wide pattern, see imdb.md).
 - test-gap | steam.py - `SteamModule` | no tests cover the registry
   (load/save/forget round-trip, atomic-write path, flag parsing of
   `-g`/`-n`); the module has the most state in the batch and zero coverage.

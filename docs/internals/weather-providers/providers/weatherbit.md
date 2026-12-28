@@ -122,10 +122,6 @@ None.
 
 ## Findings
 
-- questionable | `weatherbit/forecast.py - fetch()` |
-  `d.get("high_temp") or d.get("max_temp")` uses truthiness, so a legitimate
-  high of exactly 0.0 falls through to `max_temp`, a different quantity. The
-  low has the same shape with `low_temp or min_temp`.
 - doc-drift | `weatherbit/__init__.py` docstring vs
   `weather_providers/__init__.py - _DEFAULT_QUOTA_LIMITS` | The docstring
   says 500 calls/day, the quota table says 50; one of them is stale and an

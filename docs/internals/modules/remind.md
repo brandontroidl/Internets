@@ -89,13 +89,6 @@ handlers, `_fire`'s `finally`, `forget`), so it is unlocked by design.
 
 ## Findings
 
-- questionable | remind.py - module imports | `strip_ctrl` and
-  `BotModule`/`help_row` are imported from `.base` in two consecutive separate
-  import statements (remind.py:34-36); cosmetic duplication.
-- questionable | remind.py - RemindModule.cmd_remind() | the comment above
-  `channel = reply_to` says "Only deliver in channels" but the code delivers
-  wherever the command was issued, including PMs (the comment's own
-  parenthetical admits this); the leading claim is misleading.
 - test-gap | remind.py - RemindModule | no `tests/test_remind*` exists; the
   only test reference is a `help_row` formatting fixture in
   `tests/test_help.py`, so parsing (`_parse_when`), persistence round-trip, and

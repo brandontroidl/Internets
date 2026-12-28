@@ -121,14 +121,6 @@ None; nothing cached or persisted.
 
 ## Findings
 
-- doc-drift | `probe.py` module docstring | Claims "every command calls
-  base.resolve_public() first", but `_headers()` and `_down()`'s primary
-  path use `_netsafe.safe_open()` / `resolve_safe_ip()` instead; the guard
-  property holds, the stated mechanism is stale.
-- questionable | `probe.py - _ssl_cert()` | `arg.partition(":")` splits at
-  the FIRST colon, so a bare IPv6 literal (`.ssl 2001:db8::1`) is mangled
-  into host `2001` and always fails resolution; `.tcp` handles IPv6 fine
-  because host and port are separate arguments.
 - questionable | `probe.py - ProbeModule.cmd_*()` | `import asyncio` is
   repeated inside all four handlers instead of a top-level import; the
   sibling modules in this batch import it at module scope.

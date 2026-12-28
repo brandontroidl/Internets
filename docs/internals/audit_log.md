@@ -141,8 +141,8 @@ lock in `process_lock.py` is what makes that safe in practice.
   `audit.log` (backup, accidental commit) cannot forge chain entries, because
   the HMAC key lives only in the 0600 sidecar. Pure tail truncation by an
   attacker with write access to both files is acknowledged as undetectable
-  from the file alone; the docstring claims all *non-tail* edits are caught.
-  That claim does not survive the legacy fallback - see Findings.
+  from the file alone; all other
+  edits are caught.
 - **File permissions**: log and key are created 0600 via `os.open` mode bits
   and re-chmodded after each append (`_enforce_perms()`, POSIX only). The log
   carries hostmasks (PII) and every privileged action, hence the restriction.
@@ -160,11 +160,8 @@ lock in `process_lock.py` is what makes that safe in practice.
   `sender.redact_secrets()` before auditing, because `.raw` is the one command
   whose argument can carry a credential (`identify <pw>`, `oper ...`) - the
   wire gets the full line, the durable record gets the redacted copy.
-- **Durability is not fsync**: `record()` writes and closes, which flushes
-  Python's buffer to the kernel page cache, but never calls `os.fsync()`.
-  Records survive process death from that point on, but a power loss or host
-  crash can lose the most recent records. See Findings for the drifted caller
-  comment that claims otherwise.
+- **Durability**: `record()` calls `os.fsync()` before it returns. A failed write raises
+  to the caller and is counted in `internets_audit_write_failures_total`.
 
 ## Classes
 
@@ -267,7 +264,10 @@ parse JSON (fail -> `(False, idx)`), require a dict, require
 otherwise (legacy pre-3.0.0 records) - and compare to `this_hash`. Blank
 lines are tolerated and do not advance `idx`. Returns `(True, -1)` for an
 intact or absent file. Callers: `cmd_audit()` (the `verify` subcommand),
-`modules/health.py`. The legacy branch is a security hole - see Findings.
+`modules/health.py`. A legacy record after the first
+keyed one fails. While the process that wrote the log is running, the chain must also
+end at the last record it wrote. `verify_rotated()` runs the same check on every
+rotated segment.
 
 ### AuditLog.count() -> int
 
@@ -277,8 +277,7 @@ Non-blank line count, no lock, `0` on any read error. Callers: `cmd_stats()`,
 ## Implementation walk
 
 - Lines 1-36 (docstring): design goals, threat model, the tail-truncation
-  concession, legacy compatibility, wire-up note. One inaccuracy ("append-
-  binary mode") - see Findings.
+  concession, legacy compatibility, wire-up note.
 - Lines 38-55 (imports, constants): `_GENESIS_HASH` = 64 zeros,
   `_RECORD_VERSION` = 2, `_MAX_BYTES` = 5 MiB.
 - Lines 58-104 (pure helpers): timestamp, stable args serialization,
@@ -307,40 +306,8 @@ Every block is reachable and pulls weight; nothing dead found.
 
 ## Findings
 
-- **Defect** - `audit_log.py - AuditLog.verify()`: the legacy fallback is a
-  downgrade-forgery hole. Any record lacking `v == 2` is verified with
-  *unkeyed* SHA-256 at *any* chain position, so an attacker with write access
-  to `audit.log` alone (no key needed - the algorithm is in this file) can
-  truncate the chain at any record k and append forged legacy-format records
-  whose SHA chain links from record k-1's `this_hash`; `verify()` reports the
-  chain intact. This contradicts the module docstring's claim that "Editing,
-  reordering, or deleting any non-tail record IS caught" and reduces the
-  effective tamper-evidence to that of the pre-3.0.0 scheme. A fix would
-  accept legacy records only before the first v2 record (a chain, once
-  upgraded, never downgrades), or gate legacy acceptance behind a flag.
-- **Questionable** - `audit_log.py - AuditLog._rotate_if_oversize()`: the
-  rotation stamp has one-second granularity and `Path.rename()` silently
-  replaces an existing destination on POSIX, so two rotations within the same
-  second would destroy the first rotated segment. Reaching 5 MiB of records
-  twice in one second is implausible under the capped auth-flood path, but
-  the failure is silent forensic loss.
-- **Questionable** - `audit_log.py - AuditLog.record()`: no `os.fsync()`;
-  durability stops at the kernel page cache, so a power loss can drop the
-  most recent records - including a `restart`/`shutdown` record written
-  moments before the process exits, the exact records the callers take care
-  to write early (`cmd_restart()`, `cmd_shutdown()` comments).
-- **Questionable** - `audit_log.py - AuditLog.verify()` +
-  `admin_cmds.py - cmd_audit()`: `verify` and every read path examine only
-  the live `audit.log`; rotated segments are never verified or displayed, so
-  `.audit verify` reports "intact" even if a rotated segment was tampered
-  with or deleted.
-- **Doc-drift** - `admin_cmds.py - cmd_auth()` comment (admin_cmds.py:270):
-  "record() writes and fsyncs" - `record()` never calls fsync.
-- **Doc-drift** - `audit_log.py` module docstring: "opens the file in
-  append-binary mode" - `record()` opens in text mode (`"a"`,
-  `encoding="utf-8"`); only the create-path `os.open` uses raw flags, also
-  wrapped in a text-mode `fdopen`.
+- **Questionable** - `admin_cmds.py - cmd_audit()` reads only the live
+  `audit.log`. Rotated segments are checked by `verify_rotated()`, which
+  `.health` calls, but a segment that was deleted leaves nothing to check.
 - **Test-gap** - `tests/test_audit_log.py`: no multi-thread `record()` test,
-  although in-process thread safety is a documented guarantee of the class;
-  no test pinning the (absent) fsync behavior either way; no test covering
-  the rotation same-second rename collision.
+  although in-process thread safety is a documented guarantee of the class.

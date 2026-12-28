@@ -125,11 +125,6 @@ Nothing retries; there is nothing to retry.
 
 ## Findings
 
-- questionable | calc.py - _calc() | Scientific notation is silently
-  reinterpreted as implicit multiplication with Euler's constant: `.cc 1e10`
-  returns `27.182818` (`1*e*10`), not `10000000000`; the implicit-mul regexes
-  fire before `ast.parse` ever sees the literal. Verified by direct call. No
-  test covers scientific notation.
 - test-gap | tests/test_calc.py | No test pins the nested-pow amplification
   guard (`(2**9999)**9999`) or the depth cap, the two most security-relevant
   bounds after the factorial/exponent caps that are tested.

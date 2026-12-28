@@ -162,12 +162,9 @@ Field rules:
   observation when they are absent, which is the only correct source. See
   [the single-source rule](providers.md#the-single-source-rule).
 - **Beware truthiness guards.** `if value:` drops a legitimate `0`. Use
-  `if value is not None:`. Verified live instances of this bug exist in `nws`
-  (pressure), `worldweatheronline` (visibility), `weatherbit` (high/low) and
-  `tomorrowio` (weather code). Do not add another.
+  `if value is not None:`.
 - **Every upstream string is hostile.** Text fields reach an IRC line. Do not
-  pass raw HTML through; `gdacs` prefers an HTML description field and that is a
-  known defect, not a pattern to copy.
+  pass raw HTML through.
 
 ### Units
 
@@ -194,12 +191,10 @@ Time strings in `HourlyEntry.time`, `AstronomyResult.sunrise` and similar fields
 are rendered to the user verbatim. They must be **local to the queried
 location**, not UTC and not the bot host's zone.
 
-This is the most common latent defect in the existing providers. Verified
-instances: `metno/hourly.py` parses the ISO timestamp into a UTC-aware datetime
-and formats it directly, so its hour labels are UTC while every neighbouring
-provider's are location-local. `currentuvindex` treats "today" as the UTC day,
-so today's peak UV is wrong for users at a large offset. `sunrisesunset` sends
-neither a timezone nor a date parameter while presenting the times as local.
+Use `clock_label()` from `weather_providers/base.py` for an hour label: pass the
+place's UTC offset when the provider reports one, otherwise the label ends in `UTC`.
+Use `solar_date()` for "today" at a longitude when no offset is known. Never use the
+bot host's own clock or date.
 
 The correct pattern is `weather_providers/openmeteo/hourly.py`: request
 `timezone=auto` from the upstream, read back the `utc_offset_seconds` the
@@ -476,10 +471,8 @@ method can never be judged empty, so a hollow result counts as success, ends the
 chain, records a health success, and the user sees a row of `N/A` while
 lower-ranked providers that had the data are never tried.
 
-This is not hypothetical. Eleven of the thirteen existing result types lack
-`is_empty()` and the consequences are documented at
-[providers - dispatcher fallback defect](providers.md#known-defect-fallback-is-disabled-for-11-of-14-capabilities),
-including suppressed severe-weather alerts. Do not add a twelfth.
+A test fails if a new result type has no `is_empty()`. When the provider works but does
+not cover the place, raise `NoData` instead, so that it is not counted as a failure.
 
 `is_empty()` returns `True` when the result carries no usable payload. Define
 "usable" as the field the formatter cannot render a meaningful line without:
@@ -496,12 +489,9 @@ class MyResult:
         return self.value is None
 ```
 
-One deliberate exception exists and it is worth understanding before you copy
-the pattern blindly: `AlertsResult` with zero alerts is a *valid* answer ("no
-active alerts"), not an empty one, so its `is_empty()` would have to be
-something other than "the list is empty". That nuance is why the method was
-never added, and why the defect above exists. Resolve the semantics for your
-type explicitly rather than omitting the method.
+Two types have none on purpose. `AlertsResult` with zero alerts and `WildfireResult`
+with zero fires are valid answers, not missing ones. For your own type, decide what an
+empty answer means rather than omitting the method.
 
 ## Testing conventions
 
@@ -649,8 +639,8 @@ async def fetch(key: str, lat: float, lon: float, location: str) -> UVResult:
 ```
 
 `tz=local` is what makes "today" the location's day rather than the UTC day.
-Without it, `peak_today` is wrong for users at a large offset, which is a live
-defect in `currentuvindex`.
+Without it, `peak_today` is wrong for users at a large offset, so
+`currentuvindex` uses `solar_date()`.
 
 ### `weather_providers/example_api/__init__.py`
 

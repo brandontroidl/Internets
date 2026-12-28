@@ -57,7 +57,7 @@ Ordered by what breaks if you get them wrong.
 | `sender.py` | Every outbound byte. Line splitting, flood control, and credential scrubbing for logs. |
 | `modules/_netsafe.py` | The SSRF defense for user-influenceable URLs. Used by `probe`, `urls`, `linktitle`, and the article readers. |
 | `modules/base.py` | The module contract itself, plus `fetch_json` size caps, `strip_ctrl` sanitation, and `cred` credential loading. |
-| `weather_providers/_dispatch.py` | Provider selection, fallback, and the chain budget. One conditional in here currently disables fallback for most capabilities (see open defects). |
+| `weather_providers/_dispatch.py` | Provider selection, fallback, and the chain budget. |
 
 ## High-risk code paths
 
@@ -128,18 +128,13 @@ carries the threat model and the limits; this is the map.
 | --- | --- | --- |
 | Untrusted IRC user to bot | `internets.py - IRCBot._dispatch()`: shadow-ban drop, PM-only gate, flood and channel limiters, 400-char arg cap, 50-task cap, 60s timeout | Closed (drop or refuse) |
 | Unauthenticated to admin | `is_admin()` hostmask re-check, `_require_admin()` | Closed (deny on unknown) |
-| Process to credential | `secret_store.get()` with `perms_ok()` at exactly 0600 | Closed (returns default) |
+| Process to credential | `secret_store.get()` with `perms_ok()`: no group or other access | Closed (returns default) |
 | Bot to network, plaintext link | `internets.py - IRCBot._tls_or_refuse()` | Closed (CRITICAL log, no send) |
 | User-supplied URL to outbound request | `modules/_netsafe.py - safe_open()` with DNS pinning, revalidated per redirect hop | Closed (refuse) |
 | Untrusted text to IRC line | `modules/base.py - strip_ctrl()` then `sender.py` transport-byte strip | Closed (strip) |
 | Untrusted text to log | `botlog.py - _SafeFormatter` | Closed (strip) |
 | Local operator to bot | None; the console is unauthenticated by design | Open (physical access is the boundary) |
 | Metrics exporter to network | `metrics.py - expose()` refuses unspecified bind addresses | Closed (refuse) |
-
-Two known inconsistencies in this table are recorded in the open defects
-section: `modules/base.py - resolve_public()` and `modules/_netsafe.py -
-ip_is_blocked()` disagree about IPv6 site-local, and `audit_log.py - verify()`
-accepts a weaker scheme than `record()` writes.
 
 ## External dependencies
 
@@ -158,8 +153,7 @@ Version floors are security floors, annotated inline in `requirements.txt` and
 `pyproject.toml` with the advisory each closes. `requirements.lock` is the
 hash-pinned install used by CI and must be regenerated on Python 3.10 via
 `scripts/regen-lockfile.sh`, because resolving on a newer interpreter omits
-marker-gated backports that older legs need. That is currently broken; see open
-defects.
+marker-gated backports that older legs need.
 
 The upstream service dependencies are a different surface: 32 weather providers
 plus roughly forty module APIs. [integrations](integrations.md) enumerates them
@@ -171,8 +165,8 @@ most capabilities).
 
 ## Secrets inventory
 
-`secret_store.KNOWN_SECRETS` holds 50 names.
-`secret_store.CONFIG_LOCATIONS` maps 40 of them to a `(section, key)` pair for
+`secret_store.KNOWN_SECRETS` holds 51 names.
+`secret_store.CONFIG_LOCATIONS` maps 41 of them to a `(section, key)` pair for
 the `migrate` command.
 
 | Group | Count | Notes |
@@ -180,7 +174,7 @@ the `migrate` command.
 | IRC authentication | 4 | `nickserv_password`, `sasl_password`, `server_password`, `oper_password` |
 | Contact identifier | 1 | `weather_user_agent`; PII, sent in every outbound User-Agent |
 | Weather provider keys | 25 | Includes the four `weatherkit_*` values and the two `meteomatics_*` values |
-| Module API keys | 20 | `omdb_key`, `lastfm_key`, `youtube_key`, three stock providers, `steam_key`, two `twitch_*`, `brave_key`, `abuseipdb_key`, `anthropic_api_key`, eight chatbot provider keys |
+| Module API keys | 21 | `omdb_key`, `lastfm_key`, `youtube_key`, three stock providers, `steam_key`, two `twitch_*`, `brave_key`, `abuseipdb_key`, `nasa_api_key`, `anthropic_api_key`, eight chatbot provider keys |
 
 Operating rules that are not negotiable. Outbound credentials are stored
 reversibly because the bot must send the literal value on the wire; hashing them
@@ -219,9 +213,8 @@ preference.
   live, which is conservative and correct on shared storage.
 - **The filesystem honors POSIX modes.** The 0600 enforcement is skipped on
   Windows, where the code relies on filesystem ACLs instead.
-- **`os.replace` is atomic.** True on POSIX, best-effort on NTFS. The durability
-  story stops there: no writer in this repo calls `os.fsync`, so a power loss
-  can lose the last write even though it will never see a torn file.
+- **`os.replace` is atomic.** True on POSIX, best-effort on NTFS. Every
+  writer calls `os.fsync` first.
 - **Restart is a full process replacement.** `.restart` uses `os.execv`, which
   preserves the PID, which is why the restart path must release the process lock
   before exec or the new image sees its own old PID as a live holder.
@@ -278,10 +271,10 @@ quarantine files, rotated audit segments, or rotated logs.
 (config reload failure, bad hash prefix) return before the clear, so a config
 syntax error leaves existing sessions authenticated.
 
-A **failed** `.reload` leaves the module unloaded. `reload_module()` unloads and
-then loads, so a syntax error introduced while editing deregisters the module's
-commands with nothing to restore them. `.reloadall` does this for every name in
-its `FAILED:` list. Two related loader hazards: `setup(bot)` runs before the
+A failed `.reload` keeps the running version. The file is imported before anything is
+unloaded, and if the new version then fails to start, the old one is put back; the
+reply says which.
+Two related loader hazards: `setup(bot)` runs before the
 command-conflict check, so a module's side effects fire even on a load that is
 then rejected, and `on_load()` runs before registration with no `on_unload()` on
 the raise path, so a failure there leaks whatever it acquired.
@@ -301,9 +294,8 @@ credentials are import-time constants and need a restart.
 
 ### Verifying the audit chain
 
-`.audit verify` walks the chain and reports the first broken index. Note that it
-reads only the current segment, not rotated ones, and that the legacy-record
-fallback described under open defects weakens what a clean result proves.
+`.audit verify` walks the chain and reports the first broken index. It
+reads only the current segment; `.health` also checks rotated ones.
 
 ### Backup set
 
@@ -434,8 +426,8 @@ and nothing else. Do not read it as repo-wide coverage and do not "improve" it
 by including the omitted paths without reading the comment in `pyproject.toml`
 first.
 
-Known gaps, so you do not mistake green for covered: roughly 44 of the modules
-have no behavioral test, there is no end-to-end dispatch test (`test_dispatcher.py`
+Known gaps, so you do not mistake green for covered: about 40 of the modules
+have little or no behavioral test, there is no end-to-end dispatch test (`test_dispatcher.py`
 tests the weather dispatcher, not command dispatch), `console.py` has no test
 file, and `pyproject.toml` sets `asyncio_mode = "auto"` while the suite's own
 convention is manual event loops. [testing](testing.md) has the full inventory
@@ -468,7 +460,7 @@ exporter, which is off by default and refuses to bind a non-loopback address.
 | --- | --- | --- |
 | A command | [writing-modules](writing-modules.md) | One file under `modules/`, plus `autoload` |
 | A weather source | [writing-providers](writing-providers.md) | Five places; see the coordinated-updates section above |
-| A metric | `metrics.py - registry` | Register it, then increment at the call site. Six of the ten current metrics have no call site at all. |
+| A metric | `metrics.py - registry` | Register it, then increment at the call site. For a value that can be read on demand, add it to `IRCBot._collect_metrics()` instead. |
 | A log subsystem | `botlog.py - DebugFilter` | Name the logger under the `internets.` hierarchy and it becomes addressable by `.debug <name>` |
 | An audit action | `admin_cmds.py - _audit()` | Call it after the action succeeds, never before |
 
@@ -478,70 +470,7 @@ class auto-discovery in the module loader (`setup(bot)` is the only entry
 point), and no configuration mechanism for the timing constants (keepalive,
 backoff, command timeout, dispatch budget are all hardcoded).
 
-## Open defects, prioritized
+## Open defects
 
-Every entry below is verified against source and unfixed. Full evidence, the
-reproduction, and the shape a fix would take are in
-[known-issues](known-issues.md), numbered as cited here. This section exists to
-give the priority order and the one-line impact, not to repeat the catalogue.
-
-None of these is a documentation problem. Each changes runtime behavior and
-belongs to whoever owns the project.
-
-### Fix before anything else
-
-| # | Symbol | Impact |
-| --- | --- | --- |
-| 1 | `modules/stocks.py - _try_providers()` | A network outage prints every configured finance API key to the channel; `redact_secrets` is log-only and does not scrub PRIVMSG |
-| 2 | `weather_providers/_dispatch.py - Dispatcher.dispatch()` | Fallback is dead for 11 of 13 result types, so a hollow result ends the chain; severe weather alerts are silently suppressed when Tomorrow.io 401s |
-| 3 | `modules/mathx.py - MathxModule.cmd_isprime()` | Any user can stop the whole process with one pasted semiprime; the primality test runs on the event loop with an unbounded fallback |
-| 4 | `config.ini.example` `[bot] autoload` | The shipped template collects user data and omits `privacy`, so a verbatim deployment has no right-to-erasure command at all |
-| 5 | `audit_log.py - AuditLog.verify()` | A writer to `audit.log` can rewrite the chain as legacy records and have verification report it intact |
-
-Items 1 through 3 are user-facing and reachable today. Item 4 is a compliance
-exposure that costs one line of config to close. Item 5 gates the value of the
-audit log.
-
-### Fix soon
-
-| # | Symbol | Impact |
-| --- | --- | --- |
-| 6 | `requirements.lock` vs `scripts/regen-lockfile.sh` | CI red on `main` since 2026-08-13; the lock was resolved on 3.14 so every leg below 3.13 fails its hash-pinned install |
-| 7 | `botlog.py` warning vs `secret_store.py - perms_ok()` | The bot advises `chmod 640`, which its own fail-closed 0600 check then rejects, leaving the deployment silently keyless |
-| 8 | `weather_providers/noaa_coops/tides.py - fetch()` | `.tides` reports the day's first high and low with no time filter, so it is wrong for most of the day |
-| 9 | `modules/health.py - HealthModule.COMMANDS` | The module's public `.uptime` is shadowed by the core admin one and can never run, while help still advertises it |
-| 10 | `modules/health.py - HealthModule.cmd_health()` | Two store counters print `?` permanently because the field names do not match |
-| 11 | `weather_providers/purpleair/_codes.py - epa_correct()` | EPA correction coefficients are applied to the wrong PM2.5 variant, worst during smoke episodes |
-| 12 | `internets.py - _save_shadow_bans()` and two modules | Shared dicts are serialized in a worker thread with no lock, so a concurrent mutation silently skips the save; no writer anywhere calls `os.fsync` |
-
-### Carried, lower severity
-
-Item 13 in [known-issues](known-issues.md) holds the rest. The ones most likely
-to cost a maintainer time:
-
-- `.forgetme` cannot reach the application log, where `modules/linktitle.py` and
-  `modules/location.py - cmd_regloc()` write per-channel URL and location data.
-- `base.py - resolve_public()` and `modules/_netsafe.py - ip_is_blocked()`
-  disagree on IPv6 site-local, so which guard a module uses changes what is
-  reachable.
-- `_dispatch.py - DEFAULT_RELIABILITY` ranks two providers for capabilities they
-  do not implement and omits one from a capability it does; the test that should
-  catch this registers no keyed providers.
-- Six of the ten default metrics have no update call site and read as constant
-  zero. Do not build a dashboard on them.
-- `config.py - reload_config()` skips import-time validation, so a `.rehash` can
-  install the empty `command_prefix` the startup guard exists to prevent.
-- `config.ini.example` cannot configure much of what the code reads: several
-  state-file keys and nine per-module sections are absent.
-- Timezone labelling is inconsistent across providers, and providers disagree on
-  whether no-coverage is an exception or a `None`. `nws/_scope.py` is the
-  reference implementation for the latter.
-
-### Test gaps that let these through
-
-Recorded at the end of [known-issues](known-issues.md). The four that matter:
-there is no end-to-end dispatch test, `console.py` has no test file, 44 of the
-80 files under `modules/` have no behavioral test, and
-`tests/test_physcalc.py - TestRc.test_five_band` asserts a miscalculated result,
-locking a defect in as expected behavior. Fixing `modules/physcalc.py` therefore
-requires changing that test in the same commit.
+The prioritized list that stood here was worked through on 2026-12-27.
+[known-issues](known-issues.md) records what was fixed and what is still open.

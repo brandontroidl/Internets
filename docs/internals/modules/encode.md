@@ -99,9 +99,5 @@ for `.unicode`: the character `!` (U+0021) cannot be looked up. See Findings.
   `.entropy` scale labels "weak"; a Diceware-size list (7776 words) would give
   about 64 bits at the same length. The character-mode default (16 chars, about
   98 bits) is fine.
-- questionable | encode.py - _b32() | Auto-decode of alphabet-valid input can
-  yield pure control bytes that are valid UTF-8 (e.g. `.b32 AAAAAAAA` decodes
-  to five NULs), which `strip_ctrl()` then erases, sending an empty reply
-  instead of either output or an error. Verified by direct call.
 - test-gap | tests/test_encode.py | No test covers the `!`-sentinel behavior,
-  the surrogate branch of `_unicode()`, or the control-byte b32 decode edge.
+  or the surrogate branch of `_unicode()`.

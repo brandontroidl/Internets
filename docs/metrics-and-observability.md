@@ -67,27 +67,10 @@ Only four are actually updated anywhere in the codebase:
 | `internets_dropped_messages_total` | `sender.py - _bump_dropped()`, called from the queue-overflow path |
 | `internets_audit_records_total` | `audit_log.py - AuditLog.record()`, after a successful append |
 
-> **Known defect** (`metrics.py - MetricsRegistry._register_defaults()`,
-> ledger entry "six of ten default metrics have no update call site"):
-> **`internets_provider_calls_total`, `internets_provider_quota_used`,
-> `internets_module_loaded`, `internets_provider_active`,
-> `internets_sender_queue_depth`, and `internets_authed_admins_count` are
-> never updated.** Verified by repository-wide search: no `.inc()`, `.set()`,
-> or `.dec()` call exists for any of them outside `_register_defaults()` and
-> the test suite.
->
-> A metric with no samples renders as a single unlabeled `name 0` line
-> (`render()`), so all six appear to a scraper as a healthy, idle series
-> rather than as "not instrumented". **Do not build a dashboard panel or an
-> alert rule on any of the six** - a panel reading "0 modules loaded" or
-> "0 authenticated admins" is reporting the absence of instrumentation, not
-> the state of the bot. This is built-but-not-wired code, not a
-> configuration problem, and no config setting turns it on.
->
-> The underlying data exists elsewhere and is reachable today: sender queue
-> depth and authenticated admin count via `.stats` and `.health`, provider
-> call and quota accounting via `weather_providers.provider_status()` (which
-> `.health` renders), and the loaded-module list via `.modules`.
+Counters are updated where the event happens. Gauges are read when Prometheus asks:
+`internets.py - IRCBot._collect_metrics()` is registered with
+`MetricsRegistry.add_collector()` and sets them just before each render, so they are
+never stale.
 
 ## Enabling the exporter
 
@@ -109,7 +92,7 @@ with a reverse proxy for off-host scraping.
 
 ## The exporter
 
-- A stdlib `http.server.HTTPServer` on a daemon thread named `metrics-http`.
+- A stdlib `http.server.ThreadingHTTPServer` on a daemon thread named `metrics-http`.
 - The nested handler serves only `GET /metrics`. The query string is
   stripped before comparison, so `/metrics?x=y` works; every other path
   returns 404 with the body `not found\n`.
@@ -149,21 +132,8 @@ literal appears only as a rejected value, never as a bind target.
 
 ### Known exporter limitations
 
-> **Known issue** (`metrics.py - MetricsRegistry.expose()`): the server is
-> the plain single-threaded `HTTPServer`, not `ThreadingHTTPServer`, and no
-> socket timeout is set. One scrape is handled at a time, and a stalled
-> client connection blocks every subsequent scrape indefinitely. The loopback
-> default limits who can do this. A scrape timeout on the Prometheus side
-> does not release the server-side connection.
-
-> **Known issue** (`metrics.py - MetricsRegistry.render()`): `help_text` is
-> emitted unescaped. Every current help string is a static literal, so this
-> is latent, but a newline in a help string passed through the public
-> `counter()` / `gauge()` API would corrupt the exposition output. Label
-> *values* are escaped per exposition rules (backslash, double quote,
-> newline) and label and metric *names* are allowlisted by regex, so
-> attacker-influenced values such as a command name cannot break the line
-> format.
+Each request gets its own thread, and a client that sends nothing is dropped after
+10 seconds.
 
 ## Failure isolation
 
@@ -208,15 +178,6 @@ uptime, module list with `is_configured()` badges, weather provider status
 dirty flags, geocode cache statistics, authenticated admin count, audit chain
 integrity, and the bot's private counters.
 
-> **Known defect** (`modules/health.py - cmd_health()`): the store block
-> reads `_dirty_locations` and `_dirty_channels`, but `store.Store` defines
-> `_dirty_locs` and `_dirty_chans`. The `getattr` default means those two
-> fields print `?` permanently while looking wired. Only `_dirty_users` is
-> real.
-
-Note also that `.uptime` measures from the health module's own load time, not
-from process start, so a `.reload health` resets it.
-
 ### The private counter dict
 
 `internets.py - IRCBot._metrics` is a plain `dict[str, int]` holding
@@ -236,13 +197,12 @@ bumped in the same place.
 | `rate(internets_reconnects_total[15m])` above baseline | exporter | link instability or a rejected registration; correlate with `internets.conn` and `internets.sasl` logs |
 | `increase(internets_dropped_messages_total[5m]) > 0` | exporter | the outbound queue overflowed, so users are silently not receiving replies |
 | absence of `internets_commands_total` samples | exporter | the process is up and scrapeable but dispatching nothing |
-| `up == 0` for the scrape target | Prometheus | process down, or the single-threaded exporter wedged by a stalled client |
+| `up == 0` for the scrape target | Prometheus | process down or unreachable |
 | audit chain not intact | `.health`, `.audit verify` | tamper evidence, subject to the verification limits in [logging-and-auditing](logging-and-auditing.md) |
 | `event=metrics_start_failed` | log | the exporter never started; every other metric-based alert is now vacuous |
 
 ### Not worth alerting on
 
-- Any of the six unwired series. They are constant zero by construction.
 - Absolute counter values across a restart. Nothing is persisted, so every
   total resets; alert on rates and on `increase()` over a window, never on a
   raw total crossing a threshold.

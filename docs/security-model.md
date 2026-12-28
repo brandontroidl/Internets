@@ -38,8 +38,7 @@ Explicitly out of scope, with no mitigation in the codebase:
 
 - Cross-process concurrency on any state file. `audit_log.AuditLog` uses a
   `threading.Lock` and no `flock`; two bot processes sharing a directory will
-  interleave writes. `process_lock.ProcessLock` is the intended prevention, and
-  its stale-PID reclaim is itself not atomic (see [process_lock internals](internals/process_lock.md)).
+  interleave writes. `process_lock.ProcessLock` prevents that.
 - Tail truncation of the audit log by an actor holding both the log and its key.
   Detecting that requires an external append-only sink, which does not exist here.
 - Traffic analysis, IRC server compromise, and anything requiring a second host.
@@ -59,7 +58,7 @@ digraph boundaries {
     cfgf  [label="config.ini 0600\n[secrets]"];
     state [label="state JSON\nlocations/channels/users"];
     audit [label="audit.log 0600\n+ audit.log.key 0600"];
-    blog  [label="internets.log\numask default"];
+    blog  [label="internets.log 0600"];
   }
 
   ircd  [label="IRC server\nTLS 1.3", shape=ellipse];
@@ -204,11 +203,7 @@ Three module commands gate on `is_admin()` directly rather than through the
 core table:
 
 - `channels.cmd_users` - admin only, because the output is per-nick hostmask PII.
-- `health.cmd_health` - admin only; its refusal message points non-admins at
-  `.uptime`, which is itself admin-gated. `health` also registers a public
-  `uptime`, but `_dispatch()` resolves `_CORE` first, so that registration is
-  permanently unreachable while `health.help_lines()` still advertises it. It
-  is the only shadowed command name in the whole command set.
+- `health.cmd_health` - admin only.
 - `weather.cmd_providers` - admin only; exposes which provider keys are live.
 
 `channels.cmd_users` is admin-gated in code but advertised as public in its help
@@ -259,7 +254,7 @@ parsed from the services reply. A match approves the join or part.
 This inherits the network's services as an identity provider. It is only as
 strong as the IRC network's NickServ, and it depends on parsing a human-readable
 services NOTICE with a regular expression. Overlapping verifications inside the
-15-second window can misattribute a founder (recorded in the ledger). A `.join`
+15-second window can misattribute a founder (a limit of the protocol). A `.join`
 by a founder is not audit-logged; only admin actions are.
 
 ## 5. Secrets
@@ -278,7 +273,7 @@ being sent upstream as a credential. `config.py._secret_or_cfg()` and
 `modules/base.py - cred()` layer a legacy fallback under this: if the store has
 nothing, they read the old plaintext `(section, key)` location in `config.ini`.
 
-`KNOWN_SECRETS` holds 50 canonical names. Membership is what makes a name
+`KNOWN_SECRETS` holds 51 canonical names. Membership is what makes a name
 visible to `secret_store list`, `status`, and `migrate`. See
 [the configuration reference](configuration.md#secret-inventory) for the full
 inventory and [secret_store internals](internals/secret_store.md) for the file
@@ -385,10 +380,7 @@ URL is fetched (`probe`, `scinews`):
 - Every redirect hop is re-parsed, re-validated, and re-pinned. The hop limit is
   5; `Location`-less redirects and non-`http(s)` schemes raise `SSRFBlocked`.
 
-The divergence is real and is a known defect: `resolve_public()` does **not**
-test `is_site_local`, so `fec0::/10` passes the prober guard and is blocked by
-the netsafe guard. Verified by direct call. See
-[section 12](#12-known-limitations).
+`resolve_public()` calls `ip_is_blocked()`, so both guards refuse the same addresses.
 
 The DNS pin is a module-level monkeypatch of `socket.getaddrinfo`, installed
 once at import and a no-op unless the calling thread has set a pin. It affects
@@ -443,8 +435,7 @@ limiter.
 Individual modules gate on `rate_limited()` inconsistently. Several gate after
 emitting their usage line, so empty-argument spam bypasses the limiter;
 `bofh`, `dice`, and every `privacy` command skip the gate entirely. This is
-recorded across several ledger entries and is a real availability weakness, not
-a style nit.
+an availability weakness, not a style nit.
 
 ### External data echoed to IRC
 
@@ -505,10 +496,8 @@ leak: **`redact_secrets` is log-only**. It is not applied to PRIVMSG
 construction, so any module that interpolates an exception string into a channel
 reply bypasses it entirely.
 
-The main log (`internets.log`) is created by `logging.handlers.RotatingFileHandler`
-with no mode enforcement, so it lands at the process umask, typically 0644,
-while `config.ini` and `audit.log` are held at 0600. That log contains PII (see
-[section 12](#12-known-limitations)).
+The main log (`internets.log`) and its rotated copies are 0600, like `config.ini` and
+`audit.log`. It records commands with nick and host.
 
 ## 9. Audit integrity
 
@@ -541,15 +530,9 @@ first broken record. `.audit verify` surfaces this to an admin.
 
 These are properties of the current implementation, confirmed against source.
 
-**Legacy downgrade.** `verify()` chooses the hash scheme from the record's own
-`v` field. A record written without `v` is verified with keyless SHA-256, which
-anyone can compute. An attacker with write access to `audit.log` can therefore
-rewrite the chain from any position by emitting legacy-form records, and
-`verify()` reports the chain intact. The self-declared version field is the
-authorization for its own verification scheme. Severity depends on where the
-HMAC key sits relative to the log; both are 0600 in the same directory by
-default, so an actor who can write one can generally read the other anyway - but
-the downgrade removes even the requirement to read the key.
+**Legacy records.** Records written before 3.0.0 carry no `v` and are checked with
+keyless SHA-256. They are accepted only before the first keyed record, so a keyed log
+cannot be rewritten as a keyless one.
 
 **Rotated segments are never verified.** `_rotate_if_oversize()` renames the log
 to `audit.log.<UTC timestamp>` once it exceeds 5 MB and starts a fresh chain
@@ -558,10 +541,7 @@ opens a rotated segment. The rotation stamp has one-second granularity and the
 rename overwrites silently, so two rotations inside the same second destroy a
 segment.
 
-**No durability.** `record()` writes with a buffered text-mode append and does
-not call `os.fsync`. A comment in `admin_cmds.py - AdminCommandsMixin.cmd_auth()`
-states that `record()` fsyncs; that comment is stale. The module docstring's "append-binary mode" is also
-wrong - `record()` opens text mode `"a"` for the non-creation path.
+**Durability.** `record()` syncs each record to disk before it returns.
 
 **Tail truncation is undetectable** from the file alone, as the module docstring
 correctly states. Editing, reordering, or deleting any non-tail record is
@@ -580,9 +560,9 @@ Detail in [audit_log internals](internals/audit_log.md).
 | `audit.log` | 0600 | `os.open` at creation, `chmod` after every write | Best-effort, warning only |
 | `audit.log.key` | 0600 | `os.open` at creation | Best-effort |
 | `locations.json`, `channels.json`, `users.json` | 0600 | `chmod` on the temp file before `os.replace` | Warning only |
-| `*.json.bak` | umask | Not enforced | PII may be world-readable |
-| `internets.log` | umask | Not enforced | Contains PII, typically 0644 |
-| Module state JSON (`seen`, `tells`, `notes`, `reminders`, `steamids`, `shadow_bans`) | umask | Not enforced | No checksum, no quarantine |
+| `*.json.bak` | 0600 | Written through a 0600 temp file | Warning only |
+| `internets.log`, `.1`-`.3` | 0600 | At open and at rotation | Logging starts even if `chmod` is refused |
+| Module state JSON (`seen`, `tells`, `notes`, `reminders`, `steamids`, `shadow_bans`) | 0600 | `mkstemp` | No checksum; a damaged file is kept as `*.corrupt.*` |
 
 `store.Store` is the only persistence layer with an integrity envelope. Its v2
 format wraps the payload as `{schema, checksum, data}` with a SHA-256 over the
@@ -595,8 +575,7 @@ flush.
 
 Writes are atomic: `mkstemp` in the same directory, chmod 0600 on the temp file
 before the rename, one-deep `.bak` copy of the previous good file, then
-`os.replace`. The `.bak` is written with `write_bytes` and never chmod'd, so its
-first creation takes the umask.
+`os.replace`. The `.bak` is 0600 too.
 
 The six module-owned JSON stores have none of this. A corrupt file is loaded as
 empty, logged as a warning, and overwritten on the next save. For
@@ -626,86 +605,28 @@ instances from sharing the state files.
 - Workflow permissions default to `contents: read`; jobs elevate only where a
   SARIF upload requires `security-events: write`.
 
-Known drift at the time of writing: `requirements.lock` carries a header saying
-it was compiled with Python 3.14, which violates the resolve-on-3.10 contract in
-`scripts/regen-lockfile.sh`, and the CI Tests workflow has been red on `main`
-since 2026-08-13 as a result. Separately, this machine's installed bcrypt is a
-major version behind the one `requirements.lock` pins, which matters because the
-two differ in how they treat an over-long password: the pinned major raises,
-the installed one truncated. Verify with `pip show bcrypt` against the lockfile
-before trusting a local bcrypt test result. Neither is a documentation fix; both
-are recorded in [known issues](known-issues.md).
+`requirements.lock` is resolved on Python 3.10 with `scripts/regen-lockfile.sh`
+and audited by the Security workflow. bcrypt before 5.0 truncates an over-long
+password where 5.0 raises, so check `pip show bcrypt` against the lock before
+trusting a local bcrypt test result.
 
 ## 12. Known limitations
 
-These are verified defects and accepted gaps, stated without qualification. None
-of them is theoretical; each was confirmed against source or reproduced.
+These are accepted gaps, stated without qualification.
 
-### API keys can be published to a channel
+### The audit log and its key share a host
 
-`modules/stocks.py - _try_providers()` builds its failure reply by appending
-`str(exception)` for each provider that failed:
+Someone who can read `audit.log.key` as well as write `audit.log` can rebuild the
+chain. The running bot would notice, because it remembers its last record, but a
+restarted one would not. A deleted rotated segment is not noticed either.
 
-```python
-errors.append(f"{name}: {e}")
-...
-return f"all providers failed for '{symbol}' ({'; '.join(errors)})"
-```
+### Erasure does not reach logs and backups
 
-`urllib3` transport exceptions embed the full request URL, including the
-`token=` or `apikey=` query parameter. A network outage while finance keys are
-configured therefore publishes every configured finance API key to the channel
-that ran `.stock`. Reproduced empirically. `redact_secrets` does not help,
-because it is applied to the log path only and never to a composed PRIVMSG.
-
-The same URL-bearing exception pattern appears in `log.warning` calls in
-`imdb`, `lastfm`, `youtube`, `steam`, and `twitch`. Those are log-only and
-lower severity, but the same class.
-
-A correct pattern already exists in-repo: `weather_providers/pirateweather/_codes.py
-- safe_get_json()` redacts the key before the exception escapes.
-
-### `.isprime` is an any-user denial of service
-
-`modules/mathx.py - cmd_isprime()` calls `_isprime()` synchronously on the event
-loop. Composites surviving 2^20 trial division fall into an unbounded Pollard
-rho. A pasted 100-digit semiprime hangs the entire bot - not just that command,
-the whole process, including admin commands. The sibling `cmd_bignum` uses
-`asyncio.to_thread` and does not have this problem. The 60-second `_run_cmd`
-timeout does not help: it cancels an await, and this handler never yields.
-
-### The audit chain can be downgraded
-
-Described in [section 9](#9-audit-integrity). An actor with write access to
-`audit.log` can rewrite history from any point using legacy-form records and
-have `verify()` report the chain intact, without needing the HMAC key. Rotated
-segments are never verified at all, and no writer in this repository calls
-`os.fsync` - verified: `os.fsync` appears nowhere in the source tree, so an
-audit record acknowledged to an admin may not have reached disk when the host
-loses power.
-
-### Privacy leaks into the unprotected bot log
-
-Two modules write user data at INFO into `internets.log`, which is created at
-umask default rather than 0600:
-
-- `modules/linktitle.py` logs every announced and every skipped URL together
-  with the channel it appeared in. That is a per-channel record of what the
-  channel's users are browsing. The nick is not logged.
-- `modules/location.py - cmd_regloc()` logs `regloc <nick> -> <location>`,
-  a direct nick-to-location pair.
-
-Neither is reachable by `.forgetme`. `privacy.cmd_forgetme` purges the store's
-locations, opt-out flags, and per-channel user tracking, then calls every loaded
-module's `forget()` hook - but it has no path into the log file, into rotated
-log segments, into `*.json.bak`, into `*.corrupt.*` quarantine files, or into
-rotated audit segments. Right-to-erasure is therefore incomplete by
-construction, and the residue sits in the one artifact with the weakest
-permissions.
-
-`cmd_forgetme` also clears the opt-out flag before calling `user_purge`, so an
-untracked user is told "tracking in 1 channel(s) (erased now)" when the counted
-row was the opt-out sentinel.
+`privacy.cmd_forgetme` clears the store's locations, opt-out flags and tracking, then
+calls every loaded module's `forget()`. It does not touch `internets.log` and its
+rotated copies, `*.json.bak`, `*.corrupt.*` files, or audit segments. The log is 0600
+and leaves out message text, saved locations and links, but keeps nicks, hosts and
+most command arguments.
 
 ### The two SSRF guards disagree on `fec0::/10`
 
@@ -715,15 +636,6 @@ through. The network probers use the permissive one. Verified on a live
 interpreter. `fec0::/10` is deprecated (RFC 3879) and rarely routed, which
 bounds the practical impact, but the divergence means the two guards cannot be
 reasoned about as one control.
-
-### No writer in the repository calls fsync
-
-Stated separately because it is broader than the audit log. `os.fsync` appears
-nowhere in the source tree. `store.Store._write()`, `audit_log.record()`,
-`secret_store._atomic_write_text()`, and all six module JSON stores rely on
-`os.replace` for atomicity but not on any flush for durability. `os.replace` is
-atomic with respect to a concurrent reader; it is not a commit. A power loss can
-lose acknowledged writes in every one of these paths.
 
 ### Concurrency gaps on shared mutable state
 
@@ -740,11 +652,7 @@ privilege escalation, but the shadow-ban list is a security control.
 (`0.0.0.0`, `::`, and whitespace variants) and defaults to `127.0.0.1:9779`, but
 `/metrics` has no authentication of any kind. Anything that can reach the bound
 address reads the counters. A specific non-loopback address is accepted; only
-the all-interfaces forms are refused. The exporter is single-threaded, so a
-stalled scraper blocks it.
-
-Six of the ten default metrics have no update call site and are permanently
-zero.
+the all-interfaces forms are refused.
 
 ### Other accepted gaps
 

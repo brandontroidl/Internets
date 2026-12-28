@@ -131,14 +131,6 @@ and exception paths for element/wiki/doi/isbn/so/rfc/arxiv.
 
 ## Findings
 
-- questionable | reflookup.py - `_arxiv_fetch_xml()` | The arXiv endpoint is
-  fetched over plain `http://export.arxiv.org`, the only cleartext URL in the
-  module; arXiv serves the same API over HTTPS, and cleartext allows an
-  on-path attacker to substitute the ATOM body (damage bounded by size cap,
-  defusedxml, and strip_ctrl, but the fix is one character-class cheap).
-- doc-drift | reflookup.py - module docstring | The docstring lists seven
-  commands and omits `.rtfm`, which the module registers and documents in
-  `help_lines()`.
 - questionable | reflookup.py - `_wiki_sync()` (and every `_*_sync` worker) |
   Each worker has two except blocks with identical bodies (specific-tuple then
   bare `Exception`, both log + return "lookup failed"); the first clause is

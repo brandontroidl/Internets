@@ -176,8 +176,7 @@ Everything else is on the classes above.
   materialization split - the read side must not mutate because
   `health_score` is lock-free.
 - `health_score`: score composition, cold-start interpolation, open-state
-  pinning with lazy fall-through. The `if _MIN_SAMPLES <= 0` guard is
-  defensive dead code under the current constant (see Findings).
+  pinning with lazy fall-through.
 - Breaker methods: the state machine, each transition logged with direction
   and reason.
 - `record_success` / `record_failure`: the only EMA writers; both bump
@@ -195,10 +194,6 @@ Everything else is on the classes above.
   the chain-budget and no-data tests. The window-restart arithmetic in
   `_cb_on_failure_locked` is exactly the kind of off-by-one logic a targeted
   test would pin.
-- questionable | `_health.py - ProviderHealth.health_score` | The
-  `if _MIN_SAMPLES <= 0: return live_score` branch is unreachable while
-  `_MIN_SAMPLES` is the literal 3; harmless, but it reads as if the constant
-  were configurable when nothing configures it.
 - questionable | `_health.py - HealthRegistry` | Entries are never evicted;
   arbitrary ids passed to `get()` (e.g. a typoed `force_provider` would not
   reach here, but test ids do) accumulate for process lifetime. Bounded in
