@@ -44,6 +44,9 @@ jobs:
         # Regenerate the lockfile with: scripts/regen-lockfile.sh
         # Dev extras stay unhashed because they only run on CI runners,
         # never reach production, and Dependabot still tracks their CVEs.
+        # bash, because PowerShell carries on after a failing command and the
+        # job would then fail much later with a misleading import error.
+        shell: bash
         run: |
           python -m pip install --upgrade pip
           pip install -r requirements.lock --require-hashes
@@ -116,22 +119,9 @@ jobs:
         with:
           python-version: "3.12"
 
-      - name: Check syntax (all top-level + audit_log + process_lock + metrics)
-        run: |
-          python -m py_compile \
-            internets.py \
-            sender.py \
-            store.py \
-            protocol.py \
-            hashpw.py \
-            config.py \
-            botlog.py \
-            admin_cmds.py \
-            console.py \
-            secret_store.py \
-            audit_log.py \
-            process_lock.py \
-            metrics.py
+      - name: Check syntax (all top-level modules)
+        # Globbed, not listed: a new file must not be skipped silently.
+        run: python -m py_compile ./*.py
 
       - name: Check syntax (weather_providers)
         run: |
@@ -146,6 +136,15 @@ jobs:
       # found by a reader. Neither needs the project's runtime dependencies.
       - name: Docs - every source citation resolves to a real symbol
         run: python scripts/verify-doc-citations.py
+
+      # The command reference is read off the imported modules.
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.lock --require-hashes
+
+      - name: Stage config.ini for the command-reference check
+        run: install -m 600 config.ini.example config.ini
 
       - name: Docs - command reference matches registered commands
         run: python scripts/gen-command-reference.py --check docs/command-reference.md

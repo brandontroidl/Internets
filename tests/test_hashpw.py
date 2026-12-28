@@ -380,7 +380,7 @@ class TestPasswordPolicy:
         # config.py parses argv at import time and would consume pytest's.
         # This mirrors the repo's existing source-inspection guards.
         src = (pathlib.Path(__file__).resolve().parent.parent
-               / "internets.py").read_text()
+               / "internets.py").read_text(encoding="utf-8")
         m = re.search(r"^\s*_MAX_ARG_LEN\s*=\s*(\d+)", src, re.M)
         assert m, "internets.py no longer defines _MAX_ARG_LEN"
         assert hashpw.MAX_PASSWORD_BYTES <= int(m.group(1))

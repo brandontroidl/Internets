@@ -40,15 +40,16 @@ classifiers = [
 # push.  Procedure for raising one: docs/dependencies.md.
 dependencies = [
     "requests>=2.32.3",       # CVE-2024-35195 (PoolManager verify)
+    "tzdata>=2025.2",         # zoneinfo has no data of its own on Windows
 ]
 
 [project.optional-dependencies]
-async = ["aiohttp>=3.14.3"]  # 2026 request-smuggling/parser CVEs (subsumes CVE-2024-52304 chunked-encoding floor)
+async = ["aiohttp>=3.14.4"]  # 2026 request-smuggling/parser CVEs (subsumes CVE-2024-52304 chunked-encoding floor)
 bcrypt = ["bcrypt>=4.2.0"]    # Rust-backed; current wheels
 argon2 = ["argon2-cffi>=23.1.0"]
-weatherkit = ["PyJWT>=2.13.0", "cryptography>=50.0.0"]
+weatherkit = ["PyJWT>=2.15.0", "cryptography>=50.0.0"]
 # Floors must match requirements.txt, which carries the security-floor policy.
-# PyJWT >=2.13.0 carries the 2026 PYSEC fixes (subsumes the 2.10.1
+# PyJWT >=2.15.0 carries PYSEC-2026-4140 to 4183 (subsumes the 2.10.1
 # CVE-2024-53861 JOSE header-confusion floor); cryptography >=50.0.0 carries
 # PYSEC-2026-3552 (subsumes the 48.0.1 GHSA-537c-gmf6-5ccf floor).
 # These previously sat at 2.10.1 / 44.0.0, so an extras install could resolve
@@ -61,10 +62,10 @@ xml = ["defusedxml>=0.7.1"]
 # docs/dependencies.md, "The conditional cases, precisely".
 claude = ["anthropic>=1.9.0"]
 all = [
-    "aiohttp>=3.14.3",
+    "aiohttp>=3.14.4",
     "bcrypt>=4.2.0",
     "argon2-cffi>=23.1.0",
-    "PyJWT>=2.13.0",
+    "PyJWT>=2.15.0",
     "cryptography>=50.0.0",
     "defusedxml>=0.7.1",
     "anthropic>=1.9.0",
