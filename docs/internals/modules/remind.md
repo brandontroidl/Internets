@@ -36,8 +36,7 @@ None. No external HTTP. `is_configured()` returns `True` unconditionally.
 
 - Store file: `reminders.json` (override: `[remind] file` in config), JSON shape
   `{"next_id": N, "reminders": {"<id>": {id, nick, channel, msg, due_ts, created_ts}}}`.
-- Written by `RemindModule._save()`: atomic `tempfile.mkstemp` + `os.chmod 0o600`
-  + `os.replace`, with unlink-on-error. `_save()` documents "caller holds lock"
+- Written by `RemindModule._save()` through `base.JsonFile`. `_save()` documents "caller holds lock"
   and every call site complies (`cmd_remind`, `cmd_remind_cancel`, `_fire`,
   `forget` all hold `self._lock`).
 - Loaded by `RemindModule._load()` with per-entry shape validation (required

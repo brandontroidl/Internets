@@ -210,7 +210,7 @@ def test_notes_added_while_saving_are_not_lost(tmp_path):
 def test_steam_save_survives_mkstemp_failure(tmp_path, monkeypatch):
     mod = SteamModule(_bot(steam={"steamids_file": str(tmp_path / "s.json")}))
     mod.on_load()
-    monkeypatch.setattr("modules.steam.tempfile.mkstemp",
+    monkeypatch.setattr("modules.base.tempfile.mkstemp",
                         lambda **k: (_ for _ in ()).throw(OSError("full")))
     mod._save_ids()   # used to raise UnboundLocalError
 

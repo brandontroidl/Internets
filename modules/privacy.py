@@ -1,8 +1,11 @@
 from __future__ import annotations
 
+import asyncio
+import json
 import logging
+from pathlib import Path
 
-from .base import BotModule, help_row
+from .base import BotModule, NotSaved, help_row
 
 log = logging.getLogger("internets.privacy")
 
@@ -13,6 +16,16 @@ log = logging.getLogger("internets.privacy")
 # source of truth.  We keep the legacy prefix only to migrate it forward
 # on next access; never write to it.
 _LEGACY_OPTOUT_KEY_PREFIX = "__optout__:"
+
+
+# Modules that keep records by nick: [section] key and default of their file.
+# A module that is not loaded cannot erase its file, so .forgetme looks there.
+_FILES: dict[str, tuple[str, str]] = {
+    "seen": ("file", "seen.json"), "tell": ("file", "tells.json"),
+    "notes": ("file", "notes.json"), "remind": ("file", "reminders.json"),
+    "steam": ("steamids_file", "steamids.json"),
+    "claude": ("file", "claude.json"), "chatbot": ("file", "chatbot.json"),
+}
 
 
 def _legacy_optout_key(nick: str) -> str:
@@ -114,6 +127,23 @@ class PrivacyModule(BotModule):
         """
         return getattr(self.bot, "_nick_hosts", {}).get(nick.lower())
 
+    def _left_in_files(self, nick: str) -> list[str]:
+        """Modules that are not loaded and whose file mentions *nick*."""
+        loaded = getattr(self.bot, "_modules", {})
+        needles = {json.dumps(nick.lower()), json.dumps(nick.lower(), ensure_ascii=False)}
+        found = []
+        for name, (key, default) in _FILES.items():
+            path = Path(self.bot.cfg.get(name, key, fallback="") or default)
+            if name in loaded or not path.exists():
+                continue
+            try:
+                text = path.read_text(encoding="utf-8").lower()
+                if any(n in text for n in needles):
+                    found.append(name)
+            except (OSError, UnicodeDecodeError):
+                found.append(name)   # cannot tell, so say so
+        return found
+
     # ── Commands ─────────────────────────────────────────────────────
 
     async def cmd_forgetme(self, nick: str, reply_to: str, arg: str | None) -> None:
@@ -186,14 +216,40 @@ class PrivacyModule(BotModule):
                 mods = list(self.bot._modules.values())  # type: ignore[attr-defined]
         except AttributeError:
             mods = []
+        unsaved: list[str] = []
         for mod in mods:
             try:
                 count = mod.forget(nick)
+            except NotSaved as e:
+                count = e.count
+                unsaved.append(type(mod).__name__)
             except Exception as e:  # noqa: BLE001 - one module must not abort the rest
                 log.warning(f"forgetme: {type(mod).__name__}.forget failed: {e!r}")
+                unsaved.append(type(mod).__name__)
                 continue
             if count:
                 deleted.append(f"{count} record(s) in {type(mod).__name__}")
+
+        # The core files are otherwise written up to 30 s later: do it now, so
+        # that "deleted" is true when it is said.
+        if not await asyncio.to_thread(self.bot._store.flush):
+            unsaved.append("the bot's own files")
+        elsewhere = await asyncio.to_thread(self._left_in_files, nick)
+        if unsaved:
+            self.bot.privmsg(
+                nick,
+                f"{nick}: \x02not finished\x02 - could not be written to disk: "
+                f"{', '.join(unsaved)}. Try again later, or tell an admin.")
+        if elsewhere:
+            self.bot.privmsg(
+                nick,
+                f"{nick}: \x02not erased\x02 - these modules are not loaded and may have "
+                f"records of you: {', '.join(elsewhere)}. Ask an admin to load them, then "
+                "run this again.")
+        if unsaved or elsewhere:
+            log.warning("forgetme: incomplete (unsaved=%s not_loaded=%s)", unsaved, elsewhere)
+        if not deleted and (unsaved or elsewhere):
+            return
 
         if not deleted:
             self.bot.privmsg(

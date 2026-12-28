@@ -33,8 +33,8 @@ None. No external HTTP. `is_configured()` inherits the base `True`.
 
 - Store file: `tells.json` (override: `[tell] file`), shape
   `{"<recipient_lower>": [{"from": nick, "msg": str, "ts": epoch, "to": display_nick}, ...]}`.
-- `TellModule._save_sync()` snapshots under `self._lock` (expiring first), then
-  writes atomically (`mkstemp` + `chmod 0o600` + `os.replace`, unlink-on-error).
+- `TellModule._save_sync()` writes through `base.JsonFile`; the snapshot is taken under
+  `self._lock`, expiring first.
   Command paths call it via `asyncio.to_thread`; the delivery path schedules it
   through `TellModule._schedule_save()` (create_task of a `to_thread` call, with
   a synchronous fallback when no loop is running).

@@ -19,15 +19,13 @@ from __future__ import annotations
 
 import json
 import logging
-import os
-import tempfile
 import threading
 import time
 from collections import OrderedDict
 from pathlib import Path
 from typing import Any
 
-from .base import quarantine
+from .base import JsonFile, quarantine
 
 log = logging.getLogger("internets.claude")
 
@@ -57,6 +55,7 @@ class ClaudeState:
 
     def __init__(self, path: Path) -> None:
         self._path = path
+        self.disk = JsonFile(path)
         self._lock = threading.Lock()
         self._dirty = False
         self.facts: dict[str, list[str]] = {}
@@ -88,34 +87,20 @@ class ClaudeState:
                 setattr(self, name, value)
         self.prune()
 
-    def save(self) -> None:
+    def save(self) -> bool:
         with self._lock:
-            if not self._dirty:
-                return
-            snapshot = json.loads(json.dumps({
-                "facts": self.facts, "prefs": self.prefs,
-                "personas": self.personas, "switches": self.switches,
-                "backlog": self.backlog,
-            }))
-            self._dirty = False
-        parent = self._path.parent
-        fd, tmp = tempfile.mkstemp(dir=str(parent) if str(parent) else ".",
-                                   prefix=self._path.name + ".", suffix=".tmp")
-        try:
-            with os.fdopen(fd, "w", encoding="utf-8") as f:
-                json.dump(snapshot, f, ensure_ascii=False)
-                f.flush()
-                os.fsync(f.fileno())
-            os.chmod(tmp, 0o600)
-            os.replace(tmp, self._path)
-        except Exception as e:
-            try:
-                os.unlink(tmp)
-            except OSError:
-                pass
-            log.warning("claude: state save failed: %s", type(e).__name__)
+            if not self._dirty and self.disk.saved:
+                return True
+
+        def snapshot() -> Any:
             with self._lock:
-                self._dirty = True
+                self._dirty = False
+                return json.loads(json.dumps({
+                    "facts": self.facts, "prefs": self.prefs,
+                    "personas": self.personas, "switches": self.switches,
+                    "backlog": self.backlog,
+                }))
+        return self.disk.save(snapshot, indent=None)
 
     def prune(self, now: float | None = None) -> None:
         cutoff = (now if now is not None else time.time()) - BACKLOG_MAX_AGE

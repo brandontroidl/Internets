@@ -202,6 +202,9 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Security
 
+- **`.forgetme` tells you when it could not finish.** It names what could not be written to
+  disk, and modules that are not loaded but still have records of you. It answers once the
+  files are written, and a save already in progress can no longer bring the data back.
 - **Opt-outs have their own list and can no longer be lost with the tracking data.** Before,
   someone changing nick many thousands of times could grow `users.json` until the bot
   discarded it. It now keeps the 20,000 most recent rows. Going back to an older version

@@ -435,6 +435,9 @@ lines in every channel backlog, and your in-memory conversations), `chatbot`
 (your lines in every channel backlog). Every other module returns 0 because it stores nothing about
 you.
 
+The answer comes after the files are written. If a file could not be written, or a module that
+is not loaded still has records naming you, the bot tells you so instead of "deleted".
+
 ### What `.forgetme` does not reach
 
 This list is verified, not cautionary boilerplate.

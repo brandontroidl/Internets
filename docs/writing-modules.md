@@ -483,34 +483,22 @@ class MyModule(BotModule):
             log.warning("mymod: load failed: %r", e)
             self._data = {}
 
-    def _save_sync(self) -> None:
+    def _save_sync(self) -> bool:
         with self._lock:
-            if not self._dirty:
-                return
-            snapshot = dict(self._data)
-            self._dirty = False
-        fd, tmp = tempfile.mkstemp(dir=str(self._file.parent),
-                                   prefix=self._file.name + ".",
-                                   suffix=".tmp")
-        try:
-            with os.fdopen(fd, "w", encoding="utf-8") as f:
-                json.dump(snapshot, f, ensure_ascii=False)
-            os.chmod(tmp, 0o600)
-            os.replace(tmp, self._file)
-        except Exception as e:
-            try:
-                os.unlink(tmp)
-            except OSError:
-                pass
-            log.warning("mymod: save failed: %r", e)
+            if not self._dirty and self._disk.saved:
+                return True
+
+        def snapshot() -> dict:
             with self._lock:
-                self._dirty = True
+                self._dirty = False
+                return dict(self._data)
+        return self._disk.save(snapshot)
 ```
 
-Take the snapshot under the lock and write outside it. The write runs in a
-`to_thread` worker while handlers keep mutating `self._data` on the loop;
-iterating the live dict from the worker is a "dictionary changed size during
-iteration" waiting to happen.
+`self._disk = JsonFile(self._file)` (from `modules/base.py`) writes atomically with mode
+0600. Give it a function that takes the snapshot, not the snapshot: it calls that inside
+its own lock, so an older save can never land on top of a newer one. The copy matters too.
+The write runs in a `to_thread` worker while handlers keep changing `self._data`.
 
 ### Flushing
 
@@ -694,15 +682,17 @@ If your module keys anything by nick, override `forget()`:
 def forget(self, nick: str) -> int:
     with self._lock:
         removed = self._data.pop(nick.lower(), None)
-    if removed is None:
-        return 0
-    self._save_sync()
-    return 1
+        self._dirty = self._dirty or removed is not None
+    return self._disk.erased(int(removed is not None), self._save_sync)
 ```
+
+`erased()` saves, and raises `NotSaved` if that fails, so the user is told. Add your file
+to `_FILES` in `modules/privacy.py` as well: `.forgetme` uses it to say what it could not
+erase while your module is not loaded. A test fails if you forget.
 
 `.forgetme` calls `forget()` on every loaded module, so the erasure surface is
 exactly the set of modules that override it: `seen`, `tell`, `notes`,
-`remind`, `steam`. Return the number of records removed; the count is reported
+`remind`, `steam`, `claude`, `chatbot`. Return the number of records removed; the count is reported
 back to the user. If your module stores nothing personal, do not override it,
 because the default returning `0` is what makes the report accurate.
 
@@ -772,7 +762,7 @@ Conventions the suite enforces or expects:
   invariant unguarded.
 
 ```console
-$ pytest tests/                   # main suite, 57 files
+$ pytest tests/                   # main suite, 58 files
 $ python tests/run_tests.py       # standalone regression suite
 $ pytest tests/test_mymod.py -v
 ```

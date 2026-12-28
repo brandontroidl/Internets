@@ -30,9 +30,7 @@ None external. Internal consumer of `store.Store.is_opted_out()`
 - Store file: `seen.json` (override: `[seen] file`), flushed every 60 s
   (`_FLUSH_INTERVAL`) by an asyncio task (`SeenModule._periodic_flush()`
   offloading `_flush_sync` to a thread) and once more at `on_unload`. Writes
-  are dirty-flag gated, atomic (`mkstemp` is 0600, `os.replace` keeps the
-  mode), unlink-on-error, with the dirty flag re-set on failure so the next
-  interval retries.
+  go through `base.JsonFile` when something changed or the last one failed.
 - Retention: entries older than `max_age_days` (default 180, `[seen]
   max_age_days`, `0` disables) are pruned at startup and at every flush
   (`SeenModule._prune_stale()`).
@@ -57,7 +55,7 @@ the entry and flushes synchronously, returning 0 or 1.
 ## Concurrency
 
 `self._lock` guards `_seen`/`_dirty`. `_record` mutates under the lock;
-`_flush_sync` prunes, purges, and snapshots under the lock, then writes the
+`_flush_sync` prunes, purges, and snapshots under the lock, and writes the
 snapshot outside it (writer thread never blocks the IRC read path on disk
 I/O). `on_raw` runs synchronously on the event-loop thread and is wrapped in a
 catch-all so a parse error can never break the read path. `forget()` calls

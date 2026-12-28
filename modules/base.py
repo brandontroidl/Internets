@@ -3,10 +3,12 @@ from __future__ import annotations
 import json as _json
 import logging
 import os
+import tempfile
+import threading
 import time
 from configparser import ConfigParser, Error as ConfigParserError
 from pathlib import Path
-from typing import Any, TYPE_CHECKING
+from typing import Any, Callable, TYPE_CHECKING
 
 if TYPE_CHECKING:
     from internets import IRCBot
@@ -110,6 +112,61 @@ def resolve_public(host: str, port: int = 0) -> list:
         if ip_is_blocked(addr):
             raise ValueError("refusing non-public address")
     return infos
+
+
+class NotSaved(Exception):
+    """``BotModule.forget()`` removed *count* records, but the file on disk
+    still has them because it could not be written."""
+
+    def __init__(self, count: int) -> None:
+        super().__init__(count)
+        self.count = count
+
+
+class JsonFile:
+    """A module's state file: atomic, mode 0600, and written in order.
+
+    ``save()`` takes the snapshot inside its own lock.  With the copy taken
+    outside, a slow save could finish after a newer one and bring back what
+    the newer one had erased.
+    """
+
+    def __init__(self, path: Path) -> None:
+        self.path = path
+        self.saved = True    # False while the disk is behind memory
+        self._lock = threading.Lock()
+
+    def save(self, snapshot: Callable[[], Any], *, indent: int | None = 2) -> bool:
+        """Write what *snapshot* returns.  False, and a warning, on failure."""
+        with self._lock:
+            tmp = ""
+            try:
+                data = snapshot()
+                self.path.parent.mkdir(parents=True, exist_ok=True)
+                fd, tmp = tempfile.mkstemp(   # created 0600, and it stays so
+                    prefix=self.path.name + ".", suffix=".tmp", dir=str(self.path.parent))
+                with os.fdopen(fd, "w", encoding="utf-8") as f:
+                    _json.dump(data, f, indent=indent)
+                    f.flush()
+                    os.fsync(f.fileno())
+                os.replace(tmp, self.path)
+                self.saved = True
+            except Exception as e:  # noqa: BLE001 - callers go on without the file
+                self.saved = False
+                if tmp:
+                    try:
+                        os.unlink(tmp)
+                    except OSError:
+                        pass
+                logging.getLogger("internets").warning(
+                    "%s could not be saved: %s", self.path.name, type(e).__name__)
+            return self.saved
+
+    def erased(self, count: int, save: Callable[[], bool]) -> int:
+        """End of a ``forget()``: save if there is a reason to, and report."""
+        if (count or not self.saved) and not save():
+            raise NotSaved(count)
+        return count
 
 
 def quarantine(path: Path) -> None:
@@ -388,7 +445,8 @@ class BotModule:
         module, so right-to-erasure covers the whole bot.  Modules that
         persist user PII (seen, tell, notes, remind, …) MUST override
         this - mutate their store, persist it, and return the number of
-        records removed.  The default no-op returns 0 for modules that
-        hold nothing personal.
+        records removed.  Raise ``NotSaved`` if they are gone from memory
+        but not from disk (``JsonFile.erased`` does).  The default no-op
+        returns 0 for modules that hold nothing personal.
         """
         return 0

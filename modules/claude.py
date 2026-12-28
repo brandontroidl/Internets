@@ -302,8 +302,7 @@ class ClaudeModule(BotModule):
     def forget(self, nick: str) -> int:
         removed = self.state.forget(nick) + self.convos.forget(nick)
         self._hosts.pop(nick.lower(), None)
-        self.state.save()
-        return removed
+        return self.state.disk.erased(removed, self.state.save)
 
     async def _periodic_flush(self) -> None:
         while True:

@@ -48,9 +48,7 @@ timeout 10 s, key in query string:
 - `self._ids`: in-memory dict `nick.lower() -> steamid64`, loaded in
   `on_load()` from `steamids_file` (`[steam] steamids_file`, default
   `steamids.json`); unreadable/corrupt file degrades to `{}`.
-- `SteamModule._save_ids()` persists atomically: `tempfile.mkstemp` in the
-  target directory, write, `chmod 0600`, `os.replace`. Serialized by
-  `self._lock` (a `threading.Lock`, since saves run in `to_thread` workers).
+- `SteamModule._save_ids()` writes through `base.JsonFile`.
 - `SteamModule.forget()` implements the `.forgetme` right-to-erasure hook:
   pops the nick under the lock, persists, returns the removed count.
 
@@ -64,8 +62,7 @@ timeout 10 s, key in query string:
 ## Concurrency
 
 Command handlers run on the event loop; lookups and saves run in
-`asyncio.to_thread` workers. `_lock` guards `self._ids`; a save copies it under the lock and
-writes the copy under `_save_lock`. `cmd_steam()` reads it lock-free
+`asyncio.to_thread` workers. `_lock` guards `self._ids`; a save copies it under the lock. `cmd_steam()` reads it lock-free
 (single dict `get`, atomic under the GIL - acceptable).
 
 ## Failure behavior

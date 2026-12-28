@@ -3,14 +3,12 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
-import os
-import tempfile
 import threading
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
-from .base import BotModule, fetch_json, help_row, quarantine, strip_ctrl
+from .base import BotModule, JsonFile, fetch_json, help_row, quarantine, strip_ctrl
 
 log = logging.getLogger("internets.steam")
 
@@ -170,7 +168,7 @@ class SteamModule(BotModule):
         sect = self.bot.cfg["steam"] if "steam" in self.bot.cfg else {}
         self._ids_file = Path(sect.get("steamids_file", "steamids.json"))
         self._lock = threading.Lock()        # guards _ids
-        self._save_lock = threading.Lock()   # one writer at a time
+        self._disk = JsonFile(self._ids_file)
         self._ids: dict[str, str] = {}
         if self._ids_file.exists():
             try:
@@ -181,38 +179,16 @@ class SteamModule(BotModule):
             except Exception:
                 quarantine(self._ids_file)
 
-    def _save_ids(self) -> None:
-        with self._save_lock:
+    def _save_ids(self) -> bool:
+        def snapshot() -> dict[str, str]:
             with self._lock:
-                snapshot = dict(self._ids)
-            tmp = ""
-            try:
-                fd, tmp = tempfile.mkstemp(
-                    dir=str(self._ids_file.parent),
-                    prefix=self._ids_file.name + ".",
-                    suffix=".tmp",
-                )
-                with os.fdopen(fd, "w", encoding="utf-8") as f:
-                    json.dump(snapshot, f, indent=2)
-                    f.flush()
-                    os.fsync(f.fileno())
-                os.chmod(tmp, 0o600)
-                os.replace(tmp, self._ids_file)
-            except Exception as e:
-                if tmp:   # unset when mkstemp itself failed
-                    try:
-                        os.unlink(tmp)
-                    except OSError:
-                        pass
-                log.warning(f"steam: failed to save IDs: {e}")
+                return dict(self._ids)
+        return self._disk.save(snapshot)
 
     def forget(self, nick: str) -> int:
         with self._lock:
             removed = self._ids.pop(nick.lower(), None)
-        if removed is None:
-            return 0
-        self._save_ids()
-        return 1
+        return self._disk.erased(int(removed is not None), self._save_ids)
 
     def is_configured(self) -> bool:
         return bool(self._key)

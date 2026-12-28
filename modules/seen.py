@@ -13,15 +13,13 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
-import os
 import re
-import tempfile
 import threading
 import time
 from pathlib import Path
 from typing import Any
 
-from .base import BotModule, help_row, quarantine, strip_ctrl
+from .base import BotModule, JsonFile, help_row, quarantine, strip_ctrl
 
 log = logging.getLogger("internets.seen")
 
@@ -75,6 +73,7 @@ class SeenModule(BotModule):
                 self._max_age_days = 180
 
         self._lock = threading.Lock()
+        self._disk = JsonFile(self._file)
         self._seen: dict[str, dict[str, Any]] = {}
         self._dirty = False
 
@@ -124,10 +123,8 @@ class SeenModule(BotModule):
         """Erase the .seen record for ``nick`` (privacy right-to-erasure)."""
         with self._lock:
             removed = self._seen.pop(nick.lower(), None)
-        if removed is None:
-            return 0
-        self._flush_sync()
-        return 1
+            self._dirty = self._dirty or removed is not None
+        return self._disk.erased(int(removed is not None), self._flush_sync)
 
     # ----------------------------------------------------------------- helpers
     def _own_nick(self) -> str:
@@ -260,40 +257,19 @@ class SeenModule(BotModule):
             self._dirty = True
         return len(opted)
 
-    def _flush_sync(self) -> None:
-        """Atomic write of self._seen to disk.  Safe to call from any thread."""
+    def _flush_sync(self) -> bool:
+        """Write self._seen if it changed.  Safe to call from any thread."""
         with self._lock:
             self._prune_stale()
             self._purge_opted_out()
-            if not self._dirty:
-                return
-            snapshot = dict(self._seen)
-            self._dirty = False
+            if not self._dirty and self._disk.saved:
+                return True
 
-        # Unique temp name in the same dir (mkstemp is 0o600 and collision-
-        # free, unlike a fixed ".tmp") + unlink-on-error, so a failed or
-        # racing write never leaves a stale/world-readable file behind.
-        # os.replace moves the inode, so the final file keeps the 0o600 mode.
-        fd, tmp = tempfile.mkstemp(dir=str(self._file.parent),
-                                   prefix=self._file.name + ".", suffix=".tmp")
-        try:
-            with os.fdopen(fd, "w", encoding="utf-8") as f:
-                json.dump(snapshot, f, ensure_ascii=False)
-                f.flush()
-                os.fsync(f.fileno())
-            os.replace(tmp, self._file)
-        except Exception as e:
-            try:
-                os.unlink(tmp)
-            except OSError:
-                pass
-            log.warning(f"seen: flush failed: {e!r}")
-            # Re-mark dirty so we retry next interval.  (The temp file is
-            # already removed by the os.unlink(tmp) above; tmp is a str, so the
-            # old `tmp.exists()` second cleanup was dead code that only ever
-            # raised AttributeError.)
+        def snapshot() -> dict[str, dict[str, Any]]:
             with self._lock:
-                self._dirty = True
+                self._dirty = False
+                return dict(self._seen)
+        return self._disk.save(snapshot, indent=None)
 
     async def _periodic_flush(self) -> None:
         try:

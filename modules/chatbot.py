@@ -129,8 +129,7 @@ class ChatbotModule(BotModule):
         for pair in [p for p in self._greeted_nick if p[1] == key]:
             del self._greeted_nick[pair]
         removed = self.state.forget(nick)
-        self.state.save()
-        return removed
+        return self.state.disk.erased(removed, self.state.save)
 
     async def _flush(self) -> None:
         while True:

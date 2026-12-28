@@ -374,6 +374,9 @@ refresh `last_seen` instead of erasing it), then fans out to every loaded
 module's `BotModule.forget(nick)`. `seen`, `tell`, `notes`, and `remind`
 override it; `steam`, `claude`, and `chatbot` also implement it.
 
+It answers only after the files are written. If one could not be written, or a module that
+is not loaded has a file naming the user, it says so (`tests/test_erasure.py`).
+
 What it cannot reach:
 
 - **`audit.log`.** Records are append-only and chained; deleting one breaks

@@ -22,9 +22,7 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
-import os
 import re
-import tempfile
 import threading
 import time
 from datetime import datetime, timedelta, timezone
@@ -32,7 +30,7 @@ from pathlib import Path
 from typing import Any
 
 
-from .base import BotModule, help_row, quarantine, strip_ctrl
+from .base import BotModule, JsonFile, help_row, quarantine, strip_ctrl
 
 log = logging.getLogger("internets.remind")
 
@@ -142,6 +140,7 @@ class RemindModule(BotModule):
         sect = self.bot.cfg["remind"] if "remind" in self.bot.cfg else {}
         self._file = Path(sect.get("file", "reminders.json"))
         self._lock = threading.Lock()
+        self._disk = JsonFile(self._file)
         self._reminders: dict[int, dict[str, Any]] = {}
         self._next_id: int = 1
         self._tasks: dict[int, asyncio.Task] = {}
@@ -180,14 +179,13 @@ class RemindModule(BotModule):
                    if str(r.get("nick", "")).lower() == target]
             for rid in ids:
                 del self._reminders[rid]
-            if ids:
-                self._save()   # _save documents "caller holds lock"
         # Cancel the timer tasks outside the lock (event-loop thread).
         for rid in ids:
             task = self._tasks.pop(rid, None)
             if task is not None and not task.done():
                 task.cancel()
-        return len(ids)
+        with self._lock:
+            return self._disk.erased(len(ids), self._save)
 
     # ---------- persistence ----------
 
@@ -233,34 +231,12 @@ class RemindModule(BotModule):
             self._reminders = {}
             self._next_id = 1
 
-    def _save(self) -> None:
-        """Atomic write: tempfile + os.replace, mode 0o600.  Caller holds lock."""
-        payload = {
+    def _save(self) -> bool:
+        """Write the reminders.  Caller holds the lock."""
+        return self._disk.save(lambda: {
             "next_id": self._next_id,
             "reminders": {str(k): v for k, v in self._reminders.items()},
-        }
-        try:
-            self._file.parent.mkdir(parents=True, exist_ok=True)
-            fd, tmp_path = tempfile.mkstemp(
-                prefix=".remind-",
-                suffix=".json.tmp",
-                dir=str(self._file.parent) if str(self._file.parent) else ".",
-            )
-            try:
-                with os.fdopen(fd, "w") as f:
-                    json.dump(payload, f, indent=2)
-                    f.flush()
-                    os.fsync(f.fileno())
-                os.chmod(tmp_path, 0o600)
-                os.replace(tmp_path, self._file)
-            except Exception:
-                try:
-                    os.unlink(tmp_path)
-                except OSError:
-                    pass
-                raise
-        except Exception as e:
-            log.warning(f"remind: failed to save {self._file}: {e}")
+        })
 
     # ---------- helpers ----------
 

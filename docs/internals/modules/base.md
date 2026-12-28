@@ -409,6 +409,14 @@ the other.
 Four additions to the module contract. All are optional: a module that ignores
 them behaves exactly as before.
 
+### `JsonFile` and `NotSaved`
+
+`JsonFile(path).save(snapshot)` writes what the function `snapshot` returns: atomic, 0600,
+one write at a time, the snapshot taken when its turn comes. It returns False and logs a
+warning on failure, and `saved` stays False until a write succeeds. `erased(count, save)` ends
+a `forget()`: it saves if records were removed or the last save failed, and raises
+`NotSaved(count)` if it cannot. Tests: `tests/test_erasure.py`.
+
 ### `PERSONAL: frozenset[str]`
 
 Commands that read or change data saved under the caller's nick. The bot refuses them

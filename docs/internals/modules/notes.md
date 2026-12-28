@@ -33,8 +33,7 @@ None. No external HTTP. `is_configured()` returns `True`.
 
 - Store file: `notes.json` (override: `[notes] file`), shape
   `{"<nick_lower>": [{"text": str, "ts": epoch}, ...]}`.
-- `NotesModule._save_notes()` takes `self._lock`, then writes atomically
-  (`mkstemp` + `chmod 0o600` + `os.replace`, unlink-on-error). Mutating
+- `NotesModule._save_notes()` writes through `base.JsonFile`. Mutating
   subcommands trigger a save via `asyncio.to_thread` from `cmd_notes`.
 - Retention: none - notes live until deleted by the owner (documented in the
   module docstring).

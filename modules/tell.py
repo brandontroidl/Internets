@@ -15,15 +15,13 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
-import os
 import re
-import tempfile
 import threading
 import time
 from datetime import datetime, timezone
 from pathlib import Path
 
-from .base import BotModule, help_row, quarantine, strip_ctrl
+from .base import BotModule, JsonFile, help_row, quarantine, strip_ctrl
 
 log = logging.getLogger("internets.tell")
 
@@ -67,6 +65,7 @@ class TellModule(BotModule):
         sect = self.bot.cfg["tell"] if "tell" in self.bot.cfg else {}
         self._file = Path(sect.get("file", "tells.json"))
         self._lock = threading.Lock()
+        self._disk = JsonFile(self._file)
         self._tells: dict[str, list[dict]] = {}
         try:
             if self._file.exists():
@@ -101,33 +100,13 @@ class TellModule(BotModule):
         for k in dead_keys:
             del self._tells[k]
 
-    def _save_sync(self) -> None:
-        """Atomic write of the tell store.  Called via asyncio.to_thread."""
-        with self._lock:
-            self._expire_locked_unsafe()
-            snapshot = {k: list(v) for k, v in self._tells.items()}
-        try:
-            self._file.parent.mkdir(parents=True, exist_ok=True)
-            fd, tmp = tempfile.mkstemp(
-                prefix=self._file.name + ".",
-                suffix=".tmp",
-                dir=str(self._file.parent) if str(self._file.parent) else ".",
-            )
-            try:
-                with os.fdopen(fd, "w") as f:
-                    json.dump(snapshot, f, indent=2)
-                    f.flush()
-                    os.fsync(f.fileno())
-                os.chmod(tmp, 0o600)
-                os.replace(tmp, self._file)
-            except Exception:
-                try:
-                    os.unlink(tmp)
-                except Exception:
-                    pass  # nosec B110: best-effort cleanup
-                raise
-        except Exception as e:
-            log.warning(f"tell: failed to save {self._file}: {e}")
+    def _save_sync(self) -> bool:
+        """Write the tell store.  Called via asyncio.to_thread."""
+        def snapshot() -> dict[str, list[dict]]:
+            with self._lock:
+                self._expire_locked_unsafe()
+                return {k: list(v) for k, v in self._tells.items()}
+        return self._disk.save(snapshot)
 
     # ---- raw IRC delivery hook ------------------------------------------
 
@@ -227,9 +206,7 @@ class TellModule(BotModule):
                     self._tells[key] = kept
                 else:
                     del self._tells[key]
-        if removed:
-            self._save_sync()
-        return removed
+        return self._disk.erased(removed, self._save_sync)
 
     # ---- commands --------------------------------------------------------
 

@@ -16,14 +16,12 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
-import os
-import tempfile
 import threading
 import time
 from datetime import datetime, timezone
 from pathlib import Path
 
-from .base import BotModule, help_row, quarantine, strip_ctrl
+from .base import BotModule, JsonFile, help_row, quarantine, strip_ctrl
 
 log = logging.getLogger("internets.notes")
 
@@ -61,7 +59,7 @@ class NotesModule(BotModule):
         sect = self.bot.cfg["notes"] if "notes" in self.bot.cfg else {}
         self._notes_file = Path(sect.get("file", "notes.json"))
         self._lock = threading.Lock()        # guards _notes
-        self._save_lock = threading.Lock()   # one writer at a time
+        self._file = JsonFile(self._notes_file)
         self._clear_pending: dict[str, float] = {}
         try:
             if self._notes_file.exists():
@@ -91,37 +89,14 @@ class NotesModule(BotModule):
         """Erase all notes owned by ``nick`` (privacy right-to-erasure)."""
         with self._lock:
             removed = self._notes.pop(nick.lower(), None)
-        if removed is None:
-            return 0
-        self._save_notes()   # re-acquires self._lock - must not hold it here
-        return len(removed)
+        # _save_notes takes self._lock - must not hold it here
+        return self._file.erased(len(removed or ()), self._save_notes)
 
-    def _save_notes(self) -> None:
-        """Atomic write: tempfile + os.replace, mode 0o600."""
-        with self._save_lock:
+    def _save_notes(self) -> bool:
+        def snapshot() -> dict[str, list[dict]]:
             with self._lock:
-                snapshot = {k: list(v) for k, v in self._notes.items()}
-            try:
-                parent = self._notes_file.parent if self._notes_file.parent.as_posix() else Path(".")
-                parent.mkdir(parents=True, exist_ok=True)
-                fd, tmp_path = tempfile.mkstemp(
-                    prefix=".notes.", suffix=".json.tmp", dir=str(parent)
-                )
-                try:
-                    with os.fdopen(fd, "w") as f:
-                        json.dump(snapshot, f, indent=2)
-                        f.flush()
-                        os.fsync(f.fileno())
-                    os.chmod(tmp_path, 0o600)
-                    os.replace(tmp_path, self._notes_file)
-                except Exception:
-                    try:
-                        os.unlink(tmp_path)
-                    except OSError:
-                        pass
-                    raise
-            except Exception as e:
-                log.warning(f"notes: failed to save: {e}")
+                return {k: list(v) for k, v in self._notes.items()}
+        return self._file.save(snapshot)
 
     async def cmd_notes(self, nick: str, reply_to: str, arg: str | None) -> None:
         """`.notes [list|add|del|show|clear] [args]`"""
