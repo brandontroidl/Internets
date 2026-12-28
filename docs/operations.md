@@ -346,8 +346,8 @@ Worst-case loss on a hard crash is about 30 seconds of mutations.
 |---|---|---|---|
 | `locations.json` | `locations_file` | per-nick saved locations | user-supplied text |
 | `channels.json` | `channels_file` | joined channel list | low |
-| `users.json` | `users_file` | per-channel nick, hostmask, seen times, opt-out | PII |
-| `identity.json` | `identity_file` | nick to services account or host | PII |
+| `users.json` | `users_file` | per-channel nick, hostmask, seen times | PII |
+| `identity.json` | `identity_file` | nick to services account or host; opt-outs | PII |
 | `shadow_bans.json` | `shadow_bans_file` | shadow-banned nicks and reasons | low |
 | `audit.log` (+ `.key`) | fixed | privileged action trail | PII, tamper-evident |
 | `internets.pid` | fixed | process lock | none |

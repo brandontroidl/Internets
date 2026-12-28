@@ -340,11 +340,9 @@ looks like, in [docs/data-retention.md](docs/data-retention.md).
 
 Three carve-outs:
 
-1. **Opting out makes your `users.json` row permanent.** `Store._prune_users()`
-   skips any row carrying `opted_out: true`, so the preference outlives the
-   90-day window. That is deliberate - otherwise the bot would silently resume
-   tracking someone who asked it not to - but it does mean an opt-out is itself
-   a record kept without limit until you run `.forgetme`.
+1. **An opt-out never expires.** Your nick stays on the list until you run `.optin` or
+   `.forgetme`, because dropping it would quietly undo your choice. Your tracking rows
+   expire like everybody else's.
 2. **`seen` retention can be turned off.** `[seen] max_age_days = 0` disables
    pruning entirely (`modules/seen.py - _prune_stale()`). The shipped
    `config.ini.example` has no `[seen]` section at all, so the 180-day default
@@ -390,27 +388,24 @@ every stored channel, not just the active ones.
 
 ### `.optout` and `.optin`
 
-`.optout` sets a flag on your tracking records
+`.optout` adds your nick to a list of opt-outs in `identity.json`
 (`store.py - Store.set_opt_out()`). Verified against every consumer in the
-repository, the flag gates exactly two things:
+repository, it gates exactly two things:
 
 - Another user cannot look up your saved location with `.w -n <yournick>`
   (`modules/weather.py`).
 - The `seen` module stops recording you, answers "never seen" if someone asks,
   and deletes your existing entry at its next flush (`modules/seen.py`).
 
-It does **not** stop core channel tracking. Rows keep accruing in `users.json`
-with the flag riding on them. Opt-out limits disclosure; it does not stop
+It does **not** stop core channel tracking. Rows keep accruing in `users.json`.
+Opt-out limits disclosure; it does not stop
 collection. `.forgetme` is the collection remedy.
 
 If you change nick, the opt-out covers both names. `.optin` applies to the name
 you use it under, so use it under each name if you want to undo both.
 
-If you have never been tracked, `.optout` **creates** a record for you: a
-sentinel row in a synthetic `"*"` channel so the preference survives a restart.
-That row is prune-immune, so it persists until you run `.forgetme`.
-
-`.optin` clears the flag.
+The list holds nothing but nicks, so `.optout` works even if the bot has never seen you.
+You stay on it until you run `.optin` or `.forgetme`.
 
 ### Whose data it is
 

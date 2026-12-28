@@ -729,9 +729,9 @@ implies runbooks 1 through 3 and 5 through 7 simultaneously.
 | `config.local.ini` | 0600 by convention | Usually `password_hash` |
 | `audit.log.key` | 0600 | Ability to forge the audit chain undetectably |
 | `audit.log`, `audit.log.*` | 0600 | Admin action history, hostmasks (PII) |
-| `users.json` | 0600 | Nick, hostmask, first/last seen, opt-out flags |
+| `users.json` | 0600 | Nick, hostmask, first/last seen |
 | `users.json.bak` | 0600 | The same PII, one write older |
-| `identity.json` | 0600 | Which services account or host each nick's data belongs to |
+| `identity.json` | 0600 | Which services account or host each nick's data belongs to, and opt-outs |
 | `locations.json` | 0600 | Per-nick saved locations |
 | `internets.log`, `.1`-`.3` | 0600 | Commands with nick and host |
 | Module stores | varies | `seen.json`, `tells.json`, `notes.json`, `steamids.json`, `reminders.json` |

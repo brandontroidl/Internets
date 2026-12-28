@@ -429,6 +429,10 @@ rollback within the 4.0.0-to-current range does not change this behaviour. The
 data-side hazards in full are in
 [disaster-recovery.md](disaster-recovery.md#rollback-what-breaks-going-backwards).
 
+**Going back past 2026-12-28 loses opt-outs**, for as long as the older version runs. It
+reads them from `users.json`, and they are now in `identity.json`. They are back once you
+upgrade again.
+
 The audit log does not roll back. `audit_log.py - AuditLog.record()` appends to
 one chain that `AuditLog.verify()` walks from genesis, with no version-scoped
 segment boundary, so a rollback simply continues the existing chain.

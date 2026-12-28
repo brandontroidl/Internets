@@ -35,7 +35,7 @@ table overflows the PDF build.
 | Datum | Owner | File |
 | --- | --- | --- |
 | User-tracking row | `store.py - Store.user_join()` | `users.json` |
-| Opt-out flag | `store.py - Store.set_opt_out()` | `users.json` |
+| Opt-out | `store.py - Store.set_opt_out()` | `identity.json` |
 | Saved location | `store.py - Store.loc_set()` | `locations.json` |
 | Nick owner | `store.py - Store.owns()` | `identity.json` |
 | Channel rejoin list | `store.py - Store.channels_save()` | `channels.json` |
@@ -65,7 +65,7 @@ table overflows the PDF build.
 Contents per datum:
 
 - **User-tracking row** - `nick`, `hostmask`, `first_seen`, `last_seen`,
-  `opted_out`, keyed channel then nick. Written on observed JOIN and on channel
+  keyed channel then nick. Written on observed JOIN and on channel
   PRIVMSG (`internets.py` membership and PRIVMSG handlers). NAMES/353 is
   deliberately not a source.
 - **Seen entry** - `nick`, `ts`, `event`, `channel`, `detail`. `detail` is the
@@ -147,7 +147,7 @@ detail cap, and every per-user count cap in Table A.
 | Datum | Reached by `.forgetme` | Verify by |
 | --- | --- | --- |
 | User-tracking row | Yes, `Store.user_purge()` | Read `users.json` after 30 s |
-| Opt-out flag | Yes, cleared then purged | Same file, same read |
+| Opt-out | Yes, `Store.user_purge()` | Read `identity.json` after 30 s |
 | Saved location | Yes, `loc_del()` | Read `locations.json` after 30 s |
 | Nick owner | Yes, `Store.release()` | Read `identity.json` after 30 s |
 | Channel rejoin list | N/A, no user data | - |
@@ -179,8 +179,8 @@ Verification procedure for a live instance:
 3. Read each JSON file and confirm the lowercased nick is absent as a key.
    `tells.json` additionally needs a scan of every entry's `from` field, since a
    message the nick sent is stored under the recipient's key.
-4. Confirm `users.json` no longer carries the nick in any channel, including the
-   synthetic `"*"` channel that `Store.set_opt_out()` uses for untracked nicks.
+4. Confirm `users.json` no longer carries the nick in any channel, and that
+   `identity.json` has it neither under `owners` nor in `opted_out`.
 5. Search `internets.log`, its rotated copies, `audit.log` and its segments,
    `*.json.bak`, and `*.json.corrupt.*` separately. These are outside the
    erasure path; if the request requires them to be cleared, that is a manual
@@ -200,14 +200,9 @@ intervenes. Called out individually because each is a different decision:
   age policy. Deliberate: they are content the user chose to store, not passive
   observation. They persist until the user deletes them or leaves forever
   without doing so.
-- **The opt-out flag and its sentinel row.** `Store._prune_users()` skips any
-  row with `opted_out: true`, so an opt-out row is permanent by construction.
-  When an untracked nick runs `.optout`, `Store.set_opt_out()` creates a row in
-  a synthetic `"*"` channel to carry the preference across restarts, and that
-  row is prune-immune for the same reason. The result is that exercising a
-  privacy control creates a record with no retention limit. The alternative -
-  expiring the opt-out - silently resumes tracking a user who asked the bot to
-  stop, which is worse. Only `.forgetme` removes it.
+- **The opt-out.** A nick in the `opted_out` list of `identity.json` has no expiry, because
+  expiring it would resume tracking a user who asked the bot to stop. Only `.optin` and
+  `.forgetme` remove it. The user's tracking rows are pruned as usual.
 - **`shadow_bans.json`.** Moderation state. No expiry, no review prompt, and no
   record of when the ban was set: the file stores the nick and the reason only.
 - **`audit.log` and its rotated segments.** Append-only and hash-chained.

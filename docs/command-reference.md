@@ -793,8 +793,6 @@ Module `privacy` - key: none - 4 commands.
   Note: only `.forgetme` and `.privacy` call `_require_pm()`; `.optout` and
   `.optin` run anywhere and answer by NOTICE. No privacy command is
   rate-limited.
-  `.forgetme` also reports "tracking in 1 channel(s) (erased now)" for a user who
-  was never tracked, because the opt-out sentinel row is counted.
 
 ## AI
 

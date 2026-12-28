@@ -304,9 +304,9 @@ flush, which means they carry no integrity check while they exist.
 
 **Constraints.** Any new dataset must follow the whole pattern (own lock, own dirty
 flag, `_read` with a matching-type default, a branch in `flush()`) or it silently
-never persists. Records with `opted_out: true` are exempt from age-based pruning:
-an opt-out is a privacy preference that must outlive the inactivity window, or the
-bot would resume tracking a user who asked it not to.
+never persists. Opt-outs live in `identity.json`, not on
+tracking rows: a preference must outlive the inactivity window and anything else that
+happens to a row. As a flag on rows it was lost by a nick change and by a damaged file.
 
 ---
 

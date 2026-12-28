@@ -95,7 +95,7 @@ tracking, pruning, flush/atomic-write, and the per-nick limiter windows.
 | --- | --- | --- | --- |
 | `locations.json` (`locations_file`) | `{"<nick lowercased>": "<raw location string>"}` | `flush()` when `_dirty_locs` | `Store.__init__` only |
 | `channels.json` (`channels_file`) | sorted `["#chan", ...]` | `flush()` when `_dirty_chans` | `Store.__init__`; consumed via `channels_load()` on reconnect rejoin (`internets.py - IRCBot._deferred_rejoin()`) |
-| `users.json` (`users_file`) | `{"<channel lowercased>": {"<nick lowercased>": {"nick", "hostmask", "first_seen", "last_seen", "opted_out"}}}` | `flush()` when `_dirty_users` (prunes first) | `Store.__init__` only |
+| `users.json` (`users_file`) | `{"<channel lowercased>": {"<nick lowercased>": {"nick", "hostmask", "first_seen", "last_seen"}}}` | `flush()` when `_dirty_users` (prunes first) | `Store.__init__` only |
 
 Every file on disk is a v2 envelope, pretty-printed with `indent=2`:
 
@@ -109,9 +109,10 @@ Every file on disk is a v2 envelope, pretty-printed with `indent=2`:
 
 `first_seen`/`last_seen` are ISO-8601 UTC strings from `_utcnow()`. Nick and
 channel keys are lowercased at every entry point; the original-case nick is
-preserved in the `nick` field. `opted_out` is a bool; a synthetic channel key
-`"*"` can hold a sentinel record for a nick that opted out before ever being
-tracked (`set_opt_out`).
+preserved in the `nick` field. `identity.json` holds
+`{"owners": {"<nick>": {"account", "host"}}, "opted_out": ["<nick>", ...]}`. Files from before
+2026-12-28 carry opt-outs as an `opted_out` flag on rows and a `"*"` channel in `users.json`;
+`Store.__init__` moves them over.
 
 Side files this class also creates:
 
@@ -139,9 +140,8 @@ in-memory only and resets on restart.
 - Users: `_prune_users()` runs inside every dirty flush of the users dataset
   and on the public `prune_users()`. It deletes any entry whose `last_seen`
   is older than `user_max_age_days` (floored at 1 day in the constructor so a
-  misconfigured 0 cannot wipe the dataset), except entries with
-  `opted_out: true`, which are kept forever so the preference outlives the
-  inactivity window. Empty channel dicts are removed. Malformed or missing
+  misconfigured 0 cannot wipe the dataset). Then `_fit_users()` drops the oldest rows
+  beyond `_MAX_USER_ROWS` (20,000). Empty channel dicts are removed. Malformed or missing
   `last_seen` counts as stale (`_before` returns True on parse failure).
 - Locations and channels: no retention; entries persist until explicitly
   deleted (`loc_del`, `.forgetme`) or replaced (`channels_save`).
@@ -320,9 +320,8 @@ Module-level helpers:
   on every join/part; reader: `internets.py - _deferred_rejoin()` after
   (re)connect.
 - `user_join(channel, nick, hostmask)` - upsert the tracked record: create
-  with `first_seen`/`last_seen`/`opted_out=False`, or refresh `last_seen`,
-  `hostmask`, display `nick` on an existing record (preserving `first_seen`
-  and `opted_out`, back-filling `opted_out` on legacy records). Called on
+  with `first_seen`/`last_seen`, or refresh `last_seen`,
+  `hostmask`, display `nick` on an existing record (preserving `first_seen`). Called on
   observed JOIN (`internets.py - IRCBot._handle_membership()`) and on channel
   PRIVMSG (`internets.py - IRCBot._handle_privmsg()`); NAMES/353 is
   deliberately not used (see the Privacy section of
@@ -331,7 +330,7 @@ Module-level helpers:
   one channel record / on every channel record for the nick. No-op if
   untracked.
 - `user_purge(nick)` - hard-delete every record of the nick across all
-  channels (including the `"*"` sentinel), drop emptied channels, return the
+  channels and withdraw its opt-out, drop emptied channels, return the
   row count. The `.forgetme` erasure path; deliberately distinct from
   `user_quit`, which records activity rather than erasing it (see the
   fail-loud `AttributeError` branch in
@@ -340,20 +339,15 @@ Module-level helpers:
   tracks `old`, updating display nick, hostmask, `last_seen`. Also used as an
   in-place metadata refresh via `user_rename(n, n, hm)` on CHGHOST and
   account-change events (`internets.py - IRCBot._handle_membership()`). If
-  `new` was already tracked in a channel, the earlier `first_seen` and an opt-out are
-  kept. If `old` had opted out, a row holding only that choice stays under `old`.
+  `new` was already tracked in a channel, the earlier `first_seen` is
+  kept. If `old` had opted out, `new` is opted out too and `old` stays so.
 - `channel_users(channel)` - deep-enough copy (per-entry `dict()`) of one
   channel's records. Callers: `.users`
   (`modules/channels.py - ChannelsModule.cmd_users()`), `.privacy` and
   `.forgetme` reporting (`modules/privacy.py - PrivacyModule.cmd_privacy()`
   and `modules/privacy.py - PrivacyModule.cmd_forgetme()`).
-- `set_opt_out(nick, value)` - set the flag on every tracked record of the
-  nick; if none exist, create a sentinel record under synthetic channel `"*"`
-  (empty hostmask) so the preference survives a restart even before the user
-  next speaks.
-- `is_opted_out(nick)` - True if any tracked record (any channel, including
-  `"*"`) carries a truthy `opted_out`. The any-channel scan is what makes the
-  answer consistent bot-wide regardless of where the flag was set.
+- `set_opt_out(nick, value)` / `is_opted_out(nick)` - membership of the `opted_out` list in
+  `identity.json`, under `_id_lock`. Works for a nick the bot has never seen.
 
 `RateLimiter` methods:
 
@@ -396,14 +390,12 @@ Module-level helpers:
   cleanup of the temp file on every failure path.
 - Lines 236-268: the flush machinery - exception-proof loop, per-dataset
   dirty-write-clear, `stop()`.
-- Lines 270-305: retention (`_prune_users` / `prune_users`) with the
-  opt-out-records-are-immortal carve-out.
+- Lines 270-305: retention (`_prune_users` / `_fit_users` / `prune_users`).
 - Lines 307-341: locations and channels accessors - minimal lock-wrapped map
   and list operations, lowercasing and copy-out where needed.
 - Lines 343-420: user tracking - upsert, last-seen stamps, hard purge,
   re-key, snapshot. All lowercase-keyed, all single-lock.
-- Lines 422-461: the opt-out column - fan-out write across all records plus
-  the `"*"` sentinel, any-channel read.
+- The opt-out list: `set_opt_out` and `is_opted_out`.
 - `RateLimiter` (from its class statement to end of file) - constants, floored constructor, lazy
   cleanup, and the three check methods, ending with the
   refuse-without-recording rule that stops an attacker from pinning a
@@ -422,6 +414,5 @@ Nothing in the file is unreachable; every block is exercised by the wiring in
   the flag's effect; tracking updates continue for opted-out users.
 - test-gap | `tests/test_store.py` | No tests for: corruption quarantine
   (bad JSON / checksum mismatch / wrong schema / oversize / wrong payload
-  type), v1-to-v2 upgrade on flush, the opt-out API (`set_opt_out` /
-  `is_opted_out` / `"*"` sentinel / prune immunity), `user_purge`,
+  type), v1-to-v2 upgrade on flush, `user_purge`,
   `user_rename` collision, or `RateLimiter.channel_check` and `_cleanup`.

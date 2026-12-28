@@ -43,7 +43,7 @@ deployment root, or set absolute paths in `config.ini`. See
 | `locations.json` | `store.py - Store` | `[bot] locations_file` | nick to saved weather location |
 | `channels.json` | `store.py - Store` | `[bot] channels_file` | channel rejoin list |
 | `users.json` | `store.py - Store` | `[bot] users_file` | per-channel user tracking (PII) |
-| `identity.json` | `store.py - Store` | `[bot] identity_file` | who owns the data under each nick (PII) |
+| `identity.json` | `store.py - Store` | `[bot] identity_file` | who owns the data under each nick, and who opted out (PII) |
 | `shadow_bans.json` | `internets.py - IRCBot` | `[bot] shadow_bans_file` | shadow-banned nicks plus reasons |
 | `seen.json` | `modules/seen.py` | `[seen] file` | last event per nick (PII) |
 | `tells.json` | `modules/tell.py` | `[tell] file` | queued offline messages |
@@ -322,17 +322,17 @@ replaced with an empty queue on the next save.
 
 Two carve-outs matter. `user_max_age_days` is floored at 1 day in the `Store`
 constructor, so a misconfigured `0` cannot make the cutoff "now" and wipe the
-dataset on first flush. Records carrying `opted_out: true` are exempt from
-pruning entirely, so a privacy preference outlives the inactivity window;
-a malformed or missing `last_seen`, by contrast, counts as stale.
+dataset on first flush. Beyond 20,000 rows the ones seen longest ago are dropped, because a
+file over 10 MB is refused at the next start. Opt-outs are in `identity.json`, which is
+never pruned; a malformed or missing `last_seen`, by contrast, counts as stale.
 
 ## Privacy
 
 These artifacts hold personal data:
 
 - **`users.json`** - nick, hostmask (usually embedding username and host or
-  cloak), first-seen and last-seen timestamps, per channel, plus the
-  `opted_out` flag. Populated from observed JOIN and channel PRIVMSG only;
+  cloak), first-seen and last-seen timestamps, per
+  channel. Populated from observed JOIN and channel PRIVMSG only;
   NAMES/353 replies are deliberately not used.
 - **`seen.json`** - nick, channel, event type, and up to 60 characters of
   message body or part/quit reason.
@@ -362,10 +362,8 @@ recording the nick's lines in the backlog, refuses to save facts for it, and
 keeps no conversation history for it.
 
 It does **not** stop the core's own user tracking. Rows continue to accrue in
-`users.json` with the flag riding on them. Opt-out limits disclosure, not
-collection; `.forgetme` is the collection remedy. An inline comment in
-`store.py - Store.user_join()` claiming that last-seen and hostmask updates
-are skipped for opted-out users overstates this - no caller skips them.
+`users.json`. Opt-out limits disclosure, not
+collection; `.forgetme` is the collection remedy.
 
 ### What `.forgetme` reaches
 

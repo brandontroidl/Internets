@@ -24,11 +24,9 @@ data is echoed into a channel.
 ## The opt-out flag: exact contract
 
 Canonical storage is `store.Store` (`store.py - Store.set_opt_out()` /
-`Store.is_opted_out()`): the flag is written onto EVERY per-channel
-user-tracking record for the nick, and onto a sentinel record in a synthetic
-`"*"` channel when the nick is not tracked anywhere, so the preference
-survives restarts and pre-dates the user's next message. `is_opted_out`
-returns True if ANY record carries the flag.
+`Store.is_opted_out()`): a list of nicks in `identity.json`, separate from the tracking
+rows, so it survives restarts, pruning and nick changes, and works for a nick the bot has
+never seen.
 
 A legacy scheme (an `__optout__:<nick>` key squatting in the locations store)
 is read-only supported: `PrivacyModule._is_opted_out()` checks the canonical

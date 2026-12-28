@@ -2,6 +2,7 @@
 
 import asyncio
 import configparser
+import json
 import os
 import logging
 import time
@@ -353,7 +354,7 @@ def test_a_nick_change_keeps_the_opt_out_on_both_names(user_store):
     again = user_store()                                  # after a restart
     assert again.is_opted_out("alice") and again.is_opted_out("alice_away")
     # The old name keeps the choice and nothing else about the person.
-    assert again._users["*"]["alice_away"]["hostmask"] == ""
+    assert all("alice_away" not in members for members in again._users.values())
 
 
 def test_opt_out_survives_a_rename_when_the_bot_never_saw_the_nick(user_store):
@@ -378,6 +379,57 @@ def test_optin_after_a_rename_applies_to_the_name_it_is_used_on(user_store):
     s.user_rename("alice", "al", "a@h")
     s.set_opt_out("al", False)
     assert not s.is_opted_out("al") and s.is_opted_out("alice")
+
+
+def _with_rows(tmp_path, rows):
+    (tmp_path / "u.json").write_text(json.dumps(rows))
+
+
+def test_opt_outs_saved_by_older_versions_are_kept(tmp_path, user_store):
+    row = {"nick": "x", "hostmask": "h", "first_seen": "2026-01-01T00:00:00+00:00",
+           "last_seen": "2026-12-01T00:00:00+00:00"}
+    _with_rows(tmp_path, {"#a": {"alice": {**row, "opted_out": True},
+                                 "bob": {**row, "opted_out": False}},
+                          "*": {"ghost": {**row, "opted_out": True}}})
+    s = user_store()
+    s.flush()
+    for s in (s, user_store()):
+        assert [n for n in ("alice", "bob", "ghost") if s.is_opted_out(n)] == ["alice", "ghost"]
+        assert set(s._users) == {"#a"}
+    assert "opted_out" not in (tmp_path / "u.json").read_text()
+
+
+def test_a_flood_of_nicks_cannot_lose_the_file(user_store, monkeypatch):
+    s = user_store()
+    monkeypatch.setattr(Store, "_MAX_USER_ROWS", 50)
+    s.set_opt_out("alice", True)
+    for i in range(500):
+        s.user_join("#a", f"n{i:03}", "u" * 60 + "@h")
+        s._users["#a"][f"n{i:03}"]["last_seen"] = f"2099-01-01T00:00:{i / 10:06.3f}+00:00"
+    assert s.flush()
+    again = user_store()
+    assert sorted(again._users["#a"]) == [f"n{i}" for i in range(450, 500)]
+    assert again.is_opted_out("alice")
+
+
+def test_the_largest_allowed_files_can_be_read_back(user_store):
+    s = user_store()
+    worst = {"nick": "n" * 64, "hostmask": "h" * 128, "first_seen": "x" * 32, "last_seen": "x" * 32}
+    s._users = {"#" + "c" * 63: {f"{i:064}": worst for i in range(Store._MAX_USER_ROWS)}}
+    s._owners = {f"{i:030}": {"account": "a" * 30, "host": "h" * 75}
+                 for i in range(Store._MAX_IDENTITIES)}
+    s._opted = {f"{i:030}" for i in range(Store._MAX_IDENTITIES)}
+    for path, data in ((s._uf, s._users), (s._if, {"owners": s._owners, "opted_out": sorted(s._opted)})):
+        assert s._write(path, data)
+        assert Store._read(path, {}) == data
+
+
+def test_a_file_too_big_to_read_back_is_not_written(tmp_path, monkeypatch):
+    path = str(tmp_path / "x.json")
+    assert Store._write(path, {"a": 1})
+    monkeypatch.setattr(Store, "_MAX_FILE_SIZE", 500)
+    assert not Store._write(path, {"a": "x" * 500})
+    assert Store._read(path, {}) == {"a": 1}
 
 
 def test_location_stays_hidden_after_a_nick_change(user_store):

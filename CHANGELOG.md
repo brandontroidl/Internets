@@ -202,6 +202,10 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Security
 
+- **Opt-outs have their own list and can no longer be lost with the tracking data.** Before,
+  someone changing nick many thousands of times could grow `users.json` until the bot
+  discarded it. It now keeps the 20,000 most recent rows. Going back to an older version
+  hides opt-outs from it until you upgrade again.
 - **`.say NickServ identify ...` no longer writes the password to the log and audit log.**
   If you used it before, change that password.
 - **API keys no longer appear in the log when a request fails.** Older logs can still hold

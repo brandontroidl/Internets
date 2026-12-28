@@ -8,9 +8,8 @@ and pages refer to it.
 
 ## Open
 
-- **An opt-out never expires** (item 18). `store.py - Store._prune_users()` skips
-  opted-out rows, because pruning one would start tracking the person again.
-  `.forgetme` removes it. This is by design.
+- **An opt-out never expires** (item 18), because dropping it would start tracking the
+  person again. `.optin` and `.forgetme` remove it. This is by design.
 - **`.help all` takes about a minute to arrive.** It is 44 to 50 lines through a
   limiter that allows one line per 1.5 s. Other people's replies take turns with it.
 - **Zero means different things in three retention settings** (item 17).
@@ -99,3 +98,4 @@ Regression tests for the December entries are in `tests/test_known_issue_fixes.p
 | - | The Claude module had no limit on paid calls: many nicks together could run up any bill | 2026-12-28 |
 | - | API keys appeared in the log when a request to NASA, N2YO and similar services failed | 2026-12-28 |
 | - | `.say NickServ identify ...` wrote the password to the log and the audit log | 2026-12-28 |
+| - | A `users.json` over 10 MB was thrown out at the next start, with every opt-out in it | 2026-12-28 |

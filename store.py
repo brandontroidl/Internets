@@ -140,11 +140,22 @@ class Store:
         owners = identity.get("owners")
         # nick -> {"account": services account or "", "host": user@host}
         self._owners: dict[str, dict[str, str]] = owners if isinstance(owners, dict) else {}
+        opted = identity.get("opted_out")
+        # Its own record, so nothing that happens to a tracking row can end it.
+        self._opted: set[str] = set(opted) if isinstance(opted, list) else set()
 
-        self._dirty_ids   = False
+        # Until 2026-12-28 an opt-out was a flag on each tracking row, plus a
+        # "*" channel for people the bot had never seen.
+        self._dirty_ids = self._dirty_users = False
+        for ch in list(self._users):
+            for nick, row in self._users[ch].items():
+                if isinstance(row, dict) and row.pop("opted_out", None):
+                    self._opted.add(nick)
+                    self._dirty_ids = True
+        if self._users.pop("*", None) is not None:
+            self._dirty_users = True
         self._dirty_locs  = False
         self._dirty_chans = False
-        self._dirty_users = False
 
         self._stop = threading.Event()
         self._thread = threading.Thread(
@@ -154,6 +165,8 @@ class Store:
     # ── Disk I/O (private) ───────────────────────────────────────────
 
     _MAX_FILE_SIZE = 10 * 1024 * 1024  # 10 MB cap on data files
+    _MAX_USER_ROWS = 20_000            # at most about 500 bytes each
+    _MAX_IDENTITIES = 40_000           # owners, and opt-outs, each
 
     @staticmethod
     def _read(path: str, default: Any) -> Any:
@@ -202,14 +215,20 @@ class Store:
         p = Path(path)
         tmp_path: Path | None = None
         try:
+            # Wrap in a v2 envelope so future reads can verify
+            # integrity.  Pretty-print for human inspection.
+            text = json.dumps(_wrap_v2(data), indent=2, ensure_ascii=False)
+            if len(text.encode("utf-8")) > Store._MAX_FILE_SIZE:
+                # _read() would throw it out at the next start.  Keep the copy
+                # that still loads.
+                log.error("Store: %s not saved, it would exceed %d bytes",
+                          p.name, Store._MAX_FILE_SIZE)
+                return False
             fd, tmp = tempfile.mkstemp(dir=str(p.parent), suffix=".tmp")
             tmp_path = Path(tmp)
             try:
-                # Wrap in a v2 envelope so future reads can verify
-                # integrity.  Pretty-print for human inspection.
-                envelope = _wrap_v2(data)
                 with os.fdopen(fd, "w", encoding="utf-8") as f:
-                    json.dump(envelope, f, indent=2)
+                    f.write(text)
                     f.flush()
                     os.fsync(f.fileno())
                 # Tighten perms BEFORE the atomic replace so the final
@@ -262,8 +281,12 @@ class Store:
                 # cycle.
                 log.exception("Store flush failed; persistence thread continuing")
 
-    def flush(self) -> None:
-        """Write any dirty datasets to disk.  Safe to call from any thread."""
+    def flush(self) -> bool:
+        """Write any dirty datasets to disk.  Safe to call from any thread.
+
+        Returns False if something could not be written; it is retried at the
+        next flush.
+        """
         with self._loc_lock:
             if self._dirty_locs and self._write(self._lf, self._locs):
                 self._dirty_locs = False
@@ -275,12 +298,16 @@ class Store:
         with self._user_lock:
             if self._dirty_users:
                 self._prune_users()
+                self._fit_users()
                 if self._write(self._uf, self._users):
                     self._dirty_users = False
 
         with self._id_lock:
-            if self._dirty_ids and self._write(self._if, {"owners": self._owners}):
+            if self._dirty_ids and self._write(
+                    self._if, {"owners": self._owners, "opted_out": sorted(self._opted)}):
                 self._dirty_ids = False
+        return not (self._dirty_locs or self._dirty_chans
+                    or self._dirty_users or self._dirty_ids)
 
     def stop(self) -> None:
         """Stop the flush timer and write pending data."""
@@ -300,11 +327,7 @@ class Store:
             entries = self._users[ch]
             stale = [
                 nick for nick, data in entries.items()
-                # Never prune an opted-out record: the opt-out is a privacy
-                # PREFERENCE that must outlive the inactivity window, or the bot
-                # silently resumes tracking a user who asked it not to.
                 if _before(data.get("last_seen", ""), cutoff)
-                and not data.get("opted_out")
             ]
             for nick in stale:
                 del entries[nick]
@@ -315,6 +338,23 @@ class Store:
         if pruned:
             log.info(f"Pruned {pruned} stale user entries (>{self._user_max_age.days}d)")
         return pruned
+
+    def _fit_users(self) -> None:
+        """Drop the rows seen longest ago until the file can be read back.
+
+        Someone cycling nicks could otherwise grow it past the size limit, and
+        everything in it would be lost at the next start.  Under _user_lock.
+        """
+        rows = [(r.get("last_seen", ""), ch, n)
+                for ch, members in self._users.items() for n, r in members.items()]
+        if len(rows) <= self._MAX_USER_ROWS:
+            return
+        rows.sort()
+        for _, ch, nick in rows[:len(rows) - self._MAX_USER_ROWS]:
+            del self._users[ch][nick]
+        self._users = {ch: m for ch, m in self._users.items() if m}
+        log.warning("Store: dropped the %d oldest tracking rows, keeping %d",
+                    len(rows) - self._MAX_USER_ROWS, self._MAX_USER_ROWS)
 
     def prune_users(self) -> int:
         """Public interface: prune stale user entries.  Thread-safe.
@@ -372,7 +412,7 @@ class Store:
                 ok = bool(host) and host == rec.get("host")
             if ok and claim:
                 new = {"account": acct or (rec or {}).get("account", ""), "host": host}
-                if new != rec:
+                if new != rec and (rec or len(self._owners) < self._MAX_IDENTITIES):
                     self._owners[key] = new
                     self._dirty_ids = True
             return ok
@@ -414,14 +454,8 @@ class Store:
             entry = ch.setdefault(nick.lower(), {
                 "nick": nick, "hostmask": hostmask,
                 "first_seen": now, "last_seen": now,
-                # opted_out: when True, the privacy module's user-data
-                # collection (last-seen / hostmask updates) should be
-                # skipped.  Default False keeps existing behaviour.
-                "opted_out": False,
             })
             entry.update({"last_seen": now, "hostmask": hostmask, "nick": nick})
-            # Defensive: legacy records may not carry the field.
-            entry.setdefault("opted_out", False)
             self._dirty_users = True
 
     def user_part(self, channel: str, nick: str) -> None:
@@ -443,21 +477,21 @@ class Store:
                     self._dirty_users = True
 
     def user_purge(self, nick: str) -> int:
-        """Hard-delete every tracked record of *nick* across all channels.
+        """Hard-delete every tracked record of *nick*, and their opt-out.
 
-        Returns the number of channel rows removed, not counting the ``"*"``
-        row that only holds an opt-out.  Used by .forgetme
+        Returns the number of channel rows removed.  Used by .forgetme
         (modules/privacy.py) to honour user data-deletion requests.
         Unlike user_quit() which only stamps last_seen, this drops the
         entry entirely; it will not reappear until the user re-joins.
         """
         key = nick.lower()
         removed = 0
+        self.set_opt_out(nick, False)
         with self._user_lock:
-            for name, ch in list(self._users.items()):
+            for ch in self._users.values():
                 if key in ch:
                     del ch[key]
-                    removed += name != "*"
+                    removed += 1
                     self._dirty_users = True
             # Clean up any channels left empty.
             empty = [c for c, members in self._users.items() if not members]
@@ -474,25 +508,20 @@ class Store:
         now      = _utcnow()
         old_key  = old.lower()
         new_key  = new.lower()
-        opted_out = False
+        if self.is_opted_out(old):
+            self.set_opt_out(new, True)
         with self._user_lock:
             for ch in self._users.values():
                 if old_key in ch:
                     entry = ch.pop(old_key)
-                    opted_out = opted_out or bool(entry.get("opted_out"))
                     entry.update({"nick": new, "hostmask": hostmask, "last_seen": now})
-                    # The new nick may have a record of its own; keep what must
-                    # not be lost, above all an opt-out.
+                    # The new nick may have a record of its own.
                     prev = ch.get(new_key)
                     if prev is not None:
-                        if prev.get("opted_out"):
-                            entry["opted_out"] = True
                         entry["first_seen"] = min(
                             prev.get("first_seen") or now, entry.get("first_seen") or now)
                     ch[new_key] = entry
                     self._dirty_users = True
-            if opted_out and old_key != new_key:
-                self._opt_out_row(old, now)
 
     def channel_users(self, channel: str) -> dict[str, dict[str, str]]:
         """Return a snapshot of tracked user data for *channel*."""
@@ -500,51 +529,27 @@ class Store:
             ch = self._users.get(channel.lower(), {})
             return {k: dict(v) for k, v in ch.items()}
 
-    # ── Opt-out flag ─────────────────────────────────────────────────
-    # The privacy module exposes a user-facing command that calls these
-    # to flip the flag.  We set it on every channel record that tracks
-    # the nick so checks anywhere in the bot see a consistent answer.
-
-    def _opt_out_row(self, nick: str, now: str) -> None:
-        """Record only that *nick* opted out.  Caller holds _user_lock."""
-        self._users.setdefault("*", {})[nick.lower()] = {
-            "nick": nick, "hostmask": "",
-            "first_seen": now, "last_seen": now,
-            "opted_out": True,
-        }
+    # ── Opt-outs ─────────────────────────────────────────────────────
 
     def set_opt_out(self, nick: str, value: bool) -> None:
-        """Set the opt-out flag for *nick* across all tracked channels.
-
-        Creates a stub entry in a synthetic ``"*"`` channel if the user
-        is not currently tracked anywhere, so the preference persists
-        even before they next speak.
-        """
+        """Record or withdraw *nick*'s opt-out from user-data tracking."""
         key = nick.lower()
-        now = _utcnow()
-        with self._user_lock:
-            seen = False
-            for ch in self._users.values():
-                if (entry := ch.get(key)) is not None:
-                    entry["opted_out"] = bool(value)
-                    seen = True
-            if not seen and not value:
-                return   # nothing stored already means "not opted out"
-            if not seen:
-                # No tracked record - create a sentinel one so the
-                # preference survives a restart.
-                self._opt_out_row(nick, now)
-            self._dirty_users = True
+        with self._id_lock:
+            if value == (key in self._opted):
+                return
+            if not value:
+                self._opted.discard(key)
+            elif len(self._opted) < self._MAX_IDENTITIES:
+                self._opted.add(key)
+            else:
+                log.error("Store: too many opt-outs, one more was not recorded")
+                return
+            self._dirty_ids = True
 
     def is_opted_out(self, nick: str) -> bool:
         """Return True if *nick* has opted out of user-data tracking."""
-        key = nick.lower()
-        with self._user_lock:
-            for ch in self._users.values():
-                entry = ch.get(key)
-                if entry is not None and entry.get("opted_out"):
-                    return True
-        return False
+        with self._id_lock:
+            return nick.lower() in self._opted
 
 
 class RateLimiter:
