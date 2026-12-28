@@ -1,7 +1,6 @@
 """Pirate Weather - minutely precipitation nowcast (next 60 min)."""
 from __future__ import annotations
-from datetime import datetime
-from ..base import NowcastResult, NowcastEntry
+from ..base import NowcastResult, NowcastEntry, clock_label
 # fix: key embedded in URL path leaks into HTTPError messages - use
 # safe_get_json wrapper which redacts the key before re-raising.
 from ._codes import safe_get_json
@@ -19,9 +18,12 @@ async def fetch(key: str, lat: float, lon: float, location: str) -> NowcastResul
                           params={"units": "si", "exclude": "hourly,daily,alerts"})
     minutely = data.get("minutely", {})
     summary = minutely.get("summary", "")
+    # Hours east of UTC at the queried place.
+    off = data.get("offset")
+    offset = off * 3600 if isinstance(off, (int, float)) else None
     entries = []
     for m in minutely.get("data", []):
-        try: tm = datetime.fromtimestamp(m.get("time", 0)).strftime("%I:%M %p").lstrip("0")
+        try: tm = clock_label(m.get("time", 0), offset, "%I:%M %p")
         except Exception: tm = "?"
         mm = m.get("precipIntensity")
         entries.append(NowcastEntry(

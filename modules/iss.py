@@ -12,7 +12,7 @@ import json
 import logging
 
 import requests
-from .base import BotModule, help_row, strip_ctrl
+from .base import BOLD, BotModule, help_row, strip_ctrl, strip_line
 
 log = logging.getLogger("internets.iss")
 
@@ -53,8 +53,8 @@ def _fetch_sync(ua: str) -> str:
             if p.get("craft") == "ISS":
                 crew_iss.append(p.get("name", "?"))
     crew_s = ", ".join(crew_iss) if crew_iss else "crew data unavailable"
-    return _strip_ctrl(
-        f"\x02ISS\x02 at {lat:.2f}°{'N' if lat >= 0 else 'S'}, "
+    return strip_line(
+        f"{BOLD}ISS{BOLD} at {lat:.2f}°{'N' if lat >= 0 else 'S'}, "
         f"{lon:.2f}°{'E' if lon >= 0 else 'W'} | "
         f"crew ({len(crew_iss)}): {crew_s}"
     )

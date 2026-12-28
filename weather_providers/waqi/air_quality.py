@@ -1,6 +1,6 @@
 """WAQI - air quality (nearest-station AQI, World Air Quality Index)."""
 from __future__ import annotations
-from .._http import get_json, HTTPError
+from .._http import get_json, HTTPError, NoData
 from ..base import AirQualityResult, aqi_category
 
 _BASE = "https://api.waqi.info/feed/geo:{lat};{lon}/"
@@ -11,7 +11,7 @@ async def fetch(key, lat, lon, location):
     data = await get_json(url, params={"token": key})
     # WAQI wraps everything in {"status": "ok"/"error", "data": {...}}.
     if not isinstance(data, dict) or data.get("status") != "ok":
-        raise HTTPError("WAQI: no AQI coverage for this location",
+        raise NoData("WAQI: no AQI coverage for this location",
                         status=None, provider_hint="waqi")
     payload = data.get("data")
     if not isinstance(payload, dict):
@@ -20,7 +20,7 @@ async def fetch(key, lat, lon, location):
     # data.aqi is an int, or "-" when the station has no current value.
     raw = payload.get("aqi")
     if raw is None or raw == "-":
-        raise HTTPError("WAQI: no AQI value for this location",
+        raise NoData("WAQI: no AQI value for this location",
                         status=None, provider_hint="waqi")
     try:
         aqi = int(raw)

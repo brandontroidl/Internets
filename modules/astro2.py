@@ -20,12 +20,14 @@ from datetime import datetime, timezone
 
 import requests
 from .base import (
+    BOLD,
     BotModule,
     ResponseTooLarge,
     cred,
     fetch_json,
     help_row,
     strip_ctrl,
+    strip_line,
 )
 
 log = logging.getLogger("internets.astro2")
@@ -353,8 +355,8 @@ def sky_lookup(query: str) -> str:
         return f"no Messier object matching '{strip_ctrl(q, 40)}'"
     name, typ, const, mag = _MESSIER[num]
     label = f"M{num}" + (f" ({strip_ctrl(name, 50)})" if name else "")
-    return strip_ctrl(
-        f"\x02{label}\x02 - {strip_ctrl(typ, 40)} in {strip_ctrl(const, 30)}, "
+    return strip_line(
+        f"{BOLD}{label}{BOLD} - {strip_ctrl(typ, 40)} in {strip_ctrl(const, 30)}, "
         f"mag {strip_ctrl(mag, 8)}")
 
 

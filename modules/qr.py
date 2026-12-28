@@ -3,7 +3,7 @@
 Command:
     .qr <text>   - returns a goqr.me image URL that renders <text> as a QR.
 
-Input is capped at 1000 chars; empty or oversize input yields a usage hint.
+The link must fit one IRC line; empty or oversize input yields a usage hint.
 No HTTP is performed - the URL is just constructed locally so the user
 can click it.  Rate-limited per nick.
 """
@@ -16,11 +16,8 @@ from .base import BotModule, help_row, strip_ctrl
 
 log = logging.getLogger("internets.qr")
 
-_MAX_INPUT = 1000
-
-
-def _strip_ctrl(s: str, max_len: int = 400) -> str:
-    return strip_ctrl(s, max_len)
+# Characters that need escaping take three or more in the link.
+_MAX_URL = 400
 
 
 class QRModule(BotModule):
@@ -37,21 +34,21 @@ class QRModule(BotModule):
             return
         if not arg or not arg.strip():
             p = self.bot.cfg["bot"]["command_prefix"]
-            self.bot.privmsg(reply_to, f"{nick}: {p}qr <text>  (max 1000 chars)")
+            self.bot.privmsg(reply_to, f"{nick}: {p}qr <text>")
             return
-        text = arg.strip()
-        if len(text) > _MAX_INPUT:
-            p = self.bot.cfg["bot"]["command_prefix"]
-            self.bot.privmsg(reply_to, f"{nick}: {p}qr <text>  (max 1000 chars)")
-            return
+        text = strip_ctrl(arg)
         url = (
             "https://api.qrserver.com/v1/create-qr-code/"
             f"?size=300x300&data={quote(text, safe='')}"
         )
-        self.bot.privmsg(reply_to, _strip_ctrl(url))
+        if len(url) > _MAX_URL:
+            self.bot.privmsg(reply_to, f"{nick}: too long for a QR link "
+                             f"({len(url) - _MAX_URL} characters over)")
+            return
+        self.bot.privmsg(reply_to, url)
 
     def help_lines(self, prefix: str) -> list[str]:
-        return [help_row(prefix, "qr <text>", "QR-code image URL (max 1000 chars)")]
+        return [help_row(prefix, "qr <text>", "QR-code image URL")]
 
 
 def setup(bot: object) -> QRModule:

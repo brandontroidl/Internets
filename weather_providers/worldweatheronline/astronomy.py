@@ -1,7 +1,7 @@
 """World Weather Online - astronomy (sun/moon)."""
 from __future__ import annotations
 from datetime import date
-from .._http import get_json
+from .._http import get_json, NoData
 from ..base import AstronomyResult
 # fix: _float was duplicated in every endpoint file - moved to _codes.
 from ._codes import _float
@@ -16,7 +16,7 @@ async def fetch(key: str, lat: float, lon: float, location: str) -> AstronomyRes
     })
     weather = data.get("data", {}).get("weather", [])
     if not weather:
-        raise ValueError("WWO: no data")
+        raise NoData("WWO: no data")
     astro = weather[0].get("astronomy", [{}])[0] if weather[0].get("astronomy") else {}
     return AstronomyResult(
         source="World Weather Online", location=location,

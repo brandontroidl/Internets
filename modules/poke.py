@@ -11,7 +11,7 @@ import json
 import logging
 
 import requests
-from .base import BotModule, help_row, strip_ctrl
+from .base import BOLD, BotModule, help_row, strip_ctrl, strip_line
 
 log = logging.getLogger("internets.poke")
 
@@ -48,16 +48,16 @@ def _fetch_sync(name: str, ua: str) -> str:
         stats = {s["stat"]["name"]: s["base_stat"] for s in d.get("stats", [])}
         bst = sum(stats.values())
         ability = (d.get("abilities") or [{}])[0].get("ability", {}).get("name", "?").replace("-", " ")
-        return _strip_ctrl(
-            f"\x02{name_s}\x02 #{idx} [{types}] | "
-            f"\x02HP\x02 {stats.get('hp', '?')} "
-            f"\x02Atk\x02 {stats.get('attack', '?')} "
-            f"\x02Def\x02 {stats.get('defense', '?')} "
-            f"\x02SpA\x02 {stats.get('special-attack', '?')} "
-            f"\x02SpD\x02 {stats.get('special-defense', '?')} "
-            f"\x02Spe\x02 {stats.get('speed', '?')} "
+        return strip_line(
+            f"{BOLD}{name_s}{BOLD} #{idx} [{types}] | "
+            f"{BOLD}HP{BOLD} {stats.get('hp', '?')} "
+            f"{BOLD}Atk{BOLD} {stats.get('attack', '?')} "
+            f"{BOLD}Def{BOLD} {stats.get('defense', '?')} "
+            f"{BOLD}SpA{BOLD} {stats.get('special-attack', '?')} "
+            f"{BOLD}SpD{BOLD} {stats.get('special-defense', '?')} "
+            f"{BOLD}Spe{BOLD} {stats.get('speed', '?')} "
             f"(BST {bst}) | "
-            f"\x02{ht}m {wt}kg\x02 | ability: {ability}"
+            f"{BOLD}{ht}m {wt}kg{BOLD} | ability: {ability}"
         )
     except requests.RequestException as e:
         log.warning(f"pokeapi request: {e}")

@@ -1,7 +1,7 @@
 """World Weather Online - historical weather (past weather API)."""
 from __future__ import annotations
 from datetime import date, timedelta
-from .._http import get_json
+from .._http import get_json, NoData
 from ..base import HistoricalResult
 # fix: _float was duplicated in every endpoint file - moved to _codes.
 from ._codes import _float
@@ -17,7 +17,7 @@ async def fetch(key: str, lat: float, lon: float, location: str, target_date: st
     })
     weather = data.get("data", {}).get("weather", [])
     if not weather:
-        raise ValueError("WWO: no historical data")
+        raise NoData("WWO: no historical data")
     w = weather[0]
     # fix: was reading totalSnow_cm into precip_mm - that's snowfall not
     # precip, and the unit is centimetres. WWO past-weather returns

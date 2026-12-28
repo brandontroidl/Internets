@@ -13,7 +13,7 @@ import logging
 import random
 
 import requests
-from .base import BotModule, help_row, strip_ctrl
+from .base import BOLD, BotModule, help_row, strip_ctrl, strip_line
 
 log = logging.getLogger("internets.xkcd")
 
@@ -68,8 +68,8 @@ def _fetch_sync(num: int | None, ua: str) -> str:
     title = d.get("title", "?")
     alt   = d.get("alt", "")
     n     = d.get("num", "?")
-    return _strip_ctrl(
-        f"\x02xkcd #{n}\x02 - {title} | alt: {alt} | https://xkcd.com/{n}/"
+    return strip_line(
+        f"{BOLD}xkcd #{n}{BOLD} - {title} | alt: {alt} | https://xkcd.com/{n}/"
     )
 
 

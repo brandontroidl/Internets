@@ -1,6 +1,7 @@
 """TideCheck - next high/low tide from the nearest station."""
 from __future__ import annotations
-from .._http import get_json, HTTPError
+from datetime import datetime, timezone
+from .._http import get_json, NoData
 from ..base import TideResult
 
 _NEAREST = "https://tidecheck.com/api/stations/nearest"
@@ -23,6 +24,15 @@ def _station(data):
     return None
 
 
+def _instant(e):
+    """Aware datetime of an extreme, or None if its time has no zone."""
+    try:
+        dt = datetime.fromisoformat(str(e.get("time")).replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    return dt if dt.tzinfo else None
+
+
 async def fetch(key, lat, lon, location):
     headers = {"X-API-Key": key}
 
@@ -31,7 +41,7 @@ async def fetch(key, lat, lon, location):
     st = _station(near)
     sid = st.get("id") if isinstance(st, dict) else None
     if sid in (None, ""):
-        raise HTTPError("TideCheck: no tide station near this location",
+        raise NoData("TideCheck: no tide station near this location",
                         status=None, provider_hint="tidecheck")
     name = (st.get("name") or "").strip() if isinstance(st, dict) else ""
 
@@ -48,10 +58,13 @@ async def fetch(key, lat, lon, location):
     # TideResult is frozen - accumulate into locals, then build it once.
     high_t = low_t = ""
     high_m = low_m = None
-    # Extremes are time-ordered; take the first high and first low we see.
+    # First high and first low still to come.  The order is not documented.
+    now = datetime.now(timezone.utc)
+    extremes = [e for e in extremes if isinstance(e, dict)]
+    timed = [(t, i, e) for i, e in enumerate(extremes) if (t := _instant(e))]
+    if timed:
+        extremes = [e for t, _, e in sorted(timed) if t > now]
     for e in extremes:
-        if not isinstance(e, dict):
-            continue
         typ = str(e.get("type", "")).lower()
         t = str(e.get("time") or "")
         h = e.get("height")

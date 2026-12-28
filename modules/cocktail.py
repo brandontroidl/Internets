@@ -11,7 +11,7 @@ import json
 import logging
 
 import requests
-from .base import BotModule, help_row, strip_ctrl
+from .base import BOLD, BotModule, help_row, strip_ctrl, strip_line
 
 log = logging.getLogger("internets.cocktail")
 
@@ -50,8 +50,8 @@ def _fetch_sync(name: str, ua: str) -> str:
                 if ing:
                     ingredients.append(f"{qty} {ing}".strip())
             ing_s = ", ".join(ingredients) if ingredients else "(no ingredient list)"
-            return _strip_ctrl(
-                f"\x02{nm}\x02 ({cat}, {glass}) | {ing_s} | {instr}"
+            return strip_line(
+                f"{BOLD}{nm}{BOLD} ({cat}, {glass}) | {ing_s} | {instr}"
             )
     except requests.RequestException as e:
         log.warning(f"cocktail request: {e}")

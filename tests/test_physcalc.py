@@ -3,6 +3,8 @@
 import sys
 sys.path.insert(0, ".")
 
+import pytest
+
 from modules.physcalc import (
     _ly, _sr, _escape, _ohm, _rc, _baud, _parse_framing, _fmt_time,
 )
@@ -136,9 +138,16 @@ class TestRc:
         out = _rc("4.7k")
         assert "yellow violet red" in out
 
-    def test_five_band(self):
-        out = _rc("brown black black red brown")
-        assert "10.02k ohm" in out
+    @pytest.mark.parametrize("bands,want", [
+        ("brown black black red brown", "= 10k ohm +/-1%"),
+        ("red red black brown gold", "= 2.2k ohm +/-5%"),
+        ("yellow violet red gold", "= 4.7k ohm +/-5%"),
+        ("brown black red brown", "= 1k ohm +/-1%"),
+        ("brown black red", "= 1k ohm"),
+        ("brown black red white", "unknown tolerance color"),
+    ])
+    def test_band_decoding(self, bands, want):
+        assert want in _rc(bands)
 
     def test_unknown_color(self):
         assert "unknown digit color" in _rc("red zorp brown")

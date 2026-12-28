@@ -66,6 +66,14 @@ class HTTPError(Exception):
         self.is_rate_limit = is_rate_limit if status != 429 else True
 
 
+class NoData(HTTPError):
+    """The provider answered but has nothing for this place or date.
+
+    The dispatcher moves on without recording a failure, so asking about
+    places a provider does not cover cannot trip its circuit breaker.
+    """
+
+
 class ResponseTooLargeError(HTTPError):
     """Raised when an API response exceeds the configured byte cap."""
 

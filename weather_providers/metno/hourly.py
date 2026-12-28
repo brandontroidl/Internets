@@ -1,8 +1,7 @@
 """MET Norway - hourly forecast (locationforecast/2.0/compact)."""
 from __future__ import annotations
-from datetime import datetime
 from .._http import get_json
-from ..base import HourlyResult, HourlyEntry, deg_to_card, ms_to_kph
+from ..base import HourlyResult, HourlyEntry, deg_to_card, ms_to_kph, clock_label
 
 _BASE = "https://api.met.no/weatherapi/locationforecast/2.0/compact"
 _HEADERS = {"User-Agent": "Internets-IRC-Bot/2.x github.com/brandontroidl/Internets"}
@@ -30,9 +29,7 @@ async def fetch(lat: float, lon: float, location: str, hours: int = 12) -> Hourl
         code = n1.get("summary", {}).get("symbol_code", "")
         precip = n1.get("details", {}).get("precipitation_amount")
         try:
-            tm = datetime.fromisoformat(
-                item.get("time", "").replace("Z", "+00:00")
-            ).strftime("%I %p").lstrip("0")
+            tm = clock_label(item.get("time", ""))
         except Exception:  # noqa: BLE001
             tm = item.get("time", "")
         entries.append(HourlyEntry(

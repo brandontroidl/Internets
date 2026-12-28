@@ -4,7 +4,7 @@ Queries the WFIGS Incident Locations (Current) FeatureServer with a
 point + radius spatial filter and summarises the nearby incidents.
 """
 from __future__ import annotations
-from .._http import get_json, HTTPError
+from .._http import get_json, HTTPError, NoData
 from ..base import WildfireResult, haversine_km as _haversine_km
 
 _BASE = (
@@ -12,6 +12,12 @@ _BASE = (
     "WFIGS_Incident_Locations_Current/FeatureServer/0/query"
 )
 _RADIUS_MI = 80  # search radius
+
+
+def _maybe_us(lat, lon) -> bool:
+    """Loose check: outside this box "no fires" would only mean "not the US"."""
+    lat, lon = float(lat), float(lon)
+    return (17 <= lat <= 72 and -180 <= lon <= -64) or (lat >= 51 and lon >= 172)
 
 
 async def fetch(lat, lon, location):
@@ -39,6 +45,8 @@ async def fetch(lat, lon, location):
         msg = (data["error"].get("message") or "query error")
         raise HTTPError(f"NIFC: {msg}", status=None, provider_hint="nifc")
     features = data.get("features") if isinstance(data, dict) else None
+    if not features and not _maybe_us(lat, lon):
+        raise NoData("NIFC: US incidents only", provider_hint="nifc")
     if not features:
         # Valid "no active fires within the radius" - return empty result.
         return WildfireResult(source="NIFC", location=location, fire_count=0)

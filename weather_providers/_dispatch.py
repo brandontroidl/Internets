@@ -25,7 +25,7 @@ import logging
 from typing import Any
 
 from ._health import ProviderHealth, health_registry
-from ._http import HTTPError
+from ._http import HTTPError, NoData
 
 log = logging.getLogger("internets.weather.dispatch")
 
@@ -69,7 +69,7 @@ CAPABILITY_METHODS: dict[str, str] = {
 #   • marine: Stormglass blends 7+ wave models; NWS WaveWatch III for
 #     US waters; Open-Meteo serves WaveWatch III + GFS-Wave globally.
 #   • nowcast: radar-blended products beat pure-model output -
-#     Pirate Weather (MRMS+HRRR) and Meteomatics (RTMA+radar).
+#     Pirate Weather (MRMS+HRRR) leads.
 #   • astronomy: deterministic ephemeris - all equally accurate, so
 #     ranked by data completeness (moon-phase + illumination first).
 DEFAULT_RELIABILITY: dict[str, dict[str, int]] = {
@@ -77,7 +77,8 @@ DEFAULT_RELIABILITY: dict[str, dict[str, int]] = {
                     "openmeteo": 4, "visualcrossing": 5, "accuweather": 6,
                     "openweathermap": 7, "weatherapi": 8, "weatherbit": 9,
                     "pirateweather": 10, "tomorrowio": 11,
-                    "worldweatheronline": 12, "metno": 13, "weatherstack": 14},
+                    "worldweatheronline": 12, "metno": 13, "weatherstack": 14,
+                    "stormglass": 15},
     "forecast":    {"nws": 1, "meteomatics": 2, "weatherkit": 3,
                     "openmeteo": 4, "visualcrossing": 5, "accuweather": 6,
                     "openweathermap": 7, "weatherbit": 8, "weatherapi": 9,
@@ -94,8 +95,7 @@ DEFAULT_RELIABILITY: dict[str, dict[str, int]] = {
                     "gdacs": 10, "eccc": 11, "metno": 12},
     "air_quality": {"airnow": 1, "waqi": 2, "openaq": 3, "openmeteo": 4,
                     "iqair": 5, "openweathermap": 6, "weatherbit": 7,
-                    "weatherapi": 8, "tomorrowio": 9, "accuweather": 10,
-                    "purpleair": 11},
+                    "weatherapi": 8, "tomorrowio": 9, "purpleair": 10},
     "astronomy":   {"sunrisesunset": 1, "openmeteo": 2, "weatherapi": 3,
                     "worldweatheronline": 4},
     "historical":  {"openmeteo": 1, "visualcrossing": 2, "weatherbit": 3,
@@ -103,7 +103,7 @@ DEFAULT_RELIABILITY: dict[str, dict[str, int]] = {
                     "nasapower": 7},
     "marine":      {"stormglass": 1, "nws": 2, "openmeteo": 3,
                     "worldweatheronline": 4},
-    "nowcast":     {"pirateweather": 1, "meteomatics": 2, "openmeteo": 3, "metno": 4},
+    "nowcast":     {"pirateweather": 1, "openmeteo": 2, "metno": 3},
     # Air-quality-only / specialist capabilities added this session.
     "uv":          {"openmeteo": 1, "currentuvindex": 2},
     "pollen":      {"google_pollen": 1, "pollendotcom": 2, "openmeteo": 3},
@@ -186,6 +186,16 @@ def _redact(e: BaseException, limit: int = 160) -> str:
     if len(s) > limit:
         s = s[: limit - 1] + "…"
     return s
+
+
+def _count_call(provider: str, outcome: str) -> None:
+    """Best-effort Prometheus count of one provider call."""
+    try:
+        from metrics import registry  # noqa: PLC0415
+        registry.provider_calls_total.inc(
+            labels={"provider": provider, "outcome": outcome})
+    except Exception:  # noqa: BLE001
+        pass  # nosec B110: metrics must never affect a lookup
 
 
 class _RegisteredProvider:
@@ -371,6 +381,9 @@ class Dispatcher:
 
         # Current-capability gap-fill accumulator (see the success branch below).
         primary: Any = None
+        # First answer that lacks its main value (see is_partial()): returned
+        # only if nobody further down the chain has a complete one.
+        partial: Any = None
         merged = 0
 
         for pid in chain:
@@ -422,9 +435,11 @@ class Dispatcher:
                     # result must not reset the breaker or mask a brownout, so it
                     # can't keep a degraded provider looking healthy.
                     log.debug("%s: %s no usable data - trying next", pid, capability)
+                    _count_call(pid, "empty")
                     continue
                 # Real data: a success for the breaker / score.
                 rp.health.record_success(latency)
+                _count_call(pid, "ok")
                 log.debug("%s: %s succeeded (%.2fs)", pid, capability, latency)
                 # Gap-fill (current only): the first usable result is the primary.
                 # If it is sparse (a secondary field the formatter shows as N/A,
@@ -433,6 +448,9 @@ class Dispatcher:
                 # provider(s), crediting both sources, rather than returning an
                 # all-N/A answer.  Bounded to 3 contributors and the chain
                 # deadline above.
+                if hasattr(result, "is_partial") and result.is_partial():
+                    partial = result if partial is None else partial
+                    continue
                 if capability != "current" or not hasattr(result, "has_gaps"):
                     return result
                 primary = result if primary is None else primary.fill_gaps(result)
@@ -440,11 +458,16 @@ class Dispatcher:
                 if not primary.has_gaps() or merged >= 3:
                     return primary.derive_missing()
                 continue
+            except NoData as e:
+                log.debug("%s: %s %s - trying next", pid, capability, _redact(e))
+                _count_call(pid, "empty")
+                continue
             except Exception as e:
                 latency = time.monotonic() - start
                 etype = type(e).__name__
                 is_rate_limit = _is_rate_limit_error(e)
                 rp.health.record_failure(rate_limited=is_rate_limit)
+                _count_call(pid, "rate_limited" if is_rate_limit else "error")
                 if isinstance(e, HTTPError) and e.status in (401, 403):
                     # Deterministic auth/entitlement failure - trip the breaker
                     # now so we stop burning a request per dispatch on a known-
@@ -473,6 +496,8 @@ class Dispatcher:
         # filled still beats nothing.
         if primary is not None:
             return primary.derive_missing()
+        if partial is not None:
+            return partial
         log.error("All providers failed for '%s'", capability)
         return None
 

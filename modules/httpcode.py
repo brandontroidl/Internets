@@ -12,7 +12,7 @@ isn't a literal 3-digit string.  Rate-limited per nick.
 from __future__ import annotations
 
 import logging
-from .base import BotModule, help_row, strip_ctrl
+from .base import BOLD, BotModule, help_row, strip_ctrl, strip_line
 
 log = logging.getLogger("internets.httpcode")
 
@@ -112,7 +112,7 @@ class HttpcodeModule(BotModule):
             self.bot.privmsg(reply_to, f"{nick}: unknown status code {code}")
             return
         reason, desc = entry
-        self.bot.privmsg(reply_to, _strip_ctrl(f"\x02{code}\x02 {reason} - {desc}"))
+        self.bot.privmsg(reply_to, strip_line(f"{BOLD}{code}{BOLD} {reason} - {desc}"))
 
     def help_lines(self, prefix: str) -> list[str]:
         return [help_row(prefix, "http <code>", "HTTP status code lookup")]

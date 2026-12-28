@@ -21,7 +21,7 @@ import logging
 import re
 
 import requests
-from .base import BotModule, ResponseTooLarge, fetch_json, help_row, strip_ctrl
+from .base import BOLD, BotModule, ResponseTooLarge, fetch_json, help_row, strip_ctrl, strip_line
 
 log = logging.getLogger("internets.secinfo")
 
@@ -81,8 +81,8 @@ def _cve_sync(cve_id: str, ua: str) -> str:
         else:
             sev_part = "CVSS n/a"
 
-        return strip_ctrl(
-            f"\x02{cid}\x02 - {sev_part} | {desc} | published {published}"
+        return strip_line(
+            f"{BOLD}{cid}{BOLD} - {sev_part} | {desc} | published {published}"
         )
     except (requests.RequestException, ResponseTooLarge) as e:
         log.warning(f"cve request: {e}")

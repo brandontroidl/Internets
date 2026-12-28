@@ -446,8 +446,9 @@ class TestTideCheck:
             if "nearest" in url:
                 return {"id": "S1", "name": "Test Harbor"}
             return {"extremes": [
-                {"type": "High", "time": "2026-06-22T18:00:00Z", "height": 1.8},
-                {"type": "Low", "time": "2026-06-22T12:00:00Z", "height": 0.3},
+                {"type": "High", "time": "2020-01-01T00:00:00Z", "height": 9.9},
+                {"type": "High", "time": "2199-06-22T18:00:00Z", "height": 1.8},
+                {"type": "Low", "time": "2199-06-22T12:00:00Z", "height": 0.3},
             ]}
         _patch(monkeypatch, tides, stub)
         r = asyncio.run(tides.fetch("k", 47.6, -122.3, "Seattle"))

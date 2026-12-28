@@ -1,7 +1,7 @@
 """WeatherBit.io - historical weather (daily summary for past dates)."""
 from __future__ import annotations
 from datetime import date, timedelta
-from .._http import get_json
+from .._http import get_json, NoData
 from ..base import HistoricalResult, ms_to_kph
 
 _B = "https://api.weatherbit.io/v2.0"
@@ -17,7 +17,7 @@ async def fetch(key, lat, lon, location, target_date=""):
     })
     items = data.get("data", [])
     if not items:
-        raise ValueError("WeatherBit history returned no data")
+        raise NoData("WeatherBit history returned no data")
     d = items[0]
     return HistoricalResult(
         source="WeatherBit",

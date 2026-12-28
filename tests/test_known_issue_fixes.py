@@ -303,3 +303,35 @@ def test_private_text_commands_are_not_logged():
     for cls, cmd in ((NotesModule, "notes"), (TellModule, "tell"),
                      (RemindModule, "remind"), (LocationModule, "regloc")):
         assert cmd in cls.SECRET_ARGS
+
+
+# ── module output ──────────────────────────────────────────────────────
+
+def test_own_bold_survives_and_upstream_control_bytes_do_not():
+    assert base.strip_line(f"{base.BOLD}hi{base.BOLD} \x02\x03x") == "\x02hi\x02 x"
+
+
+def test_no_module_sanitizes_away_its_own_bold():
+    import re
+    root = Path(internets.__file__).parent / "modules"
+    bad = [p.name for p in root.glob("*.py") if p.name != "base.py"
+           and re.search(r'strip_ctrl\(\s*f?"[^"]*\\x02', p.read_text(encoding="utf-8"))]
+    assert bad == []
+
+
+def test_twitch_strips_formatting_from_upstream_text():
+    from modules.twitch import _dispatch_sync
+    api = SimpleNamespace(get_channel_info=lambda a: {
+        "broadcaster_name": "a\x03\x34", "title": "t\x02\x07x", "game_name": "g\x1f"})
+    out = _dispatch_sync(api, "c", "chan")
+    assert "\x03" not in out and "\x07" not in out and "\x1f" not in out
+
+
+def test_qr_link_is_whole_or_refused():
+    from modules.qr import QRModule
+    bot = _bot()
+    bot.privmsg = lambda t, m: bot.sent.append(m)
+    mod = QRModule(bot)
+    asyncio.run(mod.cmd_qr("al", "#c", "hello world"))
+    asyncio.run(mod.cmd_qr("al", "#c", "é" * 200))
+    assert bot.sent[0].endswith("data=hello%20world") and "too long" in bot.sent[1]

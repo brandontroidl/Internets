@@ -1,7 +1,7 @@
 """NASA POWER - historical daily weather (global, no key)."""
 from __future__ import annotations
 from datetime import datetime, timedelta
-from .._http import get_json, HTTPError
+from .._http import get_json, NoData
 from ..base import HistoricalResult
 
 _BASE = "https://power.larc.nasa.gov/api/temporal/daily/point"
@@ -34,7 +34,7 @@ async def fetch(lat: float, lon: float, location: str, target_date: str = "") ->
     })
     param = ((data.get("properties") or {}).get("parameter") or {})
     if not param:
-        raise HTTPError("NASA POWER: no data for this date",
+        raise NoData("NASA POWER: no data for this date",
                         status=None, provider_hint="nasapower")
 
     def pick(name):
@@ -51,7 +51,7 @@ async def fetch(lat: float, lon: float, location: str, target_date: str = "") ->
     # All requested values missing -> no usable record for this point/date.
     if all(v is None for v in (avg_c, high_c, low_c, precip_mm,
                                avg_humidity, max_wind_kph)):
-        raise HTTPError("NASA POWER: no data for this date",
+        raise NoData("NASA POWER: no data for this date",
                         status=None, provider_hint="nasapower")
 
     return HistoricalResult(

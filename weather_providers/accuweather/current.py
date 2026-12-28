@@ -1,12 +1,12 @@
 """AccuWeather - current conditions."""
 from __future__ import annotations
-from .._http import get_json
+from .._http import get_json, NoData
 from ..base import WeatherResult
 # fix: was http:// - leaked apikey in query string on the wire.
 _B = "https://dataservice.accuweather.com"
 async def fetch(key, loc_key, location):
     data = await get_json(f"{_B}/currentconditions/v1/{loc_key}", params={"apikey": key, "details": "true"})
-    if not data: raise ValueError("No data")
+    if not data: raise NoData("No data")
     c = data[0] if isinstance(data, list) else data
     temp = c.get("Temperature",{}).get("Metric",{}).get("Value")
     fl = c.get("RealFeelTemperature",{}).get("Metric",{}).get("Value")

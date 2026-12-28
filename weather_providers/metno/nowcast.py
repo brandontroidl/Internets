@@ -1,8 +1,7 @@
 """MET Norway - precipitation nowcast (nowcast/2.0, Nordic radar only)."""
 from __future__ import annotations
-from datetime import datetime
-from .._http import get_json, HTTPError
-from ..base import NowcastResult, NowcastEntry
+from .._http import get_json, HTTPError, NoData
+from ..base import NowcastResult, NowcastEntry, clock_label
 
 _BASE = "https://api.met.no/weatherapi/nowcast/2.0/complete"
 _HEADERS = {"User-Agent": "Internets-IRC-Bot/2.x github.com/brandontroidl/Internets"}
@@ -25,14 +24,14 @@ async def fetch(lat: float, lon: float, location: str, steps: int = 8) -> Nowcas
     except HTTPError as e:
         # 422 = outside Nordic radar coverage -> let dispatcher fall back.
         if e.status == 422:
-            raise HTTPError("MET Norway: no radar coverage for this location",
+            raise NoData("MET Norway: no radar coverage for this location",
                             status=None, provider_hint="metno") from e
         raise
 
     props = data.get("properties", {})
     cov = props.get("meta", {}).get("radar_coverage", "ok")
     if cov and str(cov).lower() not in ("ok", ""):
-        raise HTTPError(f"MET Norway: radar coverage {cov}",
+        raise NoData(f"MET Norway: radar coverage {cov}",
                         status=None, provider_hint="metno")
 
     ts = props.get("timeseries", [])
@@ -41,9 +40,7 @@ async def fetch(lat: float, lon: float, location: str, steps: int = 8) -> Nowcas
         n1 = item.get("data", {}).get("next_1_hours", {})
         mm = n1.get("details", {}).get("precipitation_amount")
         try:
-            tm = datetime.fromisoformat(
-                item.get("time", "").replace("Z", "+00:00")
-            ).strftime("%I:%M %p").lstrip("0")
+            tm = clock_label(item.get("time", ""), fmt="%I:%M %p")
         except Exception:  # noqa: BLE001
             tm = item.get("time", "")
         entries.append(NowcastEntry(

@@ -1,6 +1,6 @@
 """AirNow - air quality (current observations, US EPA AQI)."""
 from __future__ import annotations
-from .._http import get_json, HTTPError
+from .._http import get_json, NoData
 from ..base import AirQualityResult, aqi_category
 
 _BASE = "https://www.airnowapi.org/aq/observation/latLong/current/"
@@ -19,7 +19,7 @@ async def fetch(key, lat, lon, location):
     # US.  Raise so the dispatcher falls through to a global provider instead
     # of returning a misleading "AQI N/A" (mirrors NWS's US-only behaviour).
     if not isinstance(data, list) or not data:
-        raise HTTPError("AirNow: no AQI coverage for this location",
+        raise NoData("AirNow: no AQI coverage for this location",
                         status=None, provider_hint="airnow")
     # Overall AQI is the dominant (highest) pollutant sub-index - the EPA
     # convention for a single reported number.
@@ -29,7 +29,7 @@ async def fetch(key, lat, lon, location):
         default=None,
     )
     if dominant is None:
-        raise HTTPError("AirNow: no AQI value in response",
+        raise NoData("AirNow: no AQI value in response",
                         status=None, provider_hint="airnow")
     aqi = int(dominant["AQI"])
     param = str(dominant.get("ParameterName", "")).strip()

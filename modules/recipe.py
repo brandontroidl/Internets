@@ -11,7 +11,7 @@ import json
 import logging
 
 import requests
-from .base import BotModule, help_row, strip_ctrl
+from .base import BOLD, BotModule, help_row, strip_ctrl, strip_line
 
 log = logging.getLogger("internets.recipe")
 
@@ -50,8 +50,8 @@ def _fetch_sync(name: str, ua: str) -> str:
             if len(ingredients) > 12:
                 ing_s += f", + {len(ingredients) - 12} more"
             link = m.get("strSource") or m.get("strYoutube") or ""
-            return _strip_ctrl(
-                f"\x02{nm}\x02 ({area} {cat}) | {ing_s} | {link}"
+            return strip_line(
+                f"{BOLD}{nm}{BOLD} ({area} {cat}) | {ing_s} | {link}"
             )
     except requests.RequestException as e:
         log.warning(f"recipe request: {e}")

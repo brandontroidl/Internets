@@ -13,7 +13,7 @@ import json
 import logging
 
 import requests
-from .base import BotModule, help_row, strip_ctrl
+from .base import BOLD, BotModule, help_row, strip_ctrl, strip_line
 
 log = logging.getLogger("internets.mtg")
 
@@ -52,8 +52,8 @@ def _fetch_sync(name: str, ua: str) -> str:
                 pt = f" {pwr}/{tgh}"
             elif loy is not None:
                 pt = f" [{loy}]"
-            text = _strip_ctrl(
-                f"\x02{nm}\x02 {cost} | {type_line}{pt} | {oracle} | "
+            text = strip_line(
+                f"{BOLD}{nm}{BOLD} {cost} | {type_line}{pt} | {oracle} | "
                 f"{set_n} ({rarity})"
             )
             return text

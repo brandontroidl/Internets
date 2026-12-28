@@ -12,7 +12,7 @@ import logging
 import re
 
 import requests
-from .base import BotModule, help_row, strip_ctrl
+from .base import BOLD, BotModule, help_row, strip_ctrl, strip_line
 
 log = logging.getLogger("internets.dnd")
 
@@ -54,8 +54,8 @@ def _fmt_spell(d: dict) -> str:
     duration = d.get("duration", "?")
     desc_l = d.get("desc") or []
     desc = " ".join(desc_l)[:240]
-    return _strip_ctrl(
-        f"\x02{name}\x02 [{level_s} {school}] | cast: {casting} | "
+    return strip_line(
+        f"{BOLD}{name}{BOLD} [{level_s} {school}] | cast: {casting} | "
         f"range: {range_s} | duration: {duration} - {desc}"
     )
 
@@ -73,8 +73,8 @@ def _fmt_monster(d: dict) -> str:
         ac = ac_field if ac_field is not None else "?"
     speed_d = d.get("speed") or {}
     speeds = ", ".join(f"{k} {v}" for k, v in speed_d.items())
-    return _strip_ctrl(
-        f"\x02{name}\x02 [{size} {type_s}] | CR {cr} | "
+    return strip_line(
+        f"{BOLD}{name}{BOLD} [{size} {type_s}] | CR {cr} | "
         f"AC {ac} | HP {hp} | speed: {speeds or '?'}"
     )
 

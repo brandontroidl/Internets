@@ -7,7 +7,7 @@ import time
 from typing import Any
 
 import requests
-from .base import BotModule, fetch_json, help_row
+from .base import BotModule, fetch_json, help_row, strip_ctrl
 
 log = logging.getLogger("internets.twitch")
 
@@ -115,13 +115,13 @@ def _dispatch_sync(api: _TwitchAPI, subcmd: str, arg: str) -> str:
             if arg:
                 chans = api.search_channels(arg, 3)
                 if not chans:
-                    return f"no channels found for '{arg}'"
+                    return f"no channels found for '{strip_ctrl(arg, 60)}'"
                 lines = []
                 for i, ch in enumerate(chans, 1):
                     live = "\x0303LIVE\x03" if ch.get("is_live") else "\x0314offline\x03"
                     lines.append(
-                        f"[{i}/{len(chans)}] \x02{ch['display_name']}\x02 [{live}] | "
-                        f"https://twitch.tv/{ch['broadcaster_login']}"
+                        f"[{i}/{len(chans)}] \x02{strip_ctrl(ch['display_name'], 60)}\x02 [{live}] | "
+                        f"https://twitch.tv/{strip_ctrl(ch['broadcaster_login'], 60)}"
                     )
                 return " | ".join(lines) if len(lines) <= 2 else "\n".join(lines)
             else:
@@ -131,8 +131,8 @@ def _dispatch_sync(api: _TwitchAPI, subcmd: str, arg: str) -> str:
                 lines = []
                 for i, s in enumerate(streams, 1):
                     lines.append(
-                        f"[{i}] \x02{s.get('game_name', '?')}\x02 - "
-                        f"{s['user_name']} ({_fmt_viewers(s.get('viewer_count', 0))} viewers)"
+                        f"[{i}] \x02{strip_ctrl(s.get('game_name', '?'), 80)}\x02 - "
+                        f"{strip_ctrl(s['user_name'], 60)} ({_fmt_viewers(s.get('viewer_count', 0))} viewers)"
                     )
                 return " | ".join(lines)
 
@@ -141,14 +141,14 @@ def _dispatch_sync(api: _TwitchAPI, subcmd: str, arg: str) -> str:
                 return "usage: .tw -c <channel>"
             info = api.get_channel_info(arg)
             if not info:
-                return f"channel '{arg}' not found"
+                return f"channel '{strip_ctrl(arg, 60)}' not found"
             u = info.get("_user", {})
             return (
-                f"\x02{info.get('broadcaster_name', arg)}\x02 | "
-                f"\x02Game\x02 {info.get('game_name', 'N/A')} | "
-                f"\x02Title\x02 {info.get('title', 'N/A')} | "
+                f"\x02{strip_ctrl(info.get('broadcaster_name', arg), 60)}\x02 | "
+                f"\x02Game\x02 {strip_ctrl(info.get('game_name', 'N/A'), 80)} | "
+                f"\x02Title\x02 {strip_ctrl(info.get('title', 'N/A'), 160)} | "
                 f"\x02Views\x02 {_fmt_viewers(u.get('view_count', 0))} | "
-                f"https://twitch.tv/{info.get('broadcaster_login', arg)}"
+                f"https://twitch.tv/{strip_ctrl(info.get('broadcaster_login', arg), 60)}"
             )
 
         elif subcmd in ("g", "game"):
@@ -156,12 +156,12 @@ def _dispatch_sync(api: _TwitchAPI, subcmd: str, arg: str) -> str:
                 return "usage: .tw -g <game>"
             games = api.search_games(arg, 5)
             if not games:
-                return f"no games found for '{arg}'"
+                return f"no games found for '{strip_ctrl(arg, 60)}'"
             lines = []
             for i, g in enumerate(games, 1):
                 lines.append(
-                    f"[{i}/{len(games)}] \x02{g['name']}\x02 | "
-                    f"https://www.twitch.tv/directory/category/{g.get('id', '')}"
+                    f"[{i}/{len(games)}] \x02{strip_ctrl(g['name'], 80)}\x02 | "
+                    f"https://www.twitch.tv/directory/category/{strip_ctrl(str(g.get('id', '')), 20)}"
                 )
             return " | ".join(lines) if len(lines) <= 3 else "\n".join(lines)
 

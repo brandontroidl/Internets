@@ -1,7 +1,7 @@
 """Visual Crossing - historical weather."""
 from __future__ import annotations
 from datetime import date, timedelta
-from .._http import get_json
+from .._http import get_json, NoData
 from ..base import HistoricalResult
 
 _BASE = "https://weather.visualcrossing.com/VisualCrossingWebServices/rest/services/timeline"
@@ -16,7 +16,7 @@ async def fetch(key: str, lat: float, lon: float, location: str, target_date: st
     )
     days = data.get("days", [])
     if not days:
-        raise ValueError("No historical data")
+        raise NoData("No historical data")
     d = days[0]
     return HistoricalResult(
         source="Visual Crossing", location=location, date=target_date,

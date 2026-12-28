@@ -8,9 +8,8 @@ represents the start of a 3-hour window. Dispatcher / consumers that
 need true 1h cadence should prefer another provider.
 """
 from __future__ import annotations
-from datetime import datetime
 from .._http import get_json
-from ..base import HourlyResult, HourlyEntry
+from ..base import HourlyResult, HourlyEntry, clock_label
 from ._codes import deg_to_card, ms_to_kph
 _B = "https://api.openweathermap.org/data/2.5"
 async def fetch(key, lat, lon, location, hours=12):
@@ -20,9 +19,11 @@ async def fetch(key, lat, lon, location, hours=12):
     # slices = 12 h elapsed). Caller behaviour preserved: we still
     # return up to `hours` entries.
     data = await get_json(f"{_B}/forecast", params={"lat": lat, "lon": lon, "appid": key, "units": "metric"})
+    # dt_txt is UTC; this is the city's own offset, in seconds.
+    offset = data.get("city", {}).get("timezone")
     entries = []
     for e in data.get("list",[])[:hours]:
-        try: tm = datetime.fromisoformat(e.get("dt_txt","")).strftime("%I %p").lstrip("0")
+        try: tm = clock_label(e.get("dt_txt",""), offset)
         except Exception: tm = e.get("dt_txt","")
         w = e.get("weather",[{}])[0] if e.get("weather") else {}
         m = e.get("main",{})

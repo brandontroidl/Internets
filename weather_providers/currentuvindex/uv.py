@@ -4,8 +4,8 @@ Data from currentuvindex.com (CC-BY).  Keyless, global coverage.
 """
 from __future__ import annotations
 from datetime import datetime
-from .._http import get_json, HTTPError
-from ..base import UVResult, uv_category
+from .._http import get_json, NoData
+from ..base import UVResult, solar_date, uv_category
 
 _BASE = "https://currentuvindex.com/api/v1/uvi"
 
@@ -21,14 +21,14 @@ def _parse_dt(s):
 async def fetch(lat, lon, location):
     data = await get_json(_BASE, params={"latitude": lat, "longitude": lon})
     if not isinstance(data, dict) or not data.get("ok"):
-        raise HTTPError("currentuvindex: no UV data for this location",
+        raise NoData("currentuvindex: no UV data for this location",
                         status=None, provider_hint="currentuvindex")
 
     now = data.get("now") or {}
     uv_index = now.get("uvi")
     now_dt = _parse_dt(now.get("time"))
 
-    # Today's peak: max forecast uvi on the same calendar date as `now`
+    # Today's peak: max forecast uvi on the same local date as `now`
     # (fall back to the max of all forecast points if dates don't line up).
     forecast = data.get("forecast")
     forecast = forecast if isinstance(forecast, list) else []
@@ -42,7 +42,8 @@ async def fetch(lat, lon, location):
             continue
         uvis.append(u)
         dt = _parse_dt(entry.get("time"))
-        if now_dt is not None and dt is not None and dt.date() == now_dt.date():
+        if now_dt is not None and dt is not None and (
+                solar_date(dt, lon) == solar_date(now_dt, lon)):
             same_day.append(u)
     candidates = same_day or uvis
     if uv_index is not None:

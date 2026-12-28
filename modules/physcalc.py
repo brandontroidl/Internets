@@ -283,15 +283,11 @@ def _rc_from_bands(tokens: list[str]) -> str:
     # last band may be tolerance
     tol: float | None = None
     bands = tokens[:]
-    if len(bands) >= 4 and bands[-1] in _RC_TOL and bands[-1] not in _RC_MULT:
+    # 4 bands are 2 digits + multiplier + tolerance, 5 are 3 + 1 + 1.
+    if len(bands) >= 4:
+        if bands[-1] not in _RC_TOL:
+            return f"unknown tolerance color: {strip_ctrl(bands[-1], 16)}"
         tol = _RC_TOL[bands.pop()]
-    elif len(bands) >= 4 and bands[-1] in ("gold", "silver"):
-        # gold/silver as final band: tolerance unless only 3 digits remain
-        if len(bands) - 1 >= 3:
-            tol = _RC_TOL.get(bands[-1])
-            # keep as multiplier-or-tolerance decision: 4-band -> 2 digits+mult
-            if len(bands) == 4:
-                tol = _RC_TOL.get(bands.pop())
     # remaining: digits + one multiplier
     if len(bands) < 2:
         return "need at least two digit bands"

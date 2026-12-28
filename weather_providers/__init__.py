@@ -117,27 +117,27 @@ _MAX_FORECAST_DAYS = 16
 #   }
 #
 # Default limits (per-day, in calls):
-#   - WeatherAPI:        1_000_000  (1M/mo free tier ≈ 33k/day, we use 1M/mo)
+#   - WeatherAPI:        33_000     (1M/mo free tier)
 #   - OpenWeatherMap:    60_000     (60/min free tier × 60min × 24h, capped)
 #   - Tomorrow.io:       500        (500/day free tier)
 #   - WeatherBit:        50         (50/day free tier)
 #   - Visual Crossing:   1_000      (1000/day free tier)
-#   - WeatherStack:      1_000      (1000/mo ≈ 33/day - use monthly value)
+#   - WeatherStack:      8          (250/mo free tier)
 #   - AccuWeather:       50         (50/day free tier)
 #   - World Weather Online: 500     (500/day free)
-#   - Pirate Weather:    10_000     (10k/mo free tier)
+#   - Pirate Weather:    330        (10k/mo free tier)
 #   - Stormglass:        10         (10/day free tier)
 #   - NWS / Open-Meteo / Meteomatics / WeatherKit: None (free, no published cap)
 _DEFAULT_QUOTA_LIMITS: dict[str, int | None] = {
-    "weatherapi":           1_000_000,
+    "weatherapi":           33_000,
     "openweathermap":       60_000,
     "tomorrowio":           500,
     "weatherbit":           50,
     "visualcrossing":       1_000,
-    "weatherstack":         1_000,
+    "weatherstack":         8,
     "accuweather":          50,
     "worldweatheronline":   500,
-    "pirateweather":        10_000,
+    "pirateweather":        330,
     "stormglass":           10,
     "nws":                  None,
     "openmeteo":            None,
@@ -177,15 +177,20 @@ def _quota_entry_locked(provider_id: str) -> dict[str, Any]:
 def record_call(provider_id: str) -> None:
     """Increment today's quota counter for *provider_id*.
 
-    NOTE: This is **not** called from the dispatcher automatically -
-    callers (e.g. the dispatch agent's wiring) must invoke it once per
-    upstream request.  Resets at midnight UTC.
+    The dispatcher calls this once per provider call it makes; a provider that
+    needs several requests for one answer still counts once.  Resets at
+    midnight UTC.
     """
     if not provider_id:
         return
     with _quota_lock:
         entry = _quota_entry_locked(provider_id)
         entry["count"] = int(entry.get("count", 0)) + 1
+    try:
+        from metrics import registry  # noqa: PLC0415
+        registry.provider_quota_used.inc(labels={"provider": provider_id})
+    except Exception:  # noqa: BLE001
+        pass  # nosec B110: metrics must never affect a lookup
 
 
 def quota_status(provider_id: str) -> dict[str, Any]:
@@ -435,7 +440,12 @@ def _f_tidecheck(cfg):
 def _f_pollendotcom(cfg):
     # Keyless, but reverse-geocodes lat/lon → US ZIP via Nominatim, so it
     # needs the configured User-Agent.
-    ua = _cred(cfg, "weather_user_agent", "weather_user_agent")
+    ua = (_cred(cfg, "weather_user_agent", "weather_user_agent")
+          or cfg.get("weather", "user_agent", fallback="").strip())
+    if not ua:
+        # Nominatim requires an identifying User-Agent; geocode.py refuses too.
+        log.info("pollendotcom: skipped (no weather_user_agent)")
+        return None
     from .pollendotcom import PollenDotComProvider
     return PollenDotComProvider(ua)
 
@@ -588,6 +598,7 @@ def provider_status() -> list[dict]:
             "id": pid, "registered": True, "state": state,
             "calls": h.total_calls, "fails": h.total_failures,
             "success_rate": h.success_rate, "health_score": h.health_score,
+            "avg_latency": h.avg_latency * 1000,
             "quota": quota_status(pid),
         })
     return result

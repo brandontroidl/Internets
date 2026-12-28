@@ -1,6 +1,6 @@
 """WeatherBit.io - current conditions."""
 from __future__ import annotations
-from .._http import get_json
+from .._http import get_json, NoData
 from ..base import WeatherResult
 from ..base import ms_to_kph
 
@@ -12,7 +12,7 @@ async def fetch(key, lat, lon, location):
     })
     items = data.get("data", [])
     if not items:
-        raise ValueError("WeatherBit returned no data")
+        raise NoData("WeatherBit returned no data")
     c = items[0]
     w = c.get("weather", {})
     return WeatherResult(

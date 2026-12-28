@@ -13,7 +13,7 @@ import logging
 import re
 
 import requests
-from .base import BotModule, help_row, strip_ctrl
+from .base import BOLD, BotModule, help_row, strip_ctrl, strip_line
 
 log = logging.getLogger("internets.reddit")
 
@@ -54,8 +54,8 @@ def _fetch_sync(sub: str, period: str, ua: str) -> str:
             author = p.get("author", "?")
             permalink = p.get("permalink", "")
             url = f"https://old.reddit.com{permalink}" if permalink else (p.get("url") or "")
-            return _strip_ctrl(
-                f"\x02r/{sub}\x02 top ({period}): {title} | "
+            return strip_line(
+                f"{BOLD}r/{sub}{BOLD} top ({period}): {title} | "
                 f"{score} pts, {comments} cmts by {author} | {url}"
             )
     except requests.RequestException as e:

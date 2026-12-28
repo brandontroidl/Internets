@@ -7,6 +7,8 @@ pollen provider) rather than raising - a coverage gap is not an error.
 """
 from __future__ import annotations
 
+from collections import OrderedDict
+
 from .._http import get_json
 from ..base import PollenResult, pollen_cat_12
 
@@ -14,8 +16,25 @@ _REV = "https://nominatim.openstreetmap.org/reverse"
 _API = "https://www.pollen.com/api/forecast/current/pollen/"
 
 
-async def fetch(user_agent, lat, lon, location):
-    ua = user_agent or "InternetsBot/1.0 (weather)"
+# Nominatim's usage policy requires caching.  A point's ZIP does not change, so
+# entries do not expire; None records "not a US ZIP".
+_zips: "OrderedDict[tuple[float, float], str | None]" = OrderedDict()
+_ZIPS_MAX = 1000
+
+
+async def _us_zip(ua, lat, lon) -> str | None:
+    key = (round(float(lat), 3), round(float(lon), 3))
+    if key in _zips:
+        _zips.move_to_end(key)
+        return _zips[key]
+    zip5 = await _reverse_zip(ua, lat, lon)
+    _zips[key] = zip5
+    while len(_zips) > _ZIPS_MAX:
+        _zips.popitem(last=False)
+    return zip5
+
+
+async def _reverse_zip(ua, lat, lon) -> str | None:
     # 1. lat/lon → US ZIP (Pollen.com is keyed on ZIP and US-only).
     # zoom=18 (Nominatim's reverse default) - a postcode is only present at
     # street/building granularity.  zoom=10 (city) omitted it for most US
@@ -30,7 +49,13 @@ async def fetch(user_agent, lat, lon, location):
     if (addr.get("country_code") or "").lower() != "us":
         return None  # US-only - let the dispatcher try the next provider
     zip5 = (addr.get("postcode") or "").split("-")[0].strip()
-    if not (len(zip5) == 5 and zip5.isdigit()):
+    return zip5 if len(zip5) == 5 and zip5.isdigit() else None
+
+
+async def fetch(user_agent, lat, lon, location):
+    ua = user_agent
+    zip5 = await _us_zip(ua, lat, lon)
+    if zip5 is None:
         return None
 
     # 2. Current allergy index for that ZIP.

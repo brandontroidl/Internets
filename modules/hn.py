@@ -14,7 +14,7 @@ import json
 import logging
 
 import requests
-from .base import BotModule, help_row, strip_ctrl
+from .base import BOLD, BotModule, help_row, strip_ctrl, strip_line
 
 log = logging.getLogger("internets.hn")
 
@@ -54,8 +54,8 @@ def _fetch_sync(rank: int, ua: str) -> str:
     by    = item.get("by", "?")
     score = item.get("score", 0)
     descs = item.get("descendants", 0)
-    return _strip_ctrl(
-        f"\x02HN #{rank}\x02 {title} | {score} pts, {descs} comments by {by} | {url}"
+    return strip_line(
+        f"{BOLD}HN #{rank}{BOLD} {title} | {score} pts, {descs} comments by {by} | {url}"
     )
 
 

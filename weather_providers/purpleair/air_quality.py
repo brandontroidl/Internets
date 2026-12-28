@@ -1,11 +1,15 @@
 """PurpleAir - air quality from the nearest outdoor community sensor."""
 from __future__ import annotations
-from .._http import get_json, HTTPError
+from .._http import get_json, NoData
 from ..base import AirQualityResult, aqi_category, haversine_km as _haversine_km
 from ._codes import pm25_to_aqi, epa_correct
 
 _BASE = "https://api.purpleair.com/v1/sensors"
-_FIELDS = "latitude,longitude,pm2.5,humidity"
+# epa_correct() is defined on the CF=1 reading; the generic "pm2.5" field is
+# the ATM variant outdoors and drifts from it in heavy smoke.
+_PM = "pm2.5_cf_1"
+_FIELDS = f"latitude,longitude,{_PM},humidity,confidence"
+_MIN_CONFIDENCE = 70   # percent agreement between the sensor's two channels
 _BOX = 0.1  # bounding-box half-size in degrees (~11 km) around the point
 
 
@@ -24,7 +28,7 @@ async def fetch(key, lat, lon, location):
     fields = data.get("fields") or []
     rows = data.get("data") or []
     if not fields or not rows:
-        raise HTTPError("PurpleAir: no nearby sensor",
+        raise NoData("PurpleAir: no nearby sensor",
                         status=None, provider_hint="purpleair")
     idx = {name: i for i, name in enumerate(fields)}
 
@@ -36,17 +40,20 @@ async def fetch(key, lat, lon, location):
     best = None
     best_km = None
     for row in rows:
-        slat, slon, pm = _get(row, "latitude"), _get(row, "longitude"), _get(row, "pm2.5")
+        slat, slon, pm = _get(row, "latitude"), _get(row, "longitude"), _get(row, _PM)
         if slat is None or slon is None or pm is None:
             continue
+        conf = _get(row, "confidence")
+        if conf is not None and conf < _MIN_CONFIDENCE:
+            continue   # one channel is failing
         d = _haversine_km(lat, lon, slat, slon)
         if best_km is None or d < best_km:
             best, best_km = row, d
     if best is None:
-        raise HTTPError("PurpleAir: no nearby sensor with PM2.5",
+        raise NoData("PurpleAir: no nearby sensor with PM2.5",
                         status=None, provider_hint="purpleair")
 
-    pm_corr = epa_correct(_get(best, "pm2.5"), _get(best, "humidity"))
+    pm_corr = epa_correct(_get(best, _PM), _get(best, "humidity"))
     aqi = pm25_to_aqi(pm_corr)
     # Provenance matters for crowdsourced data - surface the sensor distance
     # so users know how local the reading is (fits the 30-char source cap).

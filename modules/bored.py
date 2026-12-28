@@ -11,7 +11,7 @@ import json
 import logging
 
 import requests
-from .base import BotModule, help_row, strip_ctrl
+from .base import BOLD, BotModule, help_row, strip_ctrl, strip_line
 
 log = logging.getLogger("internets.bored")
 
@@ -35,8 +35,8 @@ def _fetch_sync(ua: str) -> str:
             activity = d.get("activity", "?")
             kind = d.get("type", "?")
             participants = d.get("participants", "?")
-            return _strip_ctrl(
-                f"\x02bored?\x02 try: {activity} | type: {kind} | participants: {participants}"
+            return strip_line(
+                f"{BOLD}bored?{BOLD} try: {activity} | type: {kind} | participants: {participants}"
             )
     except requests.RequestException as e:
         log.warning(f"bored request: {e}")

@@ -2,7 +2,7 @@
 from __future__ import annotations
 from datetime import datetime, timezone, timedelta
 from .._http import get_json
-from ..base import HourlyResult, HourlyEntry
+from ..base import HourlyResult, HourlyEntry, clock_label
 from ..base import deg_to_card
 _B = "https://api.meteomatics.com"
 async def fetch(headers, lat, lon, location, hours=12):
@@ -19,7 +19,7 @@ async def fetch(headers, lat, lon, location, hours=12):
     entries = []
     for dt in sorted(by_time.keys())[:hours]:
         v = by_time[dt]
-        try: tm = datetime.fromisoformat(dt.replace("Z","+00:00")).strftime("%I %p").lstrip("0")
+        try: tm = clock_label(dt)
         except Exception: tm = dt
         entries.append(HourlyEntry(time=tm, temp_c=v.get("t_2m:C"), precip_mm=v.get("precip_1h:mm"), precip_chance=v.get("prob_precip_1h:p"), wind_kph=v.get("wind_speed_10m:kmh"), wind_dir=deg_to_card(v.get("wind_dir_10m:d"))))
     return HourlyResult(source="Meteomatics", location=location, hours=entries)

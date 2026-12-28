@@ -219,6 +219,19 @@ def find_urls(text: str) -> list[str]:
 _IRC_CTRL_RE = __import__("re").compile(r"[\x00-\x1f\x7f]")
 
 
+# Stands in for \x02 in a line that is sanitized as a whole.
+BOLD = "\ue002"
+
+
+def strip_line(s: str | None, max_len: int = 400) -> str:
+    """``strip_ctrl`` for a finished line that has its own bold.
+
+    Write the bold as ``BOLD``.  Control bytes from upstream text are removed
+    first, so only the module's own markup reaches IRC.
+    """
+    return strip_ctrl(s, max_len).replace(BOLD, "\x02")
+
+
 def strip_ctrl(s: object, max_len: int = 400) -> str:
     """Drop IRC control bytes from untrusted text and cap its length.
 

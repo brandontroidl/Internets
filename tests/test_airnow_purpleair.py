@@ -127,7 +127,7 @@ class TestPurpleAirFetch:
     def test_picks_nearest_sensor_and_corrects(self, monkeypatch):
         from weather_providers.purpleair import air_quality
         payload = {
-            "fields": ["latitude", "longitude", "pm2.5", "humidity"],
+            "fields": ["latitude", "longitude", "pm2.5_cf_1", "humidity"],
             "data": [
                 [37.78, -122.41, 8.0, 50.0],    # ~1 km from query point
                 [37.90, -122.50, 30.0, 40.0],   # ~15 km away
@@ -144,7 +144,7 @@ class TestPurpleAirFetch:
     def test_key_is_header(self, monkeypatch):
         from weather_providers.purpleair import air_quality
         stub = _patch_get_json(monkeypatch, air_quality, {
-            "fields": ["latitude", "longitude", "pm2.5", "humidity"],
+            "fields": ["latitude", "longitude", "pm2.5_cf_1", "humidity"],
             "data": [[37.0, -122.0, 5.0, 50.0]],
         })
         asyncio.run(air_quality.fetch("read-key", 37.0, -122.0, "X"))

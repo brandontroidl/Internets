@@ -18,6 +18,7 @@ MarineResult                  - wave height, swell, water temperature
 from __future__ import annotations
 
 from dataclasses import dataclass, field, replace
+from datetime import date, datetime, timedelta, timezone
 from math import asin, cos, log, radians, sin, sqrt
 from typing import Protocol, runtime_checkable
 
@@ -267,7 +268,11 @@ class AlertEntry:
 
 @dataclass(frozen=True, slots=True)
 class AlertsResult:
-    """Active weather alerts for a location."""
+    """Active weather alerts for a location.
+
+    No ``is_empty()``: an empty list means "no active alerts", which is an
+    answer.  A provider that cannot tell must return None or raise instead.
+    """
     source: str
     location: str
     alerts: list[AlertEntry] = field(default_factory=list)
@@ -290,6 +295,14 @@ class AirQualityResult:
     co: float | None           = None
     aod: float | None          = None   # aerosol optical depth (550nm) - smoke proxy
 
+    def is_empty(self) -> bool:
+        """True if there is nothing to show (the dispatcher tries the next)."""
+        return all(_missing(v) for v in (self.aqi, self.pm25, self.pm10, self.o3, self.no2, self.so2, self.co))
+
+    def is_partial(self) -> bool:
+        """True without an index: used only if no other provider has one."""
+        return self.aqi is None
+
 
 # ── Astronomy ────────────────────────────────────────────────────────
 
@@ -305,6 +318,14 @@ class AstronomyResult:
     moonset: str               = ""
     moon_phase: str            = ""
     moon_illumination: float | None = None  # 0-100
+
+    def is_empty(self) -> bool:
+        """True if there is nothing to show (the dispatcher tries the next)."""
+        return all(_missing(v) for v in (self.sunrise, self.sunset, self.moonrise, self.moonset, self.moon_phase, self.moon_illumination))
+
+    def is_partial(self) -> bool:
+        """True without moon data: used only if no other provider has it."""
+        return not self.moon_phase
 
 
 # ── Historical weather ───────────────────────────────────────────────
@@ -323,6 +344,10 @@ class HistoricalResult:
     max_wind_kph: float | None = None
     avg_humidity: float | None = None
 
+    def is_empty(self) -> bool:
+        """True if there is nothing to show (the dispatcher tries the next)."""
+        return all(_missing(v) for v in (self.high_c, self.low_c, self.avg_c, self.description, self.precip_mm, self.max_wind_kph, self.avg_humidity))
+
 
 # ── Marine weather ───────────────────────────────────────────────────
 
@@ -339,6 +364,10 @@ class MarineResult:
     swell_direction: str             = ""
     water_temp_c: float | None       = None
     wind_wave_height_m: float | None = None
+
+    def is_empty(self) -> bool:
+        """True if there is nothing to show (the dispatcher tries the next)."""
+        return all(_missing(v) for v in (self.wave_height_m, self.wave_period_s, self.swell_height_m, self.swell_period_s, self.water_temp_c, self.wind_wave_height_m))
 
 
 # ── Precipitation nowcast ────────────────────────────────────────────
@@ -360,6 +389,10 @@ class NowcastResult:
     summary: str               = ""    # e.g. "Rain starting in 15 minutes"
     entries: list[NowcastEntry] = field(default_factory=list)
 
+    def is_empty(self) -> bool:
+        """True if there is nothing to show (the dispatcher tries the next)."""
+        return not self.entries and not self.summary
+
 
 # ── UV index ─────────────────────────────────────────────────────────
 
@@ -371,6 +404,10 @@ class UVResult:
     uv_index: float | None     = None   # current UV index
     uv_max: float | None       = None   # today's max UV index
     category: str              = ""     # Low / Moderate / High / Very High / Extreme
+
+    def is_empty(self) -> bool:
+        """True if there is nothing to show (the dispatcher tries the next)."""
+        return all(_missing(v) for v in (self.uv_index, self.uv_max))
 
 
 # ── Pollen ───────────────────────────────────────────────────────────
@@ -405,6 +442,10 @@ class PollenResult:
     overall_index: float | None = None
     category: str              = ""
     triggers: tuple[str, ...]  = ()
+
+    def is_empty(self) -> bool:
+        """True if there is nothing to show (the dispatcher tries the next)."""
+        return not self.triggers and all(_missing(v) for v in (self.alder, self.birch, self.grass, self.mugwort, self.olive, self.ragweed, self.tree_index, self.grass_index, self.weed_index, self.overall_index))
 
 
 def pollen_cat_12(idx: float | None) -> str:
@@ -444,6 +485,10 @@ class WildfireResult:
     # Detection-only sources (FIRMS) leave this 0 and carry no acreage.
     sized_count: int           = 0
 
+    def is_partial(self) -> bool:
+        """"No fires" is an answer, but a second source may know of one."""
+        return self.fire_count == 0
+
 
 # ── Space weather / aurora ───────────────────────────────────────────
 
@@ -455,6 +500,10 @@ class SpaceWeatherResult:
     kp_index: float | None     = None   # planetary K index 0-9
     kp_category: str           = ""     # Quiet / Unsettled / Storm (G1-G5)
     aurora_pct: float | None   = None   # aurora probability at this lat/lon (0-100)
+
+    def is_empty(self) -> bool:
+        """True if there is nothing to show (the dispatcher tries the next)."""
+        return all(_missing(v) for v in (self.kp_index, self.aurora_pct))
 
 
 # ── Tides ────────────────────────────────────────────────────────────
@@ -470,6 +519,38 @@ class TideResult:
     next_low_time: str         = ""
     next_low_m: float | None   = None
     water_temp_c: float | None = None
+
+    def is_empty(self) -> bool:
+        """True if there is nothing to show (the dispatcher tries the next)."""
+        return not self.next_high_time and not self.next_low_time
+
+
+# ── Local time ───────────────────────────────────────────────────────
+
+def clock_label(when: "datetime | float | str", offset_s: float | None = None,
+                fmt: str = "%I %p") -> str:
+    """Render an instant as a clock time at the queried place.
+
+    *offset_s* is that place's UTC offset.  Providers that do not report one
+    leave it None and the label says "UTC", because the bot host's own zone
+    has nothing to do with the place being asked about.
+    """
+    if isinstance(when, str):
+        dt = datetime.fromisoformat(when.replace("Z", "+00:00"))
+    elif isinstance(when, datetime):
+        dt = when
+    else:
+        dt = datetime.fromtimestamp(when, timezone.utc)
+    if dt.tzinfo is None:
+        dt = dt.replace(tzinfo=timezone.utc)
+    dt = dt.astimezone(timezone(timedelta(seconds=offset_s or 0)))
+    label = dt.strftime(fmt).lstrip("0")
+    return label if offset_s is not None else f"{label} UTC"
+
+
+def solar_date(when: datetime, lon: float) -> date:
+    """Calendar date at longitude *lon*, by the sun (within about an hour)."""
+    return (when.astimezone(timezone.utc) + timedelta(hours=float(lon) / 15)).date()
 
 
 # ── Helpers ──────────────────────────────────────────────────────────

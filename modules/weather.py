@@ -13,6 +13,7 @@ Commands:
 
 from __future__ import annotations
 
+import asyncio
 import re
 import logging
 from typing import Any
@@ -161,15 +162,15 @@ def _format_aqi(r: object) -> str:
     source = _sanitize(r.source, 30)
     parts: list[str] = [aqi_fmt(r.aqi, r.category)]
     if r.pm25 is not None:
-        parts.append(f"PM2.5 {r.pm25:.1f}μg/m³")
+        parts.append(f"PM2.5 {r.pm25:.1f}µg/m³")
     if r.pm10 is not None:
-        parts.append(f"PM10 {r.pm10:.1f}μg/m³")
+        parts.append(f"PM10 {r.pm10:.1f}µg/m³")
     if r.o3 is not None:
-        parts.append(f"O₃ {r.o3:.1f}μg/m³")
+        parts.append(f"O₃ {r.o3:.1f}µg/m³")
     if r.no2 is not None:
-        parts.append(f"NO₂ {r.no2:.1f}μg/m³")
+        parts.append(f"NO₂ {r.no2:.1f}µg/m³")
     if r.co is not None:
-        parts.append(f"CO {r.co:.1f}μg/m³")
+        parts.append(f"CO {r.co:.1f}µg/m³")
     parts.append(f"[{source}]")
     return " :: ".join(parts)
 
@@ -599,7 +600,13 @@ class WeatherModule(BotModule):
         if self.bot.rate_limited(nick):
             self.bot.notice(nick, f"{nick}: slow down ({self._cooldown}s cooldown)")
             return None
-        geo = await geocode(raw, self._ua, default_country=self._default_country)
+        try:
+            # The 45 s provider chain and this must fit the 60 s command limit.
+            geo = await asyncio.wait_for(
+                geocode(raw, self._ua, default_country=self._default_country), 12)
+        except asyncio.TimeoutError:
+            self.bot.privmsg(reply_to, f"{nick}: location lookup timed out - try again")
+            return None
         if geo is None:
             # _sanitize: the echoed query is user input - keep IRC formatting
             # bytes out of bot output (matches location.py's not-found path).

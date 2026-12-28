@@ -1,6 +1,6 @@
 """WeatherBit.io - air quality (current conditions)."""
 from __future__ import annotations
-from .._http import get_json
+from .._http import get_json, NoData
 from ..base import AirQualityResult, aqi_category
 
 _B = "https://api.weatherbit.io/v2.0"
@@ -11,7 +11,7 @@ async def fetch(key, lat, lon, location):
     })
     items = data.get("data", [])
     if not items:
-        raise ValueError("WeatherBit AQ returned no data")
+        raise NoData("WeatherBit AQ returned no data")
     c = items[0]
     aqi = c.get("aqi")
     aqi_int = int(aqi) if aqi is not None else None

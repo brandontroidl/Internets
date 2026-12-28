@@ -15,7 +15,7 @@ import json
 import logging
 
 import requests
-from .base import BotModule, help_row, strip_ctrl
+from .base import BOLD, BotModule, help_row, strip_ctrl, strip_line
 
 log = logging.getLogger("internets.apod")
 
@@ -45,8 +45,8 @@ def _fetch_sync(key: str, ua: str) -> str:
             expl  = (d.get("explanation", "") or "").replace("\n", " ")
             if len(expl) > 220:
                 expl = expl[:217] + "..."
-            return _strip_ctrl(
-                f"\x02APOD {date}\x02 - {title} | {expl} | {url}"
+            return strip_line(
+                f"{BOLD}APOD {date}{BOLD} - {title} | {expl} | {url}"
             )
     except requests.RequestException as e:
         log.warning(f"apod request: {e}")
