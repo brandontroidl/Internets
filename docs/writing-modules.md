@@ -164,7 +164,7 @@ against `internets.py`:
 | `notice(target, msg)` | same, as NOTICE. Use for errors and rate-limit replies |
 | `reply(nick, reply_to, msg, privileged=False)` | PM goes to the nick; a channel gets PRIVMSG, or a private NOTICE when `privileged` |
 | `preply(nick, reply_to, msg)` | `reply(..., privileged=True)`. Output that should not be broadcast |
-| `send(raw, priority=1)` | raw line onto the token-bucket sender. Priority 0 bypasses the rate limit and is reserved for PONG and QUIT |
+| `send(raw, priority=1)` | raw line onto the token-bucket sender. Priority 0 bypasses the rate limit and is reserved for PONG and QUIT. If anyone can trigger the line, pass 2 so it takes its turn |
 | `rate_limited(nick)` | per-nick API cooldown, default 10 s. Consumes the token when it returns `False`. No admin bypass |
 | `flood_limited(nick)` | per-nick flood gate, default 3 s, admins bypass. The dispatcher already applies it to every command |
 | `channel_limited(channel)` | per-channel burst gate, also already applied by the dispatcher |
@@ -673,7 +673,7 @@ Three separate 400s apply, and they are not the same 400:
 | Limit | Where | Effect |
 |---|---|---|
 | `strip_ctrl(..., max_len=400)` default | `modules/base.py` | your string is truncated at 400 characters |
-| `IRCBot._MAX_BODY = 400` | `internets.py - _split_msg()` | the message body is split into 400-byte, UTF-8-boundary-safe chunks, one IRC line each |
+| `IRCBot._MAX_BODY = 400` | `internets.py - _split_msg()` | the message body is split into 400-byte, UTF-8-boundary-safe chunks, one IRC line each; later ones start with `… ` |
 | `IRCBot._MAX_ARG_LEN = 400` | `internets.py - _dispatch()` | inbound `arg` longer than 400 characters is refused before your handler runs |
 
 Chunking means a long reply becomes several lines rather than being truncated,
@@ -772,7 +772,7 @@ Conventions the suite enforces or expects:
   invariant unguarded.
 
 ```console
-$ pytest tests/                   # main suite, 56 files
+$ pytest tests/                   # main suite, 57 files
 $ python tests/run_tests.py       # standalone regression suite
 $ pytest tests/test_mymod.py -v
 ```

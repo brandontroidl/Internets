@@ -449,7 +449,7 @@ API-backed command refuses before making any request.
 
 | Gate | Evidence |
 |---|---|
-| Per-nick flood | notice `<nick>: slow down (Ns cooldown)`; admins bypass entirely |
+| Per-nick flood | notice `<nick>: slow down (Ns cooldown)`, at most once a minute; admins bypass entirely |
 | Per-channel burst | **silence**, plus `event=channel_throttled channel=... nick=... cmd=...` |
 | Argument too long | `input too long (max 400 chars).` |
 | Task cap | `bot is busy - try again shortly.` |

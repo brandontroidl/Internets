@@ -47,7 +47,7 @@ _TASK_TIMEOUT = 55.0
 # by the system prompt and _MAX_REPLY instead.
 _MAX_TOKENS = 4096
 _MAX_REPLY = 1200          # three IRC lines at the 400-byte split
-_LINE_BYTES = 400          # IRCBot._MAX_BODY: where privmsg splits a message
+_LINE_BYTES = 396          # where privmsg splits: IRCBot._MAX_BODY less its mark
 _CHANNEL_LINES = 2         # default [claude] max_channel_lines
 _CHANNEL_LINES_MAX = 10
 

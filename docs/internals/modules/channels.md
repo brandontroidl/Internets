@@ -34,7 +34,7 @@ account, founder, whois_done, info_failed), keyed by lowercased channel in
 `self._pending`; at most one verification per channel at a time.
 
 1. `ChannelsModule._start_verify()` registers the pending entry, then sends
-   `WHOIS <nick>` and `PRIVMSG <services> :INFO <channel>` (both priority 1)
+   `WHOIS <nick>` and `PRIVMSG <services> :INFO <channel>` (both priority 2)
    and tells the user verification started.
 2. `ChannelsModule.on_raw()` collects the answers:
    - numeric 330 (`is logged in as`) fills `p.account` for any pending entry
@@ -53,12 +53,9 @@ account, founder, whois_done, info_failed), keyed by lowercased channel in
    cancelled in `on_unload`) expires entries older than 15 s
    (`_VERIFY_TIMEOUT`) with a timeout message.
 
-The founder-attribution step is a correlation heuristic: services INFO output
-is free-form text, so the module has no protocol-level way to bind a
-`Founder:` line to a channel; it relies on the channel name appearing in an
-earlier NOTICE line and recency ordering. With a single pending verification
-(the common case) this is unambiguous; with several concurrent ones a
-misattribution window exists (see Findings).
+Services INFO output is free-form text, so nothing in the protocol ties a `Founder:` line to
+a channel. The module relies on the line that opens the reply, and refuses to check a name
+ending in `:` or `.`, which that line could make look like another channel.
 
 ## Integration
 

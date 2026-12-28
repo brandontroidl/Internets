@@ -2,7 +2,9 @@
 Async priority send queue with token-bucket rate limiting.
 
 priority=0  protocol traffic (PONG, CAP, NICK, QUIT) - bypass bucket
-priority=1  normal output (PRIVMSG, NOTICE, JOIN) - subject to bucket
+priority=1  commands to the server (KICK, MODE, JOIN) and replies to admins
+priority=2  everything the bot says - each target gets an equal share, so one
+            person's long replies do not hold up everybody else's
 
 Burst: 5 tokens.  Refill: 1 per 1.5s (~40 msg/min sustained).
 
@@ -15,7 +17,7 @@ import asyncio
 import logging
 import re
 import threading
-from typing import Callable
+from typing import Any, Callable
 
 # ── Credential redaction (single source of truth, both directions) ───────
 #
@@ -72,8 +74,9 @@ def _bump_dropped() -> None:
 class Sender:
     """Async priority send queue with token-bucket rate limiting.
 
-    Priority 0 bypasses the bucket (protocol traffic).  Priority 1 is
-    subject to rate limiting (~40 msg/min sustained, 5 burst).
+    Priority 0 bypasses the bucket (protocol traffic).  Priorities 1 and 2
+    are rate limited (~40 msg/min sustained, 5 burst), 1 always before 2.
+    Within priority 2, targets take turns (start-time fair queueing).
     ``enqueue()`` is thread-safe - modules call it from worker threads.
     """
     CAPACITY: int = 5
@@ -83,9 +86,12 @@ class Sender:
     def __init__(self, loop: asyncio.AbstractEventLoop,
                  on_drop: Callable[[], None] | None = None) -> None:
         self._loop   = loop
-        self._q:      asyncio.PriorityQueue[tuple[int, int, str]] = asyncio.PriorityQueue(maxsize=self.MAX_QUEUE)
+        self._q:      asyncio.PriorityQueue[tuple[int, Any, str]] = asyncio.PriorityQueue(maxsize=self.MAX_QUEUE)
         self._seq     = 0
-        self._seq_lk  = threading.Lock()       # protects _seq from concurrent enqueue
+        # Fair queueing: the turn being sent, and each target's last queued turn.
+        self._turn    = 0
+        self._last_turn: dict[str, int] = {}
+        self._seq_lk  = threading.Lock()       # protects _seq and the turns
         self._writer:  asyncio.StreamWriter | None = None
         self._task:    asyncio.Task[None] | None   = None
         # Optional callback the bot passes so a drop bumps its real
@@ -99,6 +105,8 @@ class Sender:
         self._q      = asyncio.PriorityQueue(maxsize=self.MAX_QUEUE)
         with self._seq_lk:
             self._seq = 0
+            self._turn = 0
+            self._last_turn = {}
         self._task = asyncio.create_task(self._drain(), name="sender")
 
     async def stop(self) -> None:
@@ -134,21 +142,21 @@ class Sender:
             except Exception:  # noqa: BLE001
                 pass  # nosec B110: a counter bump must never break sending
 
-    def _safe_put(self, item: tuple[int, int, str]) -> None:
+    def _safe_put(self, item: tuple[int, Any, str]) -> None:
         """Put an item on the queue, dropping if full.  Runs in event loop thread.
 
         Priority-0 traffic (PONG/CAP/NICK/QUIT) MUST NOT be dropped on
         overflow: losing a PONG causes a server ping-timeout disconnect,
         which produces a reconnect storm worse than the original overflow.
-        On a full queue we evict a low-priority message from the *tail*
-        before inserting the priority-0 item, so the bot stays connected
-        even when chatty modules saturate the queue.
+        On a full queue the message that would be sent last makes room: so the
+        bot stays connected, a kick is not lost to chatter, and whoever queued
+        the most loses first.
         """
         priority = item[0]
         try:
             self._q.put_nowait(item)
         except asyncio.QueueFull:
-            if priority == 0:
+            if priority == 0 or item < max(self._q._queue):  # type: ignore[attr-defined]
                 # Evict the lowest-priority/highest-seq slot to guarantee
                 # protocol traffic enqueues.  PriorityQueue exposes its
                 # heap as ._queue - using it is acceptable here because
@@ -165,15 +173,15 @@ class Sender:
                         heapq.heapify(heap)
                         log.warning(
                             f"Send queue full - evicted pri={evicted[0]} "
-                            f"to make room for priority-0 traffic"
+                            f"to make room for priority-{priority} traffic"
                         )
                         self._drop()
                         self._q.put_nowait(item)
                         return
                 except Exception as e:  # pragma: no cover - defensive
-                    log.error(f"Failed to evict for priority-0: {e}")
+                    log.error(f"Failed to evict: {e}")
                 # If eviction failed, log loudly - never silently drop pri-0.
-                log.error("Send queue full - UNABLE to enqueue priority-0 message")
+                log.error("Send queue full - UNABLE to enqueue priority-%d message", priority)
             else:
                 log.warning("Send queue full - dropping message")
                 self._drop()
@@ -182,8 +190,16 @@ class Sender:
         """Thread-safe enqueue.  Safe to call from any thread."""
         with self._seq_lk:
             self._seq += 1
-            seq = self._seq
-        item = (priority, seq, msg)
+            order: Any = self._seq
+            if priority >= 2:
+                target = msg.split(" ", 2)[1].lower() if " " in msg else ""
+                turn = max(self._turn, self._last_turn.get(target, 0)) + 1
+                if len(self._last_turn) > self.MAX_QUEUE:
+                    self._last_turn = {t: n for t, n in self._last_turn.items()
+                                       if n > self._turn}
+                self._last_turn[target] = turn
+                order = (turn, self._seq)
+        item = (priority, order, msg)
         self._loop.call_soon_threadsafe(self._safe_put, item)
 
     # Maximum IRC line length including \r\n (RFC 2812 §2.3).
@@ -218,7 +234,7 @@ class Sender:
 
         while True:
             try:
-                pri, _, msg = await asyncio.wait_for(self._q.get(), timeout=0.25)
+                pri, order, msg = await asyncio.wait_for(self._q.get(), timeout=0.25)
             except asyncio.TimeoutError:
                 # Replenish tokens even when idle.
                 now    = self._loop.time()
@@ -230,6 +246,9 @@ class Sender:
             tokens = min(self.CAPACITY, tokens + (now - last) / self.REFILL)
             last   = now
 
+            if pri >= 2:
+                with self._seq_lk:
+                    self._turn = max(self._turn, order[0])
             if pri > 0:
                 # Normal traffic - wait for a token.
                 while tokens < 1.0:

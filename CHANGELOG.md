@@ -200,6 +200,10 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Security
 
+- **Nobody can hold up the bot's replies for everyone else.** Channels and people take turns,
+  kicks and replies to admins go first, and the "slow down" notice comes once a minute.
+- **Long replies: every line after the first starts with `… `.** Before, someone could
+  choose text that made the bot start a line with a command for services or another bot.
 - **`.part` and `.join` can no longer be steered by another channel's description or
   name.** Only the line that opens the services reply names the channel. The check now also
   works when services send the name in bold. A name ending in `:` or `.` needs an admin.

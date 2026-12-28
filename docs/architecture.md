@@ -267,8 +267,11 @@ digraph outbound {
   worst-ranked existing entry rather than being dropped. Losing a PONG causes a
   ping timeout and a reconnect storm, which is strictly worse than losing a chat
   line.
-- **Priority 1** is everything user-visible and is rate-limited to a 5-line burst
-  then roughly one line per 1.5 s.
+- **Priority 1** is a command to the server (KICK, MODE, JOIN) or a reply to a logged-in
+  admin. **Priority 2** is everything else the bot says. Both are rate-limited to a
+  5-line burst, then one line per 1.5 s, and 1 always goes first.
+- **Targets take turns** within priority 2. A nick with 40 lines waiting costs everybody
+  else one line per turn, not 40.
 - **`seq`** is a monotonic counter under `Sender._seq_lk`. It makes the heap a
   stable FIFO within a priority and keeps the non-comparable message string out of
   the tuple comparison.

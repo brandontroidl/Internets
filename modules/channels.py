@@ -193,8 +193,8 @@ class ChannelsModule(BotModule):
                 return
             self._pending[key] = _PendingJoin(nick, channel, reply_to, action)
 
-        self.bot.send(f"WHOIS {nick}", priority=1)
-        self.bot.send(f"PRIVMSG {self._services} :INFO {channel}", priority=1)
+        self.bot.send(f"WHOIS {nick}", priority=2)
+        self.bot.send(f"PRIVMSG {self._services} :INFO {channel}", priority=2)
         self.bot.privmsg(reply_to,
             f"{nick}: verifying channel ownership for {channel} ...")
         log.info(f"Verify started ({action}): {nick} -> {channel}")

@@ -636,7 +636,9 @@ def test_failures_never_log_exception_text(caplog):
 # --- long replies go to PM ----------------------------------------------------------------
 
 def test_line_budget_matches_the_core_split():
-    assert claude._LINE_BYTES == IRCBot._MAX_BODY
+    split = IRCBot.__new__(IRCBot)._split_msg
+    for n in range(1, 2000, 7):
+        assert claude.ClaudeModule._lines("x" * n) - len(split("x" * n)) in (0, 1)
 
 
 def test_reply_within_the_line_budget_stays_in_the_channel(mod):

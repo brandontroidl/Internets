@@ -278,7 +278,8 @@ Invariants:
 - `_active_cmd_tasks` equals the number of live `cmd-*` tasks (increment before
   create, decrement in the done callback, floored at 0).
 - Priority 0 is reserved for protocol traffic (PONG, CAP, NICK, PASS, AUTHENTICATE,
-  QUIT, keepalive PING); everything user-visible is priority 1.
+  QUIT, keepalive PING). Raw lines from modules are 1; `privmsg()` and `notice()` are 2,
+  or 1 to a logged-in admin (`_say_priority()`).
 
 Extension constraints: modules must interact only through the public accessors
 (`privmsg`/`notice`/`reply`/`preply`, `is_admin`, `is_chanop`, `rate_limited`,
@@ -306,11 +307,9 @@ touch `_`-prefixed state.
 - `reply(nick, reply_to, msg, privileged=False)`: PM stays PM; privileged output to a
   channel goes as a NOTICE to the nick (avoids leaking admin traffic into the
   channel); normal output goes to the channel. `preply` = `reply(privileged=True)`.
-- `_split_msg(msg)`: splits on UTF-8 byte length at `_MAX_BODY=400`, backing up over
-  continuation bytes (`(b & 0xC0) == 0x80`) so no chunk splits a code point; if a
-  single code point exceeds the cap (impossible for real UTF-8, defensive), it falls
-  back to a hard split with `errors="replace"`. Tested in `tests/run_tests.py` via
-  `IRCBot.__new__` (no `__init__` needed).
+- `_split_msg(msg)`: splits on UTF-8 byte length at `_MAX_BODY=400`, never inside a code
+  point. Every chunk after the first starts with `… `, inside the 400 bytes. Tested in
+  `tests/test_outbound.py`.
 
 ### Accessors / gates
 

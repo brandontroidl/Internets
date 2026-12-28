@@ -94,8 +94,10 @@ instance state; it resets to a full bucket every `start()`.
   touched on the loop thread.
 - `_safe_put()`, `_drop()`, `_write_line()`, and `_drain()` all run on the event-loop
   thread; no locks are needed among them.
-- Ordering guarantee: items are `(priority, seq, msg)` tuples in a priority queue, so
-  dequeue order is priority-0 before priority-1, and FIFO (by `seq`) within a priority.
+- Ordering guarantee: items are `(priority, order, msg)` tuples in a priority queue. `order`
+  is `seq` for priorities 0 and 1, so those are FIFO. For 2 it is `(turn, seq)`: a target's
+  next line gets the turn after its last one, so targets alternate and each target's own
+  lines stay in order (start-time fair queueing).
   `tests/test_sender.py - TestSafePut.test_priority_ordering` and
   `TestDrainRateLimiting.test_priority0_bypasses_bucket_and_orders_first` pin both
   properties.
@@ -110,15 +112,15 @@ instance state; it resets to a full bucket every `start()`.
 
 ## Failure behavior
 
-- Queue full, priority 1: the *new* message is dropped, a warning is logged, and
+- Queue full, and the *new* message ranks last: it is dropped, a warning is logged, and
   `_drop()` runs (Prometheus counter + bot callback). See `Sender._safe_put()`.
-- Queue full, priority 0: the worst-ranked existing entry (largest `(priority, seq)`,
+- Queue full otherwise, and always for priority 0: the worst-ranked existing entry (largest `(priority, seq)`,
   i.e. the lowest-priority, most-recently-enqueued message) is evicted from the heap,
   `heapq.heapify` restores the invariant, `_drop()` is called for the evicted message,
-  and the priority-0 item is inserted. Rationale in the docstring: dropping a PONG causes
+  and the new item is inserted. Rationale in the docstring: dropping a PONG causes
   a ping-timeout disconnect and a reconnect storm, strictly worse than losing one chat
   line. If eviction itself fails, an error is logged loudly ("UNABLE to enqueue
-  priority-0 message") rather than failing silently.
+  priority-0 message", or whichever it was) rather than failing silently.
 - Dead / closing transport: `_write_line()` checks `writer.is_closing()` and skips the
   write; `_drain()` likewise skips `writer.drain()`. Any exception from `write()` or
   `drain()` is caught and logged at WARNING; the drain loop never dies from a transport
@@ -225,7 +227,7 @@ callback, each independently exception-guarded.
 Loop-thread queue insert with the overflow policy described under Failure behavior.
 The eviction algorithm: linear scan of the heap for the max `(priority, seq, msg)`
 tuple, `list.pop` at that index, `heapq.heapify` to restore the heap invariant, then
-`put_nowait` of the priority-0 item. O(n) at n=200, only on the already-exceptional
+`put_nowait` of the new item. O(n) at n=200, only on the already-exceptional
 full-queue path. Note that tuple comparison falls through to the message string when
 priority and seq tie, which cannot happen (seq is unique).
 

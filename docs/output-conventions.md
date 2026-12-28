@@ -52,7 +52,8 @@ character is never cut in half. Nothing warns; the line simply arrives short.
 
 `internets.IRCBot._split_msg()` runs earlier and splits the body into 400-**byte**
 chunks with the same continuation-byte guard, so a long reply becomes several
-IRC lines rather than one truncated one. Byte, not character: a line of
+IRC lines rather than one truncated one. Every line after the first starts with `… `, so
+text the bot repeats can never open a line with something like `!op`. Byte, not character: a line of
 degree signs, box drawing, or CJK reaches the chunk boundary two to three times
 sooner than its character count suggests.
 
@@ -75,7 +76,8 @@ similar-looking line of its own against a different, module-local cap.
 `sender.Sender` is a priority queue plus a token bucket: `CAPACITY = 5`,
 `REFILL = 1.5` seconds per token. Protocol traffic is priority 0 and bypasses
 the bucket. Everything a module emits, `PRIVMSG` and `NOTICE` alike, is
-priority 1 and pays a token.
+priority 2 and pays a token. Replies to a logged-in admin are priority 1: same price,
+sent first.
 
 The arithmetic that matters when you choose a reply shape:
 

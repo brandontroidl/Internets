@@ -122,16 +122,18 @@ minute is the whole bot's outbound budget across every channel it is in.
 Priority 0 bypasses the bucket entirely. That covers protocol traffic only:
 `PONG`, `CAP`, `NICK`, `USER`, `PASS`, `AUTHENTICATE`, the keepalive `PING`,
 and `QUIT`. Every user-visible reply - `privmsg`, `notice`, `reply`, `preply` -
-is priority 1 and is metered.
+is priority 2 and is metered, and each target gets an equal share of it. Commands to the
+server and replies to a logged-in admin are priority 1: metered too, but sent first.
 
 ### 2.2 Under a flood
 
 `sender.py - Sender._safe_put()` handles a full queue asymmetrically, and the
 asymmetry is deliberate:
 
-- **Priority 1 full:** log `Send queue full - dropping message` at WARNING,
-  count the drop, discard. The user who asked gets nothing and is told
-  nothing.
+- **Priority 1 or 2 full:** if the message would be sent before the last one in the
+  queue, that one is evicted for it. Otherwise it is dropped itself, with
+  `Send queue full - dropping message` at WARNING. Either way the loss falls on the
+  target with the most lines waiting, and is counted.
 - **Priority 0 full:** find the worst (highest priority, highest sequence)
   entry in the heap, evict it, re-heapify, count that as a drop, and insert
   the protocol message. Losing a `PONG` would cause a server-side ping timeout

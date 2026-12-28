@@ -311,6 +311,7 @@ class IRCBot(AdminCommandsMixin):
         self._module_tasks: dict[str, set[asyncio.Task]] = {}
         self._last_invite_time: float = 0.0
         self._nick_hosts: dict[str, str] = {}
+        self._flood_told: dict[str, float] = {}   # nick -> last "slow down"
         # nick -> (services account or None, user@host) of their last message
         self._identity: dict[str, tuple[str | None, str]] = {}
         # Counter of in-flight command tasks - O(1) check vs. scanning _tasks.
@@ -352,13 +353,17 @@ class IRCBot(AdminCommandsMixin):
         if " " in target or not target:
             log.warning(f"privmsg: invalid target {target!r}"); return
         for chunk in self._split_msg(msg):
-            self.send(f"PRIVMSG {target} :{chunk}")
+            self.send(f"PRIVMSG {target} :{chunk}", self._say_priority(target))
 
     def notice(self, target: str, msg: str) -> None:
         if " " in target or not target:
             log.warning(f"notice: invalid target {target!r}"); return
         for chunk in self._split_msg(msg):
-            self.send(f"NOTICE {target} :{chunk}")
+            self.send(f"NOTICE {target} :{chunk}", self._say_priority(target))
+
+    def _say_priority(self, target: str) -> int:
+        """1 for a logged-in admin, so a flood cannot hide the bot from them."""
+        return 1 if target.lower() in self._authed else 2
 
     def reply(self, nick: str, reply_to: str, msg: str,
               privileged: bool = False) -> None:
@@ -373,17 +378,19 @@ class IRCBot(AdminCommandsMixin):
         self.reply(nick, reply_to, msg, privileged=True)
 
     def _split_msg(self, msg: str) -> list[str]:
+        # Later pieces are marked.  The text is often someone else's, and they
+        # could otherwise place "!op eve" at the start of a line that services
+        # or another bot would take as a command from this one.
         chunks: list[str] = []
         enc = msg.encode("utf-8", errors="replace")
         while enc:
-            chunk = enc[:self._MAX_BODY]
-            if len(enc) > self._MAX_BODY:
-                while chunk and (chunk[-1] & 0xC0) == 0x80:
-                    chunk = chunk[:-1]
-                if not chunk:
-                    chunk = enc[:self._MAX_BODY]
-            chunks.append(chunk.decode("utf-8", errors="replace"))
-            enc = enc[len(chunk):]
+            mark = "\u2026 " if chunks else ""
+            cut = self._MAX_BODY - len(mark.encode())
+            if len(enc) > cut:
+                while (enc[cut] & 0xC0) == 0x80:   # inside a character
+                    cut -= 1
+            chunks.append(mark + enc[:cut].decode("utf-8", errors="replace"))
+            enc = enc[cut:]
         return chunks
 
     # ── Accessors ────────────────────────────────────────────────────
@@ -846,7 +853,15 @@ class IRCBot(AdminCommandsMixin):
         if cmd in ("auth", "deauth") and not is_pm:
             self.privmsg(reply_to, f"{nick}: {self._cmd_prefix()}{cmd} must be used in PM."); return
         if self.flood_limited(nick):
-            self.notice(nick, f"{nick}: slow down ({FLOOD_CD}s cooldown)"); return
+            # Say so once a minute: a notice per message would let a flood
+            # fill the send queue by itself.
+            now, k = time.monotonic(), nick.lower()
+            if now - self._flood_told.get(k, float("-inf")) >= 60:
+                if len(self._flood_told) > 500:
+                    self._flood_told.clear()
+                self._flood_told[k] = now
+                self.notice(nick, f"{nick}: slow down ({FLOOD_CD}s cooldown)")
+            return
         # Channel-wide gate - catches coordinated floods across nicks
         # that the per-nick limit can't see.  Silent log only; we don't
         # want to spam the channel telling users it's throttled.

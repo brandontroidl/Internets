@@ -1602,6 +1602,7 @@ def _():
     # it would let an attacker inject extra IRC command args.
     from internets import IRCBot
     b = IRCBot.__new__(IRCBot)          # no __init__: only send + _split_msg needed
+    b._authed = {}
     sent = []
     b.send = lambda msg, priority=1: sent.append(msg)
     b.privmsg("bad target", "hello")
@@ -1614,6 +1615,7 @@ def _():
 def _():
     from internets import IRCBot
     b = IRCBot.__new__(IRCBot)
+    b._authed = {}
     sent = []
     b.send = lambda msg, priority=1: sent.append(msg)
     b.notice("bad target", "hello")
