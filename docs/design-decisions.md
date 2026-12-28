@@ -76,7 +76,7 @@ version. `protocol.py` is 125 lines and is tested independently by
 internets.py to keep the main bot class focused on orchestration and state
 management". The implementation implies the rest: the feature set the bot actually
 negotiates is `multi-prefix`, `away-notify`, `account-notify`, `chghost`,
-`extended-join`, `server-time`, `message-tags`, and `sasl` (`config.py -
+`extended-join`, `server-time`, `message-tags`, `sasl`, and `account-tag` (`config.py -
 DESIRED_CAPS`), together with ISUPPORT `CHANMODES`/`PREFIX` parameter alignment and
 SASL PLAIN with a CAP-END fallback. No claim about what third-party libraries do or
 do not support is recorded anywhere in the repo, so none is made here.

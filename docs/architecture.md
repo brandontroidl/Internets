@@ -412,6 +412,7 @@ process working directory, each owned by exactly one component.
 | `locations.json` | `store.py - Store` | v2 envelope, nick to location | dirty flush, 30 s |
 | `channels.json` | `store.py - Store` | v2 envelope, sorted channel list | dirty flush, 30 s |
 | `users.json` | `store.py - Store` | v2 envelope, per-channel tracking (PII) | dirty flush, 30 s |
+| `identity.json` | `store.py - Store` | v2 envelope, nick to owner (PII) | dirty flush, 30 s |
 | `shadow_bans.json` | `internets.py - IRCBot` | bans plus reasons, 0600 | on mutation |
 | `audit.log` + `.key` | `audit_log.py - AuditLog` | JSON lines, hash-chained, 0600 | per privileged action |
 | `internets.pid` | `process_lock.py` | `pid\|start_time\|hostname` | acquire and release |

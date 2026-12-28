@@ -307,6 +307,9 @@ Module-level helpers:
 - `stop()` - set the stop event, final flush. Does not join the thread.
 - `_prune_users()` / `prune_users()` - retention pass (see State); private
   form assumes `_user_lock` held, public form takes it. Returns count removed.
+- `owns(nick, account, host, accounts_known, claim=False)` - whether this person may use
+  the data under `nick`; `claim` makes them the owner if they may. `owner_of(nick)` and
+  `release(nick)` read and drop the record. Under `_id_lock`, stored in `identity.json`.
 - `loc_get/loc_set/loc_del(nick, ...)` - lowercase-keyed map operations under
   `_loc_lock`; `loc_del` returns whether an entry existed. Callers:
   `modules/location.py`, `modules/weather.py`, `modules/privacy.py` (which

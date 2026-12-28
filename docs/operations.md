@@ -346,6 +346,7 @@ Worst-case loss on a hard crash is about 30 seconds of mutations.
 | `locations.json` | `locations_file` | per-nick saved locations | user-supplied text |
 | `channels.json` | `channels_file` | joined channel list | low |
 | `users.json` | `users_file` | per-channel nick, hostmask, seen times, opt-out | PII |
+| `identity.json` | `identity_file` | nick to services account or host | PII |
 | `shadow_bans.json` | `shadow_bans_file` | shadow-banned nicks and reasons | low |
 | `audit.log` (+ `.key`) | fixed | privileged action trail | PII, tamper-evident |
 | `internets.pid` | fixed | process lock | none |
@@ -375,7 +376,7 @@ Stop the bot first, or accept that the newest 30 seconds may be missing.
 
 - `config.ini` - securely; it holds every secret. Never commit it.
 - `audit.log`, `audit.log.key`, and all `audit.log.*` rotated segments, together.
-- `locations.json`, `channels.json`, `users.json`, `shadow_bans.json`, plus module
+- `locations.json`, `channels.json`, `users.json`, `identity.json`, `shadow_bans.json`, plus module
   state files.
 - Keep `.bak` and `.corrupt.*` files until you have confirmed the live files load.
 

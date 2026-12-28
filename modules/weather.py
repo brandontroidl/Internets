@@ -575,7 +575,7 @@ class WeatherModule(BotModule):
                 # their own opt-out state.  We probe the store via the
                 # public is_opted_out() helper; if it isn't available
                 # (older Store) the check defaults to allow.
-                if target.lower() != nick.lower():
+                if target.lower() != nick.lower() or not self.bot.owns_nick(nick):
                     is_opted_out = getattr(
                         getattr(self.bot, "_store", None), "is_opted_out", None,
                     )
@@ -585,6 +585,9 @@ class WeatherModule(BotModule):
                 return (saved, None) if saved else (None, f"{target} has no saved location.")
             return arg.strip(), None
         saved = self.bot.loc_get(nick)
+        store = getattr(self.bot, "_store", None)
+        if saved and store and store.is_opted_out(nick) and not self.bot.owns_nick(nick):
+            return None, f"{nick} has opted out of location sharing."
         if saved:
             return saved, None
         # No default-location fallback: silently answering with an operator

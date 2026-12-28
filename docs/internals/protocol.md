@@ -90,6 +90,11 @@ None.
 
 ## Functions and methods
 
+### `account_tag(line) -> str | None`
+
+The value of the IRCv3 `account` tag, or None. Call it before `strip_tags()`. A tag a
+client sets itself (`+account`) does not count.
+
 ### `strip_tags(line) -> str`
 
 Removes an IRCv3 message-tags block: if the line starts with `@`, everything up to and

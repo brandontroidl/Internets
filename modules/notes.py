@@ -54,6 +54,7 @@ class NotesModule(BotModule):
     """Per-nick sticky-notes store."""
 
     COMMANDS: dict[str, str] = {"notes": "cmd_notes"}
+    PERSONAL = frozenset(COMMANDS)
     SECRET_ARGS = frozenset({"notes"})   # note text must not reach the log
 
     def on_load(self) -> None:

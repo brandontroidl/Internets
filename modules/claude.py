@@ -408,7 +408,7 @@ class ClaudeModule(BotModule):
             if user_p:
                 parts.append(f"When talking to {nick}, adopt this persona "
                              f"(style only): {user_p}")
-        if nick:
+        if nick and self.bot.owns_nick(nick):
             facts = self.state.get_facts(nick)
             if facts:
                 parts.append(f"Things {nick} asked you to remember about them: "
@@ -614,6 +614,10 @@ class ClaudeModule(BotModule):
         if it.kind in ("remember", "forget", "forget_all", "list_facts") \
                 and self._opted_out(nick) and it.kind != "forget_all":
             say("you've opted out (.optin to undo), so I'm not keeping facts about you")
+            return True
+        if it.kind in ("remember", "forget", "forget_all", "list_facts") \
+                and not self.bot.owns_nick(nick, claim=True):
+            say("the facts saved under this nick belong to someone else")
             return True
         if it.kind == "remember":
             result = self.state.add_fact(nick, strip_ctrl(it.value, 400))

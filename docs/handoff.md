@@ -229,7 +229,7 @@ independent owners. Full treatment in
 
 | File | Owner | Recoverable |
 | --- | --- | --- |
-| `locations.json`, `channels.json`, `users.json` | `store.py` | Yes: checksum envelope, `.bak`, quarantine on bad read |
+| `locations.json`, `channels.json`, `users.json`, `identity.json` | `store.py` | Yes: checksum envelope, `.bak`, quarantine on bad read |
 | `seen.json`, `tells.json`, `notes.json`, `reminders.json`, `steamids.json` | the owning module | No: a corrupt file loads as empty and is overwritten on the next save |
 | `shadow_bans.json` | `internets.py` | No: same, so an unclean restart silently unbans everyone |
 | `audit.log`, `audit.log.key` | `audit_log.py` | Chain-verifiable; rotated segments each start a fresh chain |

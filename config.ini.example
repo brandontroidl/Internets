@@ -75,6 +75,8 @@ flood_cooldown = 3
 locations_file = locations.json
 channels_file  = channels.json
 users_file     = users.json
+; Who each nick's saved data belongs to (services account or host).
+identity_file  = identity.json
 ; Prune user tracking entries older than this many days (default 90).
 user_max_age_days = 90
 ; Nicks whose traffic is dropped silently (.shadow-ban).  Written 0600.

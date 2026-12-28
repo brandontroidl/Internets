@@ -113,6 +113,7 @@ check has passed.
 | `on_raw(line)` | no-op | passive line watching, synchronously, on the read path |
 | `is_configured()` | `True` | report a missing credential (hides from `.help`) |
 | `forget(nick)` | returns `0` | erase that nick's records; return the count |
+| `PERSONAL` | empty | commands that use data saved under the caller's nick; refused when someone else owns it |
 | `help_lines(prefix)` | `[]` | one line per primary command |
 
 `on_load()` raising aborts the load with nothing registered, and `on_unload()`
@@ -771,7 +772,7 @@ Conventions the suite enforces or expects:
   invariant unguarded.
 
 ```console
-$ pytest tests/                   # main suite, 53 files
+$ pytest tests/                   # main suite, 54 files
 $ python tests/run_tests.py       # standalone regression suite
 $ pytest tests/test_mymod.py -v
 ```

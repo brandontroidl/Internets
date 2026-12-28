@@ -521,6 +521,7 @@ audit before initiating shutdown (see Failure behavior).
   (`TestAudit.test_verify_broken` corrupts a record and asserts the BROKEN
   reply). Reads the whole file into memory - acceptable because rotation
   bounds it at 5 MB (comment at admin_cmds.py:813).
+- **`cmd_release`** - drops a nick's owner record (`Store.release()`) and audits it.
 - **`cmd_fingerprint`** - cross-references one nick across every store the bot
   has: current hostmask (`_nick_hosts`), channel membership
   (`_store.channel_users` per active channel), shadow-ban status and reason,

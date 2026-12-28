@@ -157,7 +157,7 @@ Requested capabilities (`config.py - DESIRED_CAPS`), all optional:
 
 ```text
 multi-prefix  away-notify  account-notify  chghost
-extended-join  server-time  message-tags  sasl
+extended-join  server-time  message-tags  sasl  account-tag
 ```
 
 Handled subcommands in `internets.py - IRCBot._handle_cap()`:
@@ -416,7 +416,9 @@ prefix-less PM command. Both behaviors are now pinned by regression tests.
 Account names from `ACCOUNT` (IRCv3 `account-notify`) are logged
 (`event=account_change`) but **not persisted**; the handler's real work is refreshing
 the store record and keeping the cached hostmask accurate, since admin auth is keyed
-on hostmask. `extended-join` account data on a `JOIN` line is likewise parsed past
+on hostmask. The `account` tag on a message is different: it decides whether the sender
+owns the data saved under the nick (`IRCBot.owns_nick()`), and that account name is
+stored in `identity.json`. `extended-join` account data on a `JOIN` line is likewise parsed past
 and discarded.
 
 ---

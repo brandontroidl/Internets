@@ -135,6 +135,7 @@ class RemindModule(BotModule):
         "remind-list": "cmd_remind_list",
         "remind-cancel": "cmd_remind_cancel",
     }
+    PERSONAL = frozenset(COMMANDS)
     SECRET_ARGS = frozenset({"remind"})   # reminder text must not reach the log
 
     def on_load(self) -> None:

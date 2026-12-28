@@ -37,6 +37,7 @@ table overflows the PDF build.
 | User-tracking row | `store.py - Store.user_join()` | `users.json` |
 | Opt-out flag | `store.py - Store.set_opt_out()` | `users.json` |
 | Saved location | `store.py - Store.loc_set()` | `locations.json` |
+| Nick owner | `store.py - Store.owns()` | `identity.json` |
 | Channel rejoin list | `store.py - Store.channels_save()` | `channels.json` |
 | Seen entry | `modules/seen.py - SeenModule._record()` | `seen.json` |
 | Tell | `modules/tell.py - TellModule.cmd_tell()` | `tells.json` |
@@ -148,6 +149,7 @@ detail cap, and every per-user count cap in Table A.
 | User-tracking row | Yes, `Store.user_purge()` | Read `users.json` after 30 s |
 | Opt-out flag | Yes, cleared then purged | Same file, same read |
 | Saved location | Yes, `loc_del()` | Read `locations.json` after 30 s |
+| Nick owner | Yes, `Store.release()` | Read `identity.json` after 30 s |
 | Channel rejoin list | N/A, no user data | - |
 | Seen entry | Yes, `SeenModule.forget()` | Read `seen.json`, written at once |
 | Tell | Yes, both directions | Read `tells.json`, written at once |

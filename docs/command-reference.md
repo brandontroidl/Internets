@@ -193,6 +193,8 @@ Diagnostics:
 - **`.fingerprint <nick>`** - cross-reference one nick: hostmask, tracked channels,
   shadow-ban status, `.seen` record, pending tells, note count, audit mentions.
   e.g. `.fingerprint alice`
+- **`.release <nick>`** - untie a nick's saved data from its owner; the next person to
+  use the nick owns it. Audit-logged. e.g. `.release alice`
 - **`.loglevel [DEBUG|INFO|WARNING|ERROR]`** - read or set the base log level.
   Audit-logged. e.g. `.loglevel DEBUG`
 - **`.debug [on|off|<subsystem> [off]]`** - bare or `on` enables debug for every

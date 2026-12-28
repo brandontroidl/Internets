@@ -94,7 +94,7 @@ class AdminCommandsMixin:
         "mode": "cmd_mode", "snomask": "cmd_snomask", "raw": "cmd_raw",
         "say": "cmd_say", "act": "cmd_act", "audit": "cmd_audit",
         "uptime": "cmd_uptime", "nick": "cmd_nick", "stats": "cmd_stats",
-        "fingerprint": "cmd_fingerprint",
+        "fingerprint": "cmd_fingerprint", "release": "cmd_release",
         "shadow-ban":   "cmd_shadow_ban",
         "shadow-unban": "cmd_shadow_unban",
         "shadow-list":  "cmd_shadow_list",
@@ -944,6 +944,21 @@ class AdminCommandsMixin:
 
         for line in lines:
             self.preply(nick, reply_to, line)
+
+    async def cmd_release(self, nick: str, reply_to: str, arg: str | None) -> None:
+        """Untie a nick's saved data from its owner, so the next user of the nick
+        gets it.  Usage: .release <nick>.  Audit-logged."""
+        if not self._require_admin(nick, reply_to): return
+        if not arg or not arg.strip():
+            self.preply(nick, reply_to, f"usage: {CMD_PREFIX}release <nick>")
+            return
+        target = arg.strip().split()[0]
+        if not self._store.release(target):
+            self.preply(nick, reply_to, f"{nick}: nobody owns the data under {target}.")
+            return
+        self.preply(nick, reply_to,
+            f"{nick}: released {target}. The next person to use it owns its data.")
+        self._audit(nick, "release", target)
 
     async def cmd_shadow_ban(self, nick: str, reply_to: str, arg: str | None) -> None:
         """Silently drop ALL traffic from a nick - commands and on_raw delivery.

@@ -200,6 +200,11 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Security
 
+- **Saved data now belongs to a person, not a nick.** Notes, location, tells, reminders,
+  Steam ID, saved facts, `.forgetme` and `.optout` are tied to your services account, or to
+  your host if you are not logged in. The first person to use a nick after this update
+  owns its data. If someone's host changed and they cannot log in, an admin can run
+  `.release <nick>`.
 - **Facts you ask Claude to remember are listed only for you.** Anyone could ask what the
   bot knew about someone else. An admin still can, by PM.
 - **Changing nick no longer drops your opt-out from the old name.** `.w -n` showed the

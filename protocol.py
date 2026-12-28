@@ -18,6 +18,17 @@ def strip_tags(line: str) -> str:
     return line
 
 
+def account_tag(line: str) -> str | None:
+    """The sender's services account from the IRCv3 ``account`` tag, or None."""
+    if not line.startswith("@"):
+        return None
+    for tag in line[1:].partition(" ")[0].split(";"):
+        key, _, value = tag.partition("=")
+        if key == "account":
+            return value or None
+    return None
+
+
 def parse_isupport_chanmodes(token: str) -> dict[str, str] | None:
     """Parse a ``CHANMODES=A,B,C,D`` token from 005 into {mode: type}.
 

@@ -345,6 +345,10 @@ class BotModule:
                     f"{cls.__name__}.{method_name} (command {word!r}) must be "
                     f"`async def` - every command handler is a coroutine")
 
+    # Commands that read or change data saved under the caller's nick.  The bot
+    # refuses them when that data belongs to someone else (IRCBot.owns_nick).
+    PERSONAL: frozenset[str] = frozenset()
+
     def __init__(self, bot: IRCBot) -> None:
         self.bot = bot
 

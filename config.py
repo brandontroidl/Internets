@@ -122,7 +122,7 @@ AUTO_LOAD   = [m.strip() for m in cfg["bot"].get("autoload", "").split(",") if m
 # All optional - the bot works fine if the server supports none of these.
 DESIRED_CAPS: set[str] = {
     "multi-prefix", "away-notify", "account-notify", "chghost",
-    "extended-join", "server-time", "message-tags", "sasl",
+    "extended-join", "server-time", "message-tags", "sasl", "account-tag",
 }
 
 # ── CLI ──────────────────────────────────────────────────────────────

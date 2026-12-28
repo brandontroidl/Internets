@@ -50,6 +50,7 @@ below is written 0600 (owner-only).
 | What | Why it is kept | Where it lands |
 | --- | --- | --- |
 | Nick, hostmask, first/last seen, per channel | Channel presence, so admin tools and `.privacy` can answer about you | `users.json` |
+| The services account or `user@host` that saved data under your nick | So nobody else using the nick can read or erase it | `identity.json` |
 | Last activity plus up to 60 characters of context | Answers `.seen <nick>` | `seen.json` |
 | Your saved weather location | So a weather command works with no argument | `locations.json` |
 | Messages you left for someone offline | Delivered when the recipient next speaks | `tells.json` |
@@ -324,6 +325,7 @@ looks like, in [docs/data-retention.md](docs/data-retention.md).
 | Data | Default retention |
 | --- | --- |
 | `users.json` rows | 90 days after last seen |
+| Who a nick's data belongs to | Until `.forgetme`, or an admin releases the nick |
 | `seen.json` entries | 180 days |
 | `tells.json` entries | 30 days, or until delivered |
 | `reminders.json` | Until it fires or is cancelled |
@@ -409,6 +411,19 @@ sentinel row in a synthetic `"*"` channel so the preference survives a restart.
 That row is prune-immune, so it persists until you run `.forgetme`.
 
 `.optin` clears the flag.
+
+### Whose data it is
+
+What you save belongs to you, not to your nick. The first time you use a personal
+command, the bot ties the nick to your services account, or to your `user@host` if you
+are not logged in. Anyone else on the nick is refused, and messages left for you wait.
+
+- **Log in to services.** Then it works from any host, and the owner of the account with
+  the same name as the nick can always get in.
+- **Not logged in and your host changed?** You are refused too. Log in, or ask an admin
+  to run `.release <nick>`.
+- **Data saved before this existed** goes to the first person who uses the nick.
+- **Not covered:** a reminder is still sent to whoever has the nick when it is due.
 
 ### `.forgetme`
 

@@ -84,3 +84,4 @@ Regression tests for the December entries are in `tests/test_known_issue_fixes.p
 | - | Changing nick removed an opt-out from the old name, which exposed the location saved under it | 2026-12-27 |
 | - | Anyone could list the facts Claude had saved about someone else | 2026-12-27 |
 | - | Link titles were skipped for the first five minutes after the machine booted | 2026-12-27 |
+| - | Anyone using a nick could read, change or erase what its owner had saved under it | 2026-12-28 |

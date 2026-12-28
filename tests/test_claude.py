@@ -42,7 +42,7 @@ class FakeBot:
         self.sent = []          # (kind, target, text) for privmsg/notice
         self.raw = []           # send()
         self.tasks = []
-        self.admins, self.ops = set(), set()
+        self.admins, self.ops, self.impostors = set(), set(), set()
         self.limited = False
         self.flooded = False
         self.burst = False
@@ -72,6 +72,9 @@ class FakeBot:
 
     def is_admin(self, nick):
         return nick.lower() in self.admins
+
+    def owns_nick(self, nick, claim=False):
+        return nick.lower() not in self.impostors
 
     def is_chanop(self, channel, nick):
         return (channel.lower(), nick.lower()) in self.ops
@@ -832,3 +835,12 @@ def test_opted_out_people_can_ask_about_topics(mod):
     mod.bot._store.opted.add("erin")
     sent, calls = _ask(mod, "erin", "#chan", "what do you know about burnout")
     assert calls and "opted out" not in repr(sent)
+
+
+def test_someone_using_your_nick_does_not_get_your_facts(mod):
+    mod.state.add_fact("erin", "I take meds for anxiety")
+    mod.bot.impostors.add("erin")
+    for text in ("what do you remember about me", "forget everything", "how are you?"):
+        sent, calls = _ask(mod, "erin", "erin", text)
+        assert sent and "anxiety" not in repr(sent) + repr(calls)
+    assert mod.state.get_facts("erin") == ["I take meds for anxiety"]

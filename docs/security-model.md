@@ -218,6 +218,21 @@ entry: `help_lines()` tags `join` and `part` with
 `[channel founder / admin]` and leaves `users` unmarked. The gate holds; only
 the advertisement is wrong.
 
+### Personal data
+
+A command in a module's `PERSONAL` set reads or changes data saved under the caller's
+nick. `IRCBot._dispatch()` runs it only if `IRCBot.owns_nick()` agrees.
+
+| Situation | Owner recognised by |
+| --- | --- |
+| Server sends the `account-tag` capability, owner was logged in | Services account |
+| Logged in to the account named like the nick | Always the owner |
+| Not logged in, or no `account-tag` | Exact `user@host` |
+
+- `tell` keeps messages, and `claude` leaves out saved facts, while someone else has the nick.
+- The host check is weak where many people share one host, such as a web gateway.
+- The first user of a nick with no owner becomes the owner. `.release <nick>` undoes that.
+
 ### PM-only commands
 
 Three separate mechanisms enforce PM-only, and they are not unified:
@@ -571,7 +586,7 @@ Detail in [audit_log internals](internals/audit_log.md).
 | `config.ini` | 0600 | `secret_store.perms_ok()` on every read | Fail-closed: all secrets read as unset |
 | `audit.log` | 0600 | `os.open` at creation, `chmod` after every write | Best-effort, warning only |
 | `audit.log.key` | 0600 | `os.open` at creation | Best-effort |
-| `locations.json`, `channels.json`, `users.json` | 0600 | `chmod` on the temp file before `os.replace` | Warning only |
+| `locations.json`, `channels.json`, `users.json`, `identity.json` | 0600 | `chmod` on the temp file before `os.replace` | Warning only |
 | `*.json.bak` | 0600 | Written through a 0600 temp file | Warning only |
 | `internets.log`, `.1`-`.3` | 0600 | At open and at rotation | Logging starts even if `chmod` is refused |
 | Module state JSON (`seen`, `tells`, `notes`, `reminders`, `steamids`, `shadow_bans`) | 0600 | `mkstemp` | No checksum; a damaged file is kept as `*.corrupt.*` |

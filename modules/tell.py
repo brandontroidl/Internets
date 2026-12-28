@@ -60,6 +60,7 @@ class TellModule(BotModule):
         "tell-cancel": "cmd_tell_cancel",
         "tell-list":   "cmd_tell_list",
     }
+    PERSONAL = frozenset(COMMANDS)
     SECRET_ARGS = frozenset({"tell"})   # message text must not reach the log
 
     def on_load(self) -> None:
@@ -139,6 +140,9 @@ class TellModule(BotModule):
 
         # Cheap pre-check to avoid taking the lock for every line.
         if key not in self._tells:
+            return
+        # Someone else is using the nick: keep the messages for its owner.
+        if not self.bot.owns_nick(sender):
             return
 
         with self._lock:

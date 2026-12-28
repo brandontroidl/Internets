@@ -116,10 +116,12 @@ class Store:
     """
 
     def __init__(self, loc_file: str, channels_file: str, users_file: str,
-                 user_max_age_days: int = _USER_MAX_AGE_DAYS) -> None:
+                 user_max_age_days: int = _USER_MAX_AGE_DAYS,
+                 identity_file: str | None = None) -> None:
         self._lf = loc_file
         self._cf = channels_file
         self._uf = users_file
+        self._if = identity_file or str(Path(users_file).with_name("identity.json"))
         # Floor at 1 day: a 0/negative age makes the prune cutoff == now, which
         # wipes ALL tracked users (and their opt-out flags) on the first flush.
         self._user_max_age = timedelta(days=max(1, user_max_age_days))
@@ -127,12 +129,19 @@ class Store:
         self._loc_lock  = threading.Lock()
         self._chan_lock  = threading.Lock()
         self._user_lock = threading.Lock()
+        self._id_lock   = threading.Lock()
 
         # Load from disk once.
         self._locs: dict[str, str]                         = self._read(loc_file, {})
         self._channels: list[str]                          = self._read(channels_file, [])
         self._users: dict[str, dict[str, dict[str, str]]]  = self._read(users_file, {})
 
+        identity = self._read(self._if, {})
+        owners = identity.get("owners")
+        # nick -> {"account": services account or "", "host": user@host}
+        self._owners: dict[str, dict[str, str]] = owners if isinstance(owners, dict) else {}
+
+        self._dirty_ids   = False
         self._dirty_locs  = False
         self._dirty_chans = False
         self._dirty_users = False
@@ -269,6 +278,10 @@ class Store:
                 if self._write(self._uf, self._users):
                     self._dirty_users = False
 
+        with self._id_lock:
+            if self._dirty_ids and self._write(self._if, {"owners": self._owners}):
+                self._dirty_ids = False
+
     def stop(self) -> None:
         """Stop the flush timer and write pending data."""
         self._stop.set()
@@ -332,6 +345,50 @@ class Store:
                 return False
             del self._locs[key]
             self._dirty_locs = True
+            return True
+
+    # ── Who a nick's saved data belongs to ───────────────────────────
+
+    def owns(self, nick: str, account: str | None, host: str,
+             accounts_known: bool, claim: bool = False) -> bool:
+        """True if this person may use the data saved under *nick*.
+
+        The first person to use a personal command under a nick owns it: by
+        services account when they are logged in, otherwise by ``user@host``.
+        Whoever is logged in to the account of the same name always owns it,
+        so nobody can lock the registered owner out.  *accounts_known* says
+        whether the server reports accounts at all; without that an owner is
+        recognised by host.
+        """
+        key = nick.lower()
+        acct = (account or "").lower()
+        with self._id_lock:
+            rec = self._owners.get(key)
+            if rec is None or acct == key:
+                ok = True
+            elif rec.get("account") and accounts_known:
+                ok = acct == rec["account"]
+            else:
+                ok = bool(host) and host == rec.get("host")
+            if ok and claim:
+                new = {"account": acct or (rec or {}).get("account", ""), "host": host}
+                if new != rec:
+                    self._owners[key] = new
+                    self._dirty_ids = True
+            return ok
+
+    def owner_of(self, nick: str) -> dict[str, str] | None:
+        """The owner record of *nick* (``account`` and ``host``), or None."""
+        with self._id_lock:
+            rec = self._owners.get(nick.lower())
+            return dict(rec) if rec else None
+
+    def release(self, nick: str) -> bool:
+        """Forget who owns *nick*'s data.  False if nobody did."""
+        with self._id_lock:
+            if self._owners.pop(nick.lower(), None) is None:
+                return False
+            self._dirty_ids = True
             return True
 
     # ── Channels ─────────────────────────────────────────────────────

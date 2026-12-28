@@ -409,6 +409,11 @@ the other.
 Four additions to the module contract. All are optional: a module that ignores
 them behaves exactly as before.
 
+### `PERSONAL: frozenset[str]`
+
+Commands that read or change data saved under the caller's nick. The bot refuses them
+when someone else owns that data. Default empty.
+
 ### `SECRET_ARGS: frozenset[str]`
 
 Command names whose ARGUMENT is itself a secret. The dispatcher masks the

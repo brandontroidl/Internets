@@ -188,6 +188,7 @@ the `INTERNETS_*` environment variable.
 | `locations_file` | path | `locations.json` | restart |
 | `channels_file` | path | `channels.json` | restart |
 | `users_file` | path | `users.json` | restart |
+| `identity_file` | path | `identity.json`, next to `users_file` | restart |
 | `user_max_age_days` | int days | `90` | restart |
 | `services_nick` | str | `ChanServ` | module reload |
 | `shadow_bans_file` | path | `shadow_bans.json` | restart |

@@ -731,6 +731,7 @@ implies runbooks 1 through 3 and 5 through 7 simultaneously.
 | `audit.log`, `audit.log.*` | 0600 | Admin action history, hostmasks (PII) |
 | `users.json` | 0600 | Nick, hostmask, first/last seen, opt-out flags |
 | `users.json.bak` | 0600 | The same PII, one write older |
+| `identity.json` | 0600 | Which services account or host each nick's data belongs to |
 | `locations.json` | 0600 | Per-nick saved locations |
 | `internets.log`, `.1`-`.3` | 0600 | Commands with nick and host |
 | Module stores | varies | `seen.json`, `tells.json`, `notes.json`, `steamids.json`, `reminders.json` |

@@ -23,6 +23,7 @@ class LocationModule(BotModule):
         "myloc":             "cmd_myloc",
         "delloc":            "cmd_delloc",
     }
+    PERSONAL = frozenset(COMMANDS)
     SECRET_ARGS = frozenset({"regloc", "register_location"})
 
     def on_load(self) -> None:

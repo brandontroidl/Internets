@@ -144,6 +144,7 @@ Ordered roughly by reach. "Audited" means a durable record lands in `audit.log`.
 | `.shadow-unban <nick>` | reverses the above | yes |
 | `.debug` / `.loglevel` | log verbosity, process-wide | yes when arguments given |
 | `.fingerprint <nick>` | cross-store profile of one user (PII read) | no |
+| `.release <nick>` | the next user of the nick gets its notes, location, tells and facts | yes |
 | `.audit [...]` | reads the privileged action trail | no |
 | `.stats` / `.uptime` / `.shadow-list` | read-only diagnostics | no |
 | `.deauth` | ends the caller's own session | only if a session ended |

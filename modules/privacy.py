@@ -47,6 +47,7 @@ class PrivacyModule(BotModule):
         "optout":   "cmd_optout",
         "optin":    "cmd_optin",
     }
+    PERSONAL = frozenset(COMMANDS)
 
     # ── Helpers ──────────────────────────────────────────────────────
 
@@ -173,6 +174,8 @@ class PrivacyModule(BotModule):
                 f"(scheduled for removal on next prune cycle)"
             )
 
+        self.bot._store.release(nick)
+
         # Right-to-erasure must cover EVERY module that persists user PII,
         # not just location + user-tracking.  Call the BotModule.forget()
         # hook on each loaded module - seen / tell / notes / remind
@@ -250,6 +253,12 @@ class PrivacyModule(BotModule):
                 self.bot.privmsg(nick, r)
         else:
             self.bot.privmsg(nick, f"{nick}: not currently tracked in any channel I'm in.")
+
+        owner = self.bot._store.owner_of(nick)
+        if owner:
+            by = (f"services account {owner['account']}" if owner["account"]
+                  else f"host {owner['host']}")
+            self.bot.privmsg(nick, f"{nick}: the data under this nick is tied to your {by}")
 
         # Opt-out status.
         status = "opted-out" if self._is_opted_out(nick) else "opted-in (default)"

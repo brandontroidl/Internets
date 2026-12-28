@@ -156,6 +156,7 @@ class SteamModule(BotModule):
         "regsteam": "cmd_regsteam",
         "register_steam": "cmd_regsteam",
     }
+    PERSONAL = frozenset({"regsteam", "register_steam"})
 
     def on_load(self) -> None:
         from .base import cred

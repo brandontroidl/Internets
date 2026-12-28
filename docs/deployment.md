@@ -154,7 +154,7 @@ it is resolved. Nothing is derived from the location of the source file.
 | `config.ini` as secret store | `secret_store.py - SECRETS_FILE` | import time |
 | `modules/` | `config.py - MODULES_DIR` | import time, per module load |
 | `internets.pid` | `internets.py - _entry()` (`Path("./internets.pid").resolve()`) | at startup |
-| `locations.json`, `channels.json`, `users.json`, `shadow_bans.json` | `[bot]` keys, default bare filenames | at startup |
+| `locations.json`, `channels.json`, `users.json`, `identity.json`, `shadow_bans.json` | `[bot]` keys, default bare filenames | at startup |
 | `audit.log`, `audit.log.key` | `audit_log.py - AuditLog` defaults | first record |
 | the bot log | `[logging] log_file` | import time |
 
@@ -186,7 +186,7 @@ A running deployment directory, with the mode each file actually gets:
 | `config.ini` | 0600 | operator (`secret_store.py - _cmd_init()` creates it 0600) | settings and `[secrets]` |
 | `config.local.ini` | 0600 by convention | operator | overlay, typically `password_hash` |
 | `audit.log`, `audit.log.key` | 0600 | `audit_log.py` | admin action trail, HMAC key |
-| `locations.json`, `channels.json`, `users.json`, `shadow_bans.json` | 0600 | `store.py - Store._write()` chmods the temp file before the rename | user data, PII in `users.json` |
+| `locations.json`, `channels.json`, `users.json`, `identity.json`, `shadow_bans.json` | 0600 | `store.py - Store._write()` chmods the temp file before the rename | user data, PII in `users.json` |
 | `*.json.bak` | 0600 | `store.py - Store._write()` | previous good copy |
 | `*.json.corrupt.*` | mode of the original | `store.py - Store._quarantine()` | quarantined file |
 | the bot log and its rotations | 0600 | `botlog.py - _PrivateRotatingFileHandler` | operational log |

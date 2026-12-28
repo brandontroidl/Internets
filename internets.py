@@ -73,7 +73,7 @@ def _redact_inbound(line: str) -> str:
         return line
     return m.group(1) + redact_secrets(m.group(2))
 from protocol import (
-    strip_tags,
+    account_tag, strip_tags,
     parse_isupport_chanmodes,
     parse_isupport_prefix,
     parse_mode_changes,
@@ -236,6 +236,7 @@ class IRCBot(AdminCommandsMixin):
     # silently ignored every prefix-less PM command (`.raw ...`) thereafter.
     _RE_NICK      = re.compile(r":([^!\s]+)(?:!(\S+))? NICK :?(\S+)")
     _RE_PRIVMSG   = re.compile(r":([^!]+)!(\S+) PRIVMSG (\S+) :(.*)")
+    _RE_USER_MSG  = re.compile(r":([^!\s]+)!(\S+) PRIVMSG ")
     _RE_MOTD      = re.compile(r":\S+ (?:376|422) ")
     _CHAN_RE      = re.compile(r"^[#&+!][^\s,\x07]{1,49}$")
 
@@ -276,6 +277,7 @@ class IRCBot(AdminCommandsMixin):
             cfg["bot"].get("channels_file",  "channels.json"),
             cfg["bot"].get("users_file",     "users.json"),
             user_max_age_days=int(cfg["bot"].get("user_max_age_days", "90")),
+            identity_file=cfg["bot"].get("identity_file") or None,
         )
         self._rate = RateLimiter(FLOOD_CD, API_CD)
         # ── stats counters surfaced via .stats / .uptime ────────────
@@ -309,6 +311,8 @@ class IRCBot(AdminCommandsMixin):
         self._module_tasks: dict[str, set[asyncio.Task]] = {}
         self._last_invite_time: float = 0.0
         self._nick_hosts: dict[str, str] = {}
+        # nick -> (services account or None, user@host) of their last message
+        self._identity: dict[str, tuple[str | None, str]] = {}
         # Counter of in-flight command tasks - O(1) check vs. scanning _tasks.
         self._active_cmd_tasks: int = 0
         # Idempotency guard for signal handlers (fired once even if SIGINT
@@ -438,6 +442,12 @@ class IRCBot(AdminCommandsMixin):
             if self._authed.pop(k, None) is not None:
                 log.warning("Auth revoked: %s left the last shared channel - "
                             "re-auth required", nick)
+
+    def owns_nick(self, nick: str, claim: bool = False) -> bool:
+        """True if whoever is using *nick* now may use the data saved under it."""
+        account, host = self._identity.get(nick.lower(), (None, ""))
+        return self._store.owns(nick, account, host,
+                                "account-tag" in self._caps, claim)
 
     def is_chanop(self, channel: str, nick: str) -> bool:
         # Called from to_thread workers; _chanops is mutated on the event
@@ -864,6 +874,11 @@ class IRCBot(AdminCommandsMixin):
                 inst  = self._modules.get(entry[0]) if entry else None
             if inst and entry:
                 handler = getattr(inst, entry[1])
+                if cmd in getattr(inst, "PERSONAL", ()) and not self.owns_nick(nick, claim=True):
+                    self.notice(nick, f"{nick}: the data saved under this nick belongs to "
+                                "someone else. If it is yours, log in to services, or ask "
+                                "an admin to release the nick.")
+                    return
         if handler and self._loop:
             self._active_cmd_tasks += 1
             self._stats_cmd_count += 1
@@ -1080,7 +1095,12 @@ class IRCBot(AdminCommandsMixin):
         # (eventual ping-timeout disconnect) and a tagged PONG never refreshes
         # liveness, causing spurious reconnects on servers we negotiate
         # server-time with.
+        account = account_tag(line)
         line = strip_tags(line)
+        # Before the modules see the line: `tell` delivers on this very message.
+        who = self._RE_USER_MSG.match(line)
+        if who:
+            self._identity[who.group(1).lower()] = (account, who.group(2))
         if line.startswith("PING"):
             payload = line.split(":", 1)[1] if ":" in line else line.split(" ", 1)[-1]
             # Test BUG-050 inspects the source for the literal [:400] slice -
@@ -1342,6 +1362,7 @@ class IRCBot(AdminCommandsMixin):
             # re-authenticate.
             with self._auth_lock:
                 self._nick_hosts.pop(nl, None)
+                self._identity.pop(nl, None)
                 if self._authed.pop(nl, None) is not None:
                     log.warning("Auth revoked: %s quit - re-auth required", m.group(1))
             return True
@@ -1356,6 +1377,8 @@ class IRCBot(AdminCommandsMixin):
             ol, nl = old.lower(), new.lower()
             with self._auth_lock:
                 self._nick_hosts.pop(ol, None)
+                self._identity.pop(ol, None)
+                self._identity.pop(nl, None)
                 self._nick_hosts[nl] = hm
                 # Security: a NICK change is an identity change - DROP any
                 # admin session rather than migrating it.  Migrating let a
@@ -1587,6 +1610,7 @@ class IRCBot(AdminCommandsMixin):
                                        len(self._authed))
                         self._authed.clear()
                     self._nick_hosts.clear()
+                    self._identity.clear()
                 identified = registered = False
                 if permanent:
                     _LOG_CONN.critical(

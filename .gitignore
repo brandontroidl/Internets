@@ -58,6 +58,7 @@ audit.log.*
 locations.json
 channels.json
 users.json
+identity.json
 # Per-module state files - all hold user PII (nicks, hostmasks,
 # message snippets, notes, reminders).  Never commit.
 steamids.json

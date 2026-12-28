@@ -48,7 +48,7 @@ The module-owned stores differ, and the difference is worth knowing:
 
 | Store | Write trigger | Loss window on a hard kill |
 |---|---|---|
-| `locations.json`, `channels.json`, `users.json` | 30 s periodic | up to 30 s |
+| `locations.json`, `channels.json`, `users.json`, `identity.json` | 30 s periodic | up to 30 s |
 | `seen.json` | 60 s periodic | up to 60 s |
 | `tells.json`, `notes.json`, `steamids.json`, `reminders.json` | on mutation | none, modulo writeback |
 | `shadow_bans.json` | on mutation | none, modulo writeback |
@@ -106,7 +106,7 @@ things live outside it and are the classic omissions.
 | `config.ini` | Holds `[secrets]` and `[admin] password_hash` |
 | `config.local.ini` | The overlay, usually the real `password_hash` |
 | `audit.log` **+** `audit.log.key` **+** `audit.log.*` | The chain is unverifiable without its key |
-| `locations.json`, `channels.json`, `users.json` | User-supplied and observed data |
+| `locations.json`, `channels.json`, `users.json`, `identity.json` | User-supplied and observed data |
 | `shadow_bans.json` | Moderation decisions |
 | `seen.json`, `tells.json`, `notes.json`, `steamids.json`, `reminders.json` | Module-owned user data |
 | The service unit and any `EnvironmentFile` | Holds `INTERNETS_*` secrets, and lives in `/etc` |
@@ -420,7 +420,7 @@ sudo -u internets venv/bin/pip install -r requirements.lock --require-hashes
 sudo -u internets tar --numeric-owner -xzf BACKUP.tar.gz \
      -C /srv/internets --strip-components=1 \
      internets/config.ini internets/config.local.ini \
-     internets/locations.json internets/channels.json internets/users.json \
+     internets/locations.json internets/channels.json internets/users.json internets/identity.json \
      internets/shadow_bans.json internets/seen.json internets/tells.json \
      internets/notes.json internets/steamids.json internets/reminders.json \
      internets/audit.log internets/audit.log.key

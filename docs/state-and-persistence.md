@@ -43,6 +43,7 @@ deployment root, or set absolute paths in `config.ini`. See
 | `locations.json` | `store.py - Store` | `[bot] locations_file` | nick to saved weather location |
 | `channels.json` | `store.py - Store` | `[bot] channels_file` | channel rejoin list |
 | `users.json` | `store.py - Store` | `[bot] users_file` | per-channel user tracking (PII) |
+| `identity.json` | `store.py - Store` | `[bot] identity_file` | who owns the data under each nick (PII) |
 | `shadow_bans.json` | `internets.py - IRCBot` | `[bot] shadow_bans_file` | shadow-banned nicks plus reasons |
 | `seen.json` | `modules/seen.py` | `[seen] file` | last event per nick (PII) |
 | `tells.json` | `modules/tell.py` | `[tell] file` | queued offline messages |
@@ -146,6 +147,7 @@ file or the new one, whole.
 | `locations.json` | dirty flag, flush thread every 30 s | `_loc_lock` |
 | `channels.json` | dirty flag, same thread; forced first in shutdown | `_chan_lock` |
 | `users.json` | dirty flag, same thread; prunes before writing | `_user_lock` |
+| `identity.json` | dirty flag, same thread | `_id_lock` |
 | `shadow_bans.json` | `.shadow-ban` / `.shadow-unban`, via `to_thread` | `_shadow_save_lock`, on a copy |
 | `seen.json` | dirty flag, asyncio task every 60 s, and `on_unload` | `SeenModule._lock` |
 | `tells.json` | every mutating command and every delivery | `TellModule._lock` |
@@ -199,6 +201,7 @@ because another process may be about to fill it.
 | `locations.json` | `Store.__init__` | quarantine, start empty |
 | `channels.json` | `Store.__init__`, replayed by `_deferred_rejoin()` | quarantine, no rejoin |
 | `users.json` | `Store.__init__` | quarantine, start empty |
+| `identity.json` | `Store.__init__` | quarantine, start empty: the next user of each nick owns it |
 | `shadow_bans.json` | `IRCBot._load_shadow_bans()` | warn, empty ban set |
 | `seen.json` | `SeenModule.on_load()` | warn, start empty |
 | `tells.json` | `TellModule` load, expiring as it reads | warn, start empty |
@@ -410,7 +413,7 @@ Back up as one consistent set, because the audit chain and its key are
 useless apart:
 
 1. `config.ini` (holds `[secrets]`; treat as a credential store).
-2. The state JSON files: `locations.json`, `channels.json`, `users.json`,
+2. The state JSON files: `locations.json`, `channels.json`, `users.json`, `identity.json`,
    `shadow_bans.json`, `seen.json`, `tells.json`, `notes.json`,
    `reminders.json`, `steamids.json`, `claude.json`, `chatbot.json`.
 3. `audit.log`, `audit.log.key`, and every rotated `audit.log.<stamp>`
