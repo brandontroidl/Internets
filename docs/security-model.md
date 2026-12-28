@@ -755,8 +755,7 @@ zero.
   ISUPPORT; only `CHANMODES` and `PREFIX` are consumed from 005.
 - Inbound `PING` is matched with `startswith("PING")`, so a prefixed `PING` from
   a server that sends one would go unanswered.
-- `internets._handle_cap` mishandles multiline `CAP LS 302` continuations and
-  replaces rather than unions `_caps` on a second `ACK`.
+- `internets._handle_cap` replaces rather than unions `_caps` on a second `ACK`.
 
 ## Cross-references
 

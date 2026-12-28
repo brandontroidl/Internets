@@ -168,18 +168,6 @@ Points that matter beyond the picture:
   `IRCBot.run()`. Credential sends inside it are each gated by
   `IRCBot._tls_or_refuse()`.
 
-:::{warning}
-**Known defect: multiline CAP LS 302.**
-
-`IRCBot.run()` sends `CAP LS 302`, which invites the server to split its
-capability list across several lines, but `IRCBot._handle_cap()` and `_RE_CAP`
-treat the `*` continuation marker as a capability token, leave a leading colon on
-the first real capability, and answer each line independently. A server whose
-list does not fit one line can therefore get a premature `CAP REQ` or `CAP END`.
-Verified by regex probe; see the findings in
-[internals/internets](internals/internets.md#findings).
-:::
-
 ---
 
 ## 4. Inbound path

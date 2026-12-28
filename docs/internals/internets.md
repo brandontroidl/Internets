@@ -450,8 +450,9 @@ per-module success/failure.
   numerics 903 (success) / 902/904/905 (failure; 904/905 set
   `_sasl_failed_permanently`), 421-for-CAP (no CAP support), and 451 (registration
   nudge). Falls back to NickServ IDENTIFY on SASL failure by simply completing CAP
-  END and letting the MOTD hook send IDENTIFY. See Findings for the multiline CAP LS
-  and ACK-replacement issues.
+  END and letting the MOTD hook send IDENTIFY. A multiline `CAP LS` reply is
+  collected in `_cap_offered` and answered once. See Findings for the
+  ACK-replacement issue.
 - `_handle_numeric(line)`: 433 nick collision (append `_` up to base+3 chars, then
   `base + secrets.randbelow(90)+10`), 005 ISUPPORT (malformed tokens keep the
   current table - tested), 473 invite-only (asks the configured services nick for an
@@ -611,19 +612,9 @@ run() read loop
 
 ## Findings
 
-- **defect | internets.py - IRCBot._handle_cap() / _RE_CAP** - multiline `CAP LS 302`
-  replies are mishandled even though the bot explicitly requests them
-  (`CAP LS 302` in `run()`). For a continuation line
-  `:srv CAP * LS * :cap1 cap2 ...`, the regex captures params as
-  `"* :cap1 cap2 ..."` (verified by direct regex probe): the `*` continuation marker
-  is treated as a capability token, the first real capability keeps its leading
-  colon and can never match `DESIRED_CAPS`, and the LS branch answers EACH line
-  independently - so the bot can send `CAP REQ` (or worse, a premature `CAP END`
-  when a continuation line happens to contain no desired caps) before the server has
-  finished listing. Only servers whose cap list fits one line behave correctly.
 - **questionable | internets.py - IRCBot._handle_cap() ACK branch** -
   `self._caps = set(params.split())` REPLACES the cap set on every ACK instead of
-  unioning. With multiple `CAP REQ`s in flight (the multiline case above) or a
+  unioning. After a
   post-registration `CAP NEW` -> `CAP REQ` -> `ACK`, previously granted caps vanish
   from `_caps`, and any ACK that does not trigger SASL sends a `CAP END` even
   mid-session. Currently low-impact because `_caps` is only consulted for `sasl`
@@ -644,7 +635,7 @@ run() read loop
   "shutdown_already_in_flight" while no shutdown is actually in flight.
 - **test-gap | internets.py - IRCBot._process()/_dispatch()/_run_cmd()** - no
   behavioral test drives a line end-to-end through `_process` into a dispatched
-  handler task, and there are no tests at all for `_handle_cap` (CAP/SASL flow),
+  handler task, and there are no tests at all for
   shadow-ban filtering, the keepalive/pong-timeout path, or the reconnect loop.
   Existing coverage in `tests/run_tests.py` is real but partial: helpers
   (`ChannelSet`, `_backoff`, `_redact_inbound`, `_split_msg`), `is_admin` semantics,

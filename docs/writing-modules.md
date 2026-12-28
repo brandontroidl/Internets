@@ -778,7 +778,7 @@ Conventions the suite enforces or expects:
   invariant unguarded.
 
 ```console
-$ pytest tests/                   # main suite, 47 files
+$ pytest tests/                   # main suite, 48 files
 $ python tests/run_tests.py       # standalone regression suite
 $ pytest tests/test_mymod.py -v
 ```

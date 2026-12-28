@@ -164,7 +164,7 @@ Handled subcommands in `internets.py - IRCBot._handle_cap()`:
 
 | Subcommand | Behavior |
 |---|---|
-| `LS` | intersect offered with `DESIRED_CAPS`; `CAP REQ` the intersection, else `CAP END` |
+| `LS` | collect names until the last line of the list, then intersect with `DESIRED_CAPS`; `CAP REQ` the intersection, else `CAP END` |
 | `ACK` | replace `_caps` with the ACKed set; start SASL if eligible, else `CAP END` |
 | `NAK` | log only, then `CAP END` |
 | `NEW` | intersect and `CAP REQ` again; no `CAP END` |
@@ -182,40 +182,25 @@ Capability use in practice: `server-time` and `message-tags` are consumed by
 `away-notify` is requested but no `AWAY` handler exists, so the extra traffic is
 parsed and discarded.
 
-### Known defect: multiline `CAP LS 302` is mishandled
+### Multiline `CAP LS 302`
 
-Referenced in [known-issues.md](known-issues.md) and
-[internals/internets.md](internals/internets.md#findings). Verified by direct regex
-probe against `IRCBot._RE_CAP`, not inferred.
-
-The bot requests `CAP LS 302`, which licenses the server to split the capability
-list across several lines, each continuation marked by a bare `*` before the
-trailing parameter. `_RE_CAP` does not model that marker:
+The bot requests `CAP LS 302`, which lets the server split the capability list
+across several lines. Every line but the last has a lone `*` before the list:
 
 ```text
-:srv CAP * LS :multi-prefix sasl      -> params = "multi-prefix sasl"      (correct)
-:srv CAP * LS * :multi-prefix sasl    -> params = "* :multi-prefix sasl"   (wrong)
+:srv CAP * LS * :multi-prefix server-time
+:srv CAP * LS :sasl=PLAIN away-notify
 ```
 
-Actual behavior on a multiline reply:
+`_handle_cap()` collects names in `_cap_offered` and answers once, after the last
+line. Answering earlier could send `CAP END` before `sasl` was offered, which
+skipped SASL without an error. Covered by `tests/test_cap.py`.
 
-1. The `*` continuation marker is tokenised as a capability name and never matches.
-2. The first real capability on each continuation line keeps its leading `:`, so
-   `:sasl` can never match `DESIRED_CAPS`. Capabilities in any later position on the
-   same line still match.
-3. The `LS` branch answers **each line independently**. A line carrying at least one
-   desired capability triggers its own `CAP REQ`, so several REQs go out while the
-   server is still listing.
-4. A continuation line carrying no desired capability sends `CAP END` and clears
-   `_cap_busy` mid-list. Capabilities listed on later lines - including `sasl` - are
-   then never requested, and SASL silently does not happen.
+### Known defect: `ACK` replaces `_caps`
 
-A server whose capability list fits one line is unaffected, which is why this is not
-visible on every network. There is no test covering `_handle_cap()` at all.
-
-Second, smaller defect in the same handler: the `ACK` branch does
-`self._caps = set(params.split())`, replacing rather than unioning. With several
-REQs in flight (the case above) or a post-registration `CAP NEW` cycle, previously
+The `ACK` branch does
+`self._caps = set(params.split())`, replacing rather than unioning. After a
+post-registration `CAP NEW` cycle, previously
 granted capabilities disappear from `_caps`, and any ACK that does not start SASL
 emits a `CAP END` even mid-session. Impact today is bounded because `_caps` is only
 read to test for `sasl` during registration, but `_caps` is not trustworthy as
@@ -666,16 +651,13 @@ numeric. `366` in particular is not used, so `_chanops` is seeded incrementally 
 Stated plainly rather than described as working. See
 [known-issues.md](known-issues.md) for the full findings list.
 
-- **Multiline `CAP LS 302` is mishandled** (section 4). The bot requests 302 and then
-  cannot parse the continuation form; capability negotiation can terminate mid-list
-  and lose SASL. Only single-line capability replies behave correctly.
 - **`CAP ACK` replaces rather than unions `_caps`** (section 4), so `_caps` is not
   reliable session state and a second ACK can emit a stray `CAP END`.
 - **NAMES-derived and MODE-derived chanop state can diverge** (section 10) because
   the ISUPPORT `PREFIX` symbol map is parsed and then discarded.
 - **The 005 branch does not return `True`** (section 8), the one break in the
   matched-means-consumed convention.
-- **No test coverage** for `_handle_cap()`, the shadow-ban filter, the
+- **No test coverage** for the shadow-ban filter, the
   keepalive/pong-timeout path, or the reconnect loop; no end-to-end test drives a
   line from `_process()` into a dispatched handler. Existing protocol coverage is
   real but partial: `_backoff`, `_redact_inbound`, `_split_msg`,

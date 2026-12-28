@@ -85,10 +85,10 @@ do not support is recorded anywhere in the repo, so none is made here.
 maintenance and pins the bot's IRCv3 support to the library's release cadence.
 Forking one carries the maintenance burden without the upgrade path.
 
-**Tradeoffs.** Every new capability is hand-implemented. The cost is already
-visible: `IRCBot._handle_cap()` mishandles the multiline `CAP LS 302` reply the bot
-itself requests, a defect a maintained library would likely not have (see
-[internals/internets](internals/internets.md#findings)).
+**Tradeoffs.** Every new capability is hand-implemented. The cost has
+been visible: `IRCBot._handle_cap()` mishandled the multiline `CAP LS 302` reply the
+bot itself requests until it was fixed, a defect a maintained library would likely
+not have had.
 
 **Constraints.** Every wire-facing parser must stay **total**: it returns a value
 for any `str`, never raises, and has no error branch. The read loop's resilience

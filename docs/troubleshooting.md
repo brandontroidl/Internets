@@ -133,7 +133,8 @@ independently - see [SASL failure](#sasl-failure) and
 1. Wrong `nickserv_password`, or the account does not match the nick.
 2. The server does not offer the `sasl` capability.
 3. The link is not TLS, so the credential send was refused before it happened.
-4. The server sends a multiline `CAP LS 302` reply - see the defect note below.
+4. The bot predates the multiline `CAP LS 302` fix (see the CHANGELOG) and the
+   server sends its capability list over several lines. Update the bot.
 
 **Diagnostic procedure.**
 
@@ -163,18 +164,6 @@ import-time constant and a `.rehash` will not refresh it. SASL failure is not fa
 itself: the bot completes CAP END and falls back to NickServ IDENTIFY after the MOTD,
 so a working `nickserv_password` still identifies the bot. It is only the combination
 of permanent SASL failure and no NickServ fallback that aborts the reconnect loop.
-
-:::{warning}
-**Known defect (multiline CAP LS).** The bot requests `CAP LS 302` but mishandles the
-multiline reply. On a continuation line the `*` marker is parsed as a capability
-token, the first real capability keeps a leading colon and can never match the desired
-set, and each line is answered independently - so a `CAP REQ`, or a premature
-`CAP END`, can fire before the server has finished listing. Servers whose capability
-list fits one line behave correctly. If SASL is offered but never negotiated on a
-particular network, this is the first thing to suspect. Recorded in
-[internals/internets.md](internals/internets.md#findings) and the reconstruction
-findings ledger.
-:::
 
 (nickserv-auth-failure)=
 ## NickServ authentication failure

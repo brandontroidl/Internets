@@ -104,6 +104,10 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- **SASL could be skipped on servers that send their capability list over several
+  lines.** `CAP LS 302` replies were answered line by line, so the bot could send
+  `CAP END` before `sasl` was offered or acknowledged. It now waits for the whole
+  list.
 - **Core commands were invisible to `.help <cmd>` and `.help all`.**
   `.help load` / `.help rehash` / even `.help modules` replied "no command
   loaded" because the per-command lookup only searched module command tables,

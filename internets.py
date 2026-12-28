@@ -257,6 +257,7 @@ class IRCBot(AdminCommandsMixin):
         self._sasl_in_progress = False
         self._cap_busy = False
         self._caps: set[str] = set()
+        self._cap_offered: set[str] = set()   # CAP LS lines received so far
         self._services_nick = cfg["bot"].get("services_nick", "ChanServ").strip()
         self._chanmode_types: dict[str, str] = dict(_DEFAULT_CHANMODE_TYPES)
         self._prefix_modes: set[str] = set(_DEFAULT_PREFIX_MODES)
@@ -859,6 +860,7 @@ class IRCBot(AdminCommandsMixin):
         self._nick = NICKNAME
         self._cap_busy = self._sasl_in_progress = self._ns_identified = False
         self._caps = set()
+        self._cap_offered = set()
         # Reset the keepalive liveness clock for the fresh connection.
         self._last_pong = time.monotonic()
         with self._chanops_lock:
@@ -994,7 +996,14 @@ class IRCBot(AdminCommandsMixin):
         if m:
             sub, params = m.group(1).upper(), (m.group(2) or "").strip()
             if sub == "LS":
-                wanted = DESIRED_CAPS & {c.split("=", 1)[0] for c in params.split()}
+                # A 302 reply may span lines; all but the last carry a lone "*".
+                # Answering early sends CAP END before sasl has been offered.
+                more = params.startswith("* ")
+                caps = params[1:].strip().removeprefix(":") if more else params
+                self._cap_offered |= {c.split("=", 1)[0] for c in caps.split()}
+                if more: return True
+                wanted = DESIRED_CAPS & self._cap_offered
+                self._cap_offered = set()
                 if wanted: self.send(f"CAP REQ :{' '.join(sorted(wanted))}", priority=0)
                 else: self.send("CAP END", priority=0); self._cap_busy = False
             elif sub in ("ACK", "NAK"):
