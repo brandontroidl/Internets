@@ -43,8 +43,11 @@ def _fetch_sync(ua: str) -> str:
     if not now or "iss_position" not in now:
         return "ISS tracker unavailable"
     pos = now["iss_position"]
-    lat = float(pos.get("latitude", 0))
-    lon = float(pos.get("longitude", 0))
+    try:
+        lat = float(pos["latitude"])
+        lon = float(pos["longitude"])
+    except (KeyError, TypeError, ValueError):
+        return "ISS tracker unavailable"
 
     people = _get_json(_PEOPLE, ua)
     crew_iss: list[str] = []

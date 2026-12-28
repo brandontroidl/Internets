@@ -33,7 +33,7 @@ class _TwitchAPI:
         import json  # noqa: PLC0415
         with requests.post(
             "https://id.twitch.tv/oauth2/token",
-            params={
+            data={   # a body, not the URL: URLs end up in error text and logs
                 "client_id": self._cid,
                 "client_secret": self._secret,
                 "grant_type": "client_credentials",
@@ -147,7 +147,8 @@ def _dispatch_sync(api: _TwitchAPI, subcmd: str, arg: str) -> str:
                 f"\x02{strip_ctrl(info.get('broadcaster_name', arg), 60)}\x02 | "
                 f"\x02Game\x02 {strip_ctrl(info.get('game_name', 'N/A'), 80)} | "
                 f"\x02Title\x02 {strip_ctrl(info.get('title', 'N/A'), 160)} | "
-                f"\x02Views\x02 {_fmt_viewers(u.get('view_count', 0))} | "
+                + (f"\x02Views\x02 {_fmt_viewers(u['view_count'])} | "
+                   if u.get("view_count") else "") +
                 f"https://twitch.tv/{strip_ctrl(info.get('broadcaster_login', arg), 60)}"
             )
 
@@ -169,7 +170,7 @@ def _dispatch_sync(api: _TwitchAPI, subcmd: str, arg: str) -> str:
             return "usage: .tw [-s query] [-c channel] [-g game]"
 
     except Exception as e:
-        log.warning(f"Twitch lookup: {e}")
+        log.warning("Twitch lookup failed: %s", type(e).__name__)
         return "lookup failed"
 
 

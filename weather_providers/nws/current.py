@@ -4,11 +4,10 @@ https://api.weather.gov/
 Free, no API key.  US locations only.  Requires User-Agent header.
 """
 from __future__ import annotations
-from ._scope import OutOfCoverage, nws_json as get_json
-from ..base import WeatherResult
+from ._scope import HEADERS as _HEADERS, OutOfCoverage, nws_json as get_json
+from ..base import WeatherResult, ms_to_kph
 from ._codes import deg_to_card
 
-_HEADERS = {"User-Agent": "(Internets IRC Bot, github.com/brandontroidl/Internets)", "Accept": "application/geo+json"}
 
 async def _get_station(lat: float, lon: float) -> str:
     """Get the nearest observation station URL from the NWS points API."""
@@ -31,6 +30,10 @@ async def fetch(lat: float, lon: float, location: str) -> WeatherResult:
         return v.get("value") if isinstance(v, dict) else v
     temp = _val("temperature")
     wind_speed = _val("windSpeed")
+    unit = str((p.get("windSpeed") or {}).get("unitCode") or "") if isinstance(p.get("windSpeed"), dict) else ""
+    if unit.endswith("m_s-1"):   # normally km_h-1
+        wind_speed = ms_to_kph(wind_speed)
+    pressure = _val("barometricPressure")
     # Apparent temperature from THIS observation, never borrowed from another
     # provider - feels-like is derived from the temperature beside it, so a
     # value computed against a different reading contradicts the line it sits
@@ -48,7 +51,7 @@ async def fetch(lat: float, lon: float, location: str) -> WeatherResult:
         humidity=_val("relativeHumidity"),
         wind_kph=wind_speed,
         wind_dir=deg_to_card(_val("windDirection")),
-        pressure_mb=(_val("barometricPressure") / 100) if _val("barometricPressure") else None,
+        pressure_mb=pressure / 100 if pressure is not None else None,
         visibility_m=_val("visibility"),
         dewpoint_c=_val("dewpoint"),
     )

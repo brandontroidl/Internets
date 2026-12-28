@@ -25,7 +25,6 @@ async def fetch(key: str, lat: float, lon: float, location: str) -> MarineResult
     return MarineResult(
         source="World Weather Online", location=location,
         wave_height_m=_float(now_data.get("sigHeight_m")),
-        wave_period_s=_float(now_data.get("swellPeriod_secs")),
         wave_direction=now_data.get("winddir16Point", ""),
         swell_height_m=_float(now_data.get("swellHeight_m")),
         swell_period_s=_float(now_data.get("swellPeriod_secs")),

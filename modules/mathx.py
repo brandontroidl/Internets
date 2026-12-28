@@ -18,6 +18,7 @@ import random
 import re
 import statistics
 import sys
+import threading
 from .base import BotModule, help_row, strip_ctrl
 
 _MAX_INPUT = 200
@@ -432,18 +433,23 @@ def _fib(n: int) -> int:
     return fd(n)[0]
 
 
+_DIGITS_LOCK = threading.Lock()
+
+
 def _bignum_report(label: str, value: int) -> str:
     # Python caps int->str at sys.get_int_max_str_digits() (default 4300) as a
     # DoS guard, but .bignum results are intentionally huge (factorial(100000)
     # is ~456k digits), so str(value) raises ValueError across most of the
     # capped range.  Raise the limit just for this controlled conversion (the
     # input caps already bound the size to ~1M digits), then restore it.
-    prev = sys.get_int_max_str_digits()
-    try:
-        sys.set_int_max_str_digits(2_000_000)
-        s = str(value)
-    finally:
-        sys.set_int_max_str_digits(prev)
+    # The limit is process-wide, so two of these must not overlap.
+    with _DIGITS_LOCK:
+        prev = sys.get_int_max_str_digits()
+        try:
+            sys.set_int_max_str_digits(2_000_000)
+            s = str(value)
+        finally:
+            sys.set_int_max_str_digits(prev)
     if len(s) <= _BIG_DIGIT_THRESHOLD:
         return f"{label} = {_fmt_int(value)}"
     return (f"{label} = {len(s)} digits :: starts {s[:20]} ... ends {s[-20:]}")

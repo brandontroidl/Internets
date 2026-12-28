@@ -60,3 +60,10 @@ def test_nothing_wanted_ends_negotiation_once(cap):
 def test_list_does_not_leak_into_the_next_one(cap):
     cap(":s CAP * LS :sasl")
     assert cap(":s CAP * LS :multi-prefix") == ["CAP REQ :multi-prefix"]
+
+
+def test_new_capability_after_login_does_not_restart_negotiation(cap):
+    cap(":s CAP * LS :multi-prefix", ":s CAP n ACK :multi-prefix")   # no sasl: ends
+    assert not cap.bot._cap_busy
+    assert cap(":s CAP n NEW :away-notify", ":s CAP n ACK :away-notify") == ["CAP REQ :away-notify"]
+    assert cap.bot._caps == {"multi-prefix", "away-notify"}

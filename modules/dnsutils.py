@@ -88,7 +88,7 @@ def _dns_sync(host: str, rrtype: str, ua: str) -> str:
     if not _HOST_RE.match(host):
         return "invalid host"
     if rrtype not in _TYPES:
-        return f"unknown type '{strip_ctrl(rrtype, 16)}' - try A/AAAA/MX/TXT/NS/CNAME"
+        return f"unknown type '{strip_ctrl(rrtype, 16)}' - try A/AAAA/MX/TXT/NS/CNAME/SOA/PTR/SRV/CAA"
     try:
         data = _doh(host, rrtype, ua)
         status = data.get("Status") if isinstance(data, dict) else None

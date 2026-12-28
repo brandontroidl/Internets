@@ -7,6 +7,7 @@ import logging
 import threading
 import time
 from collections import OrderedDict
+from contextvars import ContextVar
 from typing import Optional
 
 import requests
@@ -67,8 +68,9 @@ def _cache_get(key: tuple[str, str, str]) -> tuple[bool, Optional[tuple[float, f
         return (True, value)
 
 
-def _cache_put(key: tuple[str, str, str], value: Optional[tuple[float, float, str, str]]) -> None:
-    now = time.time()
+def _cache_put(key: tuple[str, str, str], value: Optional[tuple[float, float, str, str]],
+               ttl: float = _GEOCODE_CACHE_TTL) -> None:
+    now = time.time() - (_GEOCODE_CACHE_TTL - ttl)   # expiry is measured from this
     with _geocode_cache_lock:
         if key in _geocode_cache:
             _geocode_cache.move_to_end(key)
@@ -629,6 +631,21 @@ def _get(url: str, *, params: dict | None = None,
                         timeout=timeout, stream=True)
 
 
+# Set when a lookup failed to reach the service, which says nothing about
+# whether the place exists.  Per call: geocode() resets it.
+_unreachable: ContextVar[bool] = ContextVar("geocode_unreachable", default=False)
+_RETRY_AFTER = 60.0
+
+
+def _fetch(url: str, *, params: dict, headers: dict) -> object:
+    """GET and parse JSON, all of it blocking: run via ``asyncio.to_thread``."""
+    with _get(url, params=params, headers=headers) as r:
+        data = _read_json_capped(r)
+    if data is None:
+        raise ValueError("unreadable response")
+    return data
+
+
 def _read_json_capped(r: requests.Response) -> object | None:
     """Read up to _MAX_BODY_BYTES from *r* and parse as JSON.
 
@@ -669,12 +686,11 @@ async def _nominatim_postal(code: str, cc: str | None,
     if cc:
         params["countrycodes"] = cc
     try:
-        with await asyncio.to_thread(
-            _get, "https://nominatim.openstreetmap.org/search",
-            params=params, headers=hdrs,
-        ) as r:
-            hits = _read_json_capped(r)
+        hits = await asyncio.to_thread(
+            _fetch, "https://nominatim.openstreetmap.org/search",
+            params=params, headers=hdrs)
     except Exception as e:
+        _unreachable.set(True)
         log.warning(f"Nominatim postal '{code}' ({cc or 'global'}): {e}")
         return None
     if not (isinstance(hits, list) and hits and isinstance(hits[0], dict)):
@@ -708,6 +724,7 @@ async def _zippo(cc: str, code: str,
         data = await asyncio.to_thread(
             fetch_json, url, ua=user_agent, allow_404=True, max_bytes=_MAX_BODY_BYTES)
     except Exception as e:
+        _unreachable.set(True)
         log.warning(f"Zippopotam {cc}/{code}: {e}")
         return None
     return _zippo_parse(data) if data is not None else None
@@ -780,12 +797,11 @@ async def _search_place(candidate: str, hdrs: dict[str, str], *,
             params["countrycodes"] = cc
 
     try:
-        with await asyncio.to_thread(
-            _get, "https://nominatim.openstreetmap.org/search",
-            params=params, headers=hdrs,
-        ) as r:
-            hits = _read_json_capped(r)
+        hits = await asyncio.to_thread(
+            _fetch, "https://nominatim.openstreetmap.org/search",
+            params=params, headers=hdrs)
     except Exception as e:
+        _unreachable.set(True)
         log.warning(f"Geocode '{candidate}': {e}")
         return (None, 0.0, True)
 
@@ -888,6 +904,7 @@ async def geocode(query: str, user_agent: str, *,
     found, cached = _cache_get(cache_key)
     if found:
         return cached
+    _unreachable.set(False)
 
     def _store(result):
         """Cache *result* (including ``None`` negatives) and return it.
@@ -896,7 +913,10 @@ async def geocode(query: str, user_agent: str, *,
         keep hammering Nominatim - TTL covers the case where the
         upstream eventually starts returning useful data again.
         """
-        _cache_put(cache_key, result)
+        if result is None and _unreachable.get():
+            _cache_put(cache_key, None, _RETRY_AFTER)   # an outage, not an answer
+        else:
+            _cache_put(cache_key, result)
         return result
 
     # ---- Coordinate passthrough ------------------------------------------
@@ -908,21 +928,19 @@ async def geocode(query: str, user_agent: str, *,
     if coords is not None:
         lat, lon = coords
         try:
-            with await asyncio.to_thread(
-                _get, "https://nominatim.openstreetmap.org/reverse",
+            d = await asyncio.to_thread(
+                _fetch, "https://nominatim.openstreetmap.org/reverse",
                 params={"lat": lat, "lon": lon, "format": "json", "addressdetails": 1},
-                headers=hdrs,
-            ) as r:
-                d = _read_json_capped(r)
-                if not isinstance(d, dict):
-                    return _store((lat, lon, f"{lat:.4f},{lon:.4f}", ""))
-                addr = d.get("address", {})
-                if not isinstance(addr, dict):
-                    addr = {}
-                name, cc = _format_name(addr, f"{lat:.4f},{lon:.4f}")
-                return _store((lat, lon, name, cc))
+                headers=hdrs)
+            addr = d.get("address") if isinstance(d, dict) else None
+            name, cc = _format_name(addr if isinstance(addr, dict) else {},
+                                    f"{lat:.4f},{lon:.4f}")
+            return _store((lat, lon, name, cc))
         except Exception:
-            return _store((lat, lon, f"{lat:.4f},{lon:.4f}", ""))
+            # The point is good without its name; ask for the name again soon.
+            fallback = (lat, lon, f"{lat:.4f},{lon:.4f}", "")
+            _cache_put(cache_key, fallback, _RETRY_AFTER)
+            return fallback
 
     # ---- Postal-code resolution (structured, country-aware) --------------
     # Classify the input; if it's a postal code, resolve it with structured

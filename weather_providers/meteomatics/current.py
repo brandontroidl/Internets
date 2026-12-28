@@ -14,4 +14,4 @@ async def fetch(headers, lat, lon, location):
         param = item.get("parameter","")
         coords = item.get("coordinates",[{}])
         if coords and coords[0].get("dates"): vals[param] = coords[0]["dates"][0].get("value")
-    return WeatherResult(source="Meteomatics", temperature=vals.get("t_2m:C"), description="Current", location=location, humidity=vals.get("relative_humidity_2m:p"), wind_kph=vals.get("wind_speed_10m:kmh"), wind_dir=deg_to_card(vals.get("wind_dir_10m:d")), pressure_mb=vals.get("msl_pressure:hPa"), dewpoint_c=vals.get("dew_point_2m:C"))
+    return WeatherResult(source="Meteomatics", temperature=vals.get("t_2m:C"), description="", location=location, humidity=vals.get("relative_humidity_2m:p"), wind_kph=vals.get("wind_speed_10m:kmh"), wind_dir=deg_to_card(vals.get("wind_dir_10m:d")), pressure_mb=vals.get("msl_pressure:hPa"), dewpoint_c=vals.get("dew_point_2m:C"))

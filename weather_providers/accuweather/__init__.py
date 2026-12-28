@@ -16,7 +16,7 @@ from ..base import (
     HourlyResult, HourlyEntry,
     AlertsResult, AlertEntry,
 )
-from .._http import get_json
+from .._http import get_json, NoData
 from . import current, forecast, hourly, alerts
 
 log = logging.getLogger("internets.weather.accuweather")
@@ -38,6 +38,8 @@ async def _get_location_key(key: str, lat: float, lon: float) -> str:
         params={"apikey": key, "q": f"{lat},{lon}"},
     )
     loc_key = data.get("Key", "")
+    if not loc_key:
+        raise NoData("AccuWeather: no location key for this point", provider_hint="accuweather")
     if loc_key:
         _LOC_CACHE[cache_key] = loc_key
         _LOC_CACHE.move_to_end(cache_key)

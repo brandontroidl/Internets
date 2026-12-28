@@ -169,6 +169,8 @@ def _format_aqi(r: object) -> str:
         parts.append(f"O₃ {r.o3:.1f}µg/m³")
     if r.no2 is not None:
         parts.append(f"NO₂ {r.no2:.1f}µg/m³")
+    if r.so2 is not None:
+        parts.append(f"SO₂ {r.so2:.1f}µg/m³")
     if r.co is not None:
         parts.append(f"CO {r.co:.1f}µg/m³")
     parts.append(f"[{source}]")
@@ -564,7 +566,9 @@ class WeatherModule(BotModule):
 
     def _resolve(self, nick: str, arg: str | None) -> tuple[str | None, str | None]:
         if arg:
-            m = re.match(r"^-n\s+(\S+)$", arg.strip(), re.IGNORECASE)
+            m = re.match(r"^-n(?:\s+(\S+))?(\s+\S.*)?$", arg.strip(), re.IGNORECASE)
+            if m and (not m.group(1) or m.group(2)):
+                return None, f"{nick}: -n takes one nick and nothing else"
             if m:
                 target = m.group(1)
                 # Privacy: refuse cross-user lookups for opted-out nicks.

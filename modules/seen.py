@@ -345,7 +345,7 @@ class SeenModule(BotModule):
         if self.bot.rate_limited(nick):
             self.bot.notice(nick, f"{nick}: slow down - try again in a few seconds")
             return
-        target = (arg or "").strip().split()[0] if arg and arg.strip() else ""
+        target = strip_ctrl(arg or "", 60).strip().split(" ")[0]
         if not target:
             p = self.bot.cfg["bot"]["command_prefix"] if "bot" in self.bot.cfg else "."
             self.bot.privmsg(reply_to, f"{nick}: {p}seen <nick>")

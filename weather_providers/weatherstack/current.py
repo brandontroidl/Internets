@@ -18,7 +18,7 @@ def _check_envelope(data, provider_hint="api.weatherstack.com"):
         info = err.get("info") or err.get("type") or "weatherstack error"
         raise HTTPError(
             f"Weatherstack API error code={code}: {info}",
-            status=None,
+            status=401 if code in (101, 102) else None,   # missing/invalid key, inactive account
             provider_hint=provider_hint,
             is_rate_limit=(code in (104, 105)),  # usage_limit_reached / function_access_restricted
         )

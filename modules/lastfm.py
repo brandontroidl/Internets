@@ -42,13 +42,17 @@ def _lookup_sync(username: str, key: str, ua: str) -> str:
         user = data["user"]
 
         # Get recent tracks
-        recent = fetch_json(
-            base,
-            params={"method": "user.getrecenttracks", "user": username,
-                    "limit": "1", "api_key": key, "format": "json"},
-            ua=ua,
-            timeout=10,
-        )
+        try:
+            recent = fetch_json(
+                base,
+                params={"method": "user.getrecenttracks", "user": username,
+                        "limit": "1", "api_key": key, "format": "json"},
+                ua=ua,
+                timeout=10,
+            )
+        except Exception as e:   # the profile is still worth showing
+            log.warning("Last.fm recent tracks failed: %s", type(e).__name__)
+            recent = {}
 
         # Build user info string
         parts: list[str] = []

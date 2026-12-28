@@ -62,7 +62,14 @@ def _tcp(host: str, port_s: str) -> str:
 
 
 def _ssl_cert(arg: str) -> str:
-    host, _, p = arg.strip().partition(":")
+    arg = arg.strip()
+    if arg.startswith("["):                     # [2001:db8::1]:443
+        host, _, p = arg[1:].partition("]")
+        p = p.lstrip(":")
+    elif arg.count(":") > 1:                    # a bare IPv6 address
+        host, p = arg, ""
+    else:
+        host, _, p = arg.partition(":")
     port = int(p) if p.isdigit() and 1 <= int(p) <= 65535 else 443
     try:
         infos = resolve_public(host, port)

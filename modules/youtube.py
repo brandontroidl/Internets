@@ -60,7 +60,8 @@ def _search_sync(query: str, key: str, ua: str) -> str:
         duration = _fmt_duration(v.get("contentDetails", {}).get("duration", ""))
         stats = v.get("statistics", {})
         views = _fmt_thousand(int(stats.get("viewCount", 0)))
-        likes = _fmt_thousand(int(stats.get("likeCount", 0)))
+        # Absent when the uploader hides it, which is not zero.
+        likes = _fmt_thousand(int(stats["likeCount"])) if "likeCount" in stats else "?"
 
         return (
             f"\x02YouTube\x02 {title} | "

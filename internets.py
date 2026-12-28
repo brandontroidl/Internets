@@ -1093,10 +1093,15 @@ class IRCBot(AdminCommandsMixin):
                 if wanted: self.send(f"CAP REQ :{' '.join(sorted(wanted))}", priority=0)
                 else: self.send("CAP END", priority=0); self._cap_busy = False
             elif sub in ("ACK", "NAK"):
+                acked = set(params.split()) if sub == "ACK" else set()
                 if sub == "ACK":
-                    self._caps = set(params.split()); log.info(f"Caps ACK: {self._caps}")
+                    self._caps = ({c for c in self._caps | acked if not c.startswith("-")}
+                                  - {c[1:] for c in acked if c.startswith("-")})
+                    log.info(f"Caps ACK: {acked}")
                 else: log.info(f"Caps NAK: {params}")
-                if ("sasl" in self._caps and NS_PW
+                if not self._cap_busy:
+                    return True   # answer to a CAP NEW after login: nothing to end
+                if ("sasl" in acked and NS_PW
                         and not self._sasl_in_progress
                         and self._tls_or_refuse("sasl_password")):
                     self._sasl_in_progress = True
@@ -1166,6 +1171,7 @@ class IRCBot(AdminCommandsMixin):
                                 "value=%r - keeping current table", pm.group(1))
                 else:
                     self._prefix_modes, _ = parsed
+            return True
         m = self._RE_473.match(line)
         if m:
             log.info(f"Cannot join {m.group(1)} (invite-only) - asking {self._services_nick} for INVITE")

@@ -509,7 +509,7 @@ def _arxiv_fetch_xml(query: str, ua: str) -> str:
         else {"search_query": f"all:{q}", "max_results": "1"}
     )
     with requests.get(
-        "http://export.arxiv.org/api/query",
+        "https://export.arxiv.org/api/query",
         params=params,
         headers={"User-Agent": ua},
         timeout=10,

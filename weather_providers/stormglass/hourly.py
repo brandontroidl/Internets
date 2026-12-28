@@ -2,7 +2,7 @@
 from __future__ import annotations
 from datetime import datetime, timezone
 from .._http import get_json
-from ..base import HourlyResult, HourlyEntry
+from ..base import HourlyResult, HourlyEntry, clock_label
 from ._codes import deg_to_card, ms_to_kph, _sg_val
 
 _B = "https://api.stormglass.io/v2"
@@ -22,9 +22,9 @@ async def fetch(headers, lat, lon, location, hours=12):
                 dt = dt.replace(tzinfo=timezone.utc)
             if dt < now:
                 continue
-            tm = dt.strftime("%I %p").lstrip("0")
-        except Exception:
-            tm = ts
+            tm = clock_label(dt)
+        except ValueError:
+            continue   # cannot tell whether it is in the past
         if len(entries) >= hours:
             break
         entries.append(HourlyEntry(

@@ -418,6 +418,14 @@ class Store:
                 if old_key in ch:
                     entry = ch.pop(old_key)
                     entry.update({"nick": new, "hostmask": hostmask, "last_seen": now})
+                    # The new nick may have a record of its own; keep what must
+                    # not be lost, above all an opt-out.
+                    prev = ch.get(new_key)
+                    if prev is not None:
+                        if prev.get("opted_out"):
+                            entry["opted_out"] = True
+                        entry["first_seen"] = min(
+                            prev.get("first_seen") or now, entry.get("first_seen") or now)
                     ch[new_key] = entry
                     self._dirty_users = True
 

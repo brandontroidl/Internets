@@ -39,6 +39,7 @@ import configparser
 import getpass
 import logging
 import os
+import re
 import stat
 import sys
 from pathlib import Path
@@ -186,6 +187,12 @@ def perms_ok(path: Path = SECRETS_FILE) -> tuple[bool, str]:
 
 # ── Public API ───────────────────────────────────────────────────────
 
+def _env_value(name: str) -> str:
+    """The secret's environment value, or "" if unset, blank or a placeholder."""
+    val = os.environ.get(ENV_PREFIX + name.upper(), "").strip()
+    return "" if val.lower() in _PLACEHOLDERS else val
+
+
 def get(name: str, default: str = "") -> str:
     """Return the secret value, or ``default`` if not stored anywhere.
 
@@ -233,6 +240,8 @@ def set_value(name: str, value: str) -> str:
     config.ini.  Secret values are single-token credentials - a newline
     is always a mistake or an injection attempt.
     """
+    if not re.fullmatch(r"[A-Za-z0-9_]+", name):
+        raise ValueError("secret name may only contain letters, digits and _")
     if "\n" in value or "\r" in value:
         raise ValueError("secret value must not contain a newline")
     _write_file_secret(name, value)
@@ -281,7 +290,7 @@ def list_stored() -> dict[str, str]:
         except configparser.Error:
             parser = None
     for name in KNOWN_SECRETS:
-        if os.environ.get(ENV_PREFIX + name.upper()):
+        if _env_value(name):
             out[name] = "env"
             continue
         if parser is not None and parser.has_option("secrets", name):
@@ -333,7 +342,7 @@ def _find_secrets_section(lines: list[str]) -> tuple[int | None, int]:
     """
     header_idx: int | None = None
     for i, line in enumerate(lines):
-        if line.strip() == "[secrets]":
+        if re.fullmatch(r"\[secrets\]\s*(?:[;#].*)?", line.strip()):
             header_idx = i
             break
     if header_idx is None:
@@ -443,7 +452,8 @@ def _scrub_config_ini(cfg_path: Path, names: list[str]) -> None:
     immediately undo the migration when source and destination are the
     same file (the new default, since config.ini is now SECRETS_FILE).
     """
-    target_keys = {CONFIG_LOCATIONS[n][1] for n in names if n in CONFIG_LOCATIONS}
+    # Section and key together: several modules call their key "api_key".
+    targets = {CONFIG_LOCATIONS[n] for n in names if n in CONFIG_LOCATIONS}
     text = cfg_path.read_text(encoding="utf-8")
     out_lines: list[str] = []
     current_section: str | None = None
@@ -460,7 +470,7 @@ def _scrub_config_ini(cfg_path: Path, names: list[str]) -> None:
                 and not stripped.startswith((";", "#"))
                 and "=" in stripped):
             key = stripped.split("=", 1)[0].strip().lower()
-            if key in target_keys:
+            if (current_section, key) in targets:
                 indent = line[:len(line) - len(stripped)]
                 out_lines.append(f"{indent}{key} =\n")
                 continue
@@ -568,7 +578,7 @@ def _cmd_get(args: argparse.Namespace) -> int:
         print(f"(no value for {args.name!r})", file=sys.stderr)
         return 1
     # Report which backend the value came from.
-    if os.environ.get(ENV_PREFIX + args.name.upper()):
+    if _env_value(args.name):
         backend = "env"
     else:
         backend = "file"

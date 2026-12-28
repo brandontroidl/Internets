@@ -24,7 +24,7 @@ async def fetch(headers, lat, lon, location):
     return WeatherResult(
         source="Stormglass",
         temperature=_sg_val(c, "airTemperature"),
-        description="Current",
+        description="",
         location=location,
         humidity=_sg_val(c, "humidity"),
         wind_kph=ms_to_kph(_sg_val(c, "windSpeed")),

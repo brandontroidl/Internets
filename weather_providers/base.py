@@ -89,7 +89,7 @@ def _missing(v: object) -> bool:
 def _magnus_dewpoint(temp_c: float, humidity: float) -> float:
     """Magnus formula dewpoint (Alduchov & Eskridge 1996 coefficients)."""
     a, b = 17.625, 243.04
-    alpha = (a * temp_c) / (b + temp_c) + log(humidity / 100.0)
+    alpha = (a * temp_c) / (b + temp_c) + log(max(humidity, 1.0) / 100.0)
     return (b * alpha) / (a - alpha)
 
 
@@ -523,6 +523,14 @@ class TideResult:
     def is_empty(self) -> bool:
         """True if there is nothing to show (the dispatcher tries the next)."""
         return not self.next_high_time and not self.next_low_time
+
+
+def to_int(v: object) -> int | None:
+    """``int(v)`` for an upstream number, or None if it is not one."""
+    try:
+        return int(float(v))  # type: ignore[arg-type]
+    except (TypeError, ValueError, OverflowError):
+        return None
 
 
 # ── Local time ───────────────────────────────────────────────────────

@@ -179,9 +179,11 @@ def _b32(arg: str) -> str:
             # ValueError, so catching it in the b32decode try would wrongly
             # fall through to re-encoding valid-but-binary base32.
             try:
-                return raw.decode("utf-8")
+                text = raw.decode("utf-8")
             except UnicodeDecodeError:
                 return "decoded base32 is binary or invalid utf-8"
+            # All control bytes would be sanitized into an empty reply.
+            return text if strip_ctrl(text) else "decoded base32 has no printable text"
     encoded = base64.b32encode(s.encode("utf-8")).decode("ascii")
     return encoded
 
@@ -459,7 +461,7 @@ class EncodeModule(BotModule):
     async def cmd_unicode(self, nick: str, reply_to: str, arg: str | None) -> None:
         if not self._gate(nick):
             return
-        if not arg or arg.strip() == "!":
+        if not arg or not arg.strip():
             p = self.bot.cfg["bot"]["command_prefix"]
             self.bot.privmsg(reply_to, f"{nick}: {p}unicode <char|U+XXXX|name>")
             return

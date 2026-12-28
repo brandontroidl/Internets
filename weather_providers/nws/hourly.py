@@ -1,10 +1,9 @@
 """NWS - hourly forecast."""
 from __future__ import annotations
 from datetime import datetime
-from ._scope import OutOfCoverage, nws_json as get_json
+from ._scope import HEADERS as _HEADERS, OutOfCoverage, nws_json as get_json
 from ..base import HourlyResult, HourlyEntry
 
-_HEADERS = {"User-Agent": "(Internets IRC Bot)", "Accept": "application/geo+json"}
 
 async def fetch(lat: float, lon: float, location: str, hours: int = 12) -> HourlyResult:
     pts = await get_json(f"https://api.weather.gov/points/{lat:.4f},{lon:.4f}", headers=_HEADERS)

@@ -10,6 +10,12 @@ async def fetch(key, lat, lon, location):
     url = _BASE.format(lat=lat, lon=lon)
     data = await get_json(url, params={"token": key})
     # WAQI wraps everything in {"status": "ok"/"error", "data": {...}}.
+    if isinstance(data, dict) and data.get("status") != "ok":
+        why = str(data.get("data") or "").lower()   # e.g. "Invalid key"
+        if "key" in why:
+            raise HTTPError("WAQI: token rejected", status=401, provider_hint="waqi")
+        if "quota" in why:
+            raise HTTPError("WAQI: over quota", provider_hint="waqi", is_rate_limit=True)
     if not isinstance(data, dict) or data.get("status") != "ok":
         raise NoData("WAQI: no AQI coverage for this location",
                         status=None, provider_hint="waqi")

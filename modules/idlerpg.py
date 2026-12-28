@@ -48,7 +48,7 @@ def _lookup_sync(player: str, base_url: str, ua: str) -> str:
         if not name:
             return f"player '{strip_ctrl(player)}' not found (\x02note:\x02 names are case sensitive)"
 
-        level = root.findtext("level", "0")
+        level = strip_ctrl(root.findtext("level", "0"), 10)
         classe = strip_ctrl(root.findtext("class", "?"))
         ttl = int(root.findtext("ttl", "0"))
         idled = int(root.findtext("totalidled", "0"))

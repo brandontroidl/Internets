@@ -84,10 +84,13 @@ def _get_json(url: str, params: dict[str, str], ua: str) -> Any | None:
 
 
 def _resolve_coin_id(query: str, ua: str) -> str | None:
-    """Return CoinGecko coin id for the user's input, or None if no match."""
+    """Return CoinGecko coin id for the user's input, or None if no match.
+
+    Raises LookupError if the API could not be asked.
+    """
     d = _get_json(_SEARCH_URL, {"query": query}, ua)
     if not isinstance(d, dict):
-        return None
+        raise LookupError("CoinGecko did not answer")
     coins = d.get("coins") or []
     if not coins:
         return None
@@ -110,7 +113,10 @@ def _fetch_sync(query: str, cache: dict[str, str], ua: str) -> str:
     key = q.lower()
     coin_id = cache.get(key)
     if not coin_id:
-        coin_id = _resolve_coin_id(q, ua)
+        try:
+            coin_id = _resolve_coin_id(q, ua)
+        except LookupError:
+            return "CoinGecko unavailable"
         if not coin_id:
             return _strip_ctrl(f"no coin matched '{q}'")
         if len(cache) >= _CACHE_MAX:

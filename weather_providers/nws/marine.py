@@ -4,9 +4,8 @@ Uses the NWS marine forecast zones API for wave/wind data.
 Only works for US coastal locations.
 """
 from __future__ import annotations
-from ._scope import OutOfCoverage, nws_json as get_json
+from ._scope import HEADERS as _HEADERS, OutOfCoverage, nws_json as get_json
 
-_HEADERS = {"User-Agent": "(Internets IRC Bot)", "Accept": "application/geo+json"}
 
 async def fetch(lat: float, lon: float, location: str) -> None:
     # NWS doesn't have a structured marine current-conditions API like Open-Meteo.

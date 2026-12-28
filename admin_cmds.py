@@ -587,6 +587,7 @@ class AdminCommandsMixin:
                 self.preply(nick, reply_to,
                     "Bad password_hash format - run hashpw.py.")
                 log.error(f"Rehash: invalid hash prefix (len={len(prefix)})")
+                self._audit(nick, "rehash", "bad password_hash format")
                 return
             self.preply(nick, reply_to, f"Config reloaded - {prefix} hash active.")
         with self._auth_lock:

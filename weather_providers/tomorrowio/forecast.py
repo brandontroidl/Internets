@@ -13,8 +13,8 @@ async def fetch(key, lat, lon, location, days=4):
         v = e.get("values",{})
         try: dn = datetime.fromisoformat(e.get("time","").replace("Z","+00:00")).strftime("%A")
         except Exception: dn = e.get("time","")[:10]
-        wc = v.get("weatherCodeMax") or v.get("weatherCode")
+        wc = v.get("weatherCodeMax", v.get("weatherCode"))
         fc.append(ForecastDay(day_name=dn, high_c=v.get("temperatureMax"), low_c=v.get("temperatureMin"), description=CODES.get(wc,"N/A") if wc is not None else "N/A"))
     cv = tl[0].get("values",{}) if tl else {}
     cc = cv.get("weatherCodeMax")
-    return WeatherResult(source="Tomorrow.io", temperature=cv.get("temperatureAvg"), description=CODES.get(cc,"N/A") if cc else "N/A", location=location, forecast=fc)
+    return WeatherResult(source="Tomorrow.io", temperature=cv.get("temperatureAvg"), description=CODES.get(cc,"N/A") if cc is not None else "N/A", location=location, forecast=fc)

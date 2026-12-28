@@ -15,6 +15,7 @@ async def fetch(key: str, lat: float, lon: float, location: str) -> WeatherResul
         "fx": "no", "cc": "yes", "mca": "no", "fx24": "no",
     })
     c = data.get("data", {}).get("current_condition", [{}])[0]
+    vis = _float(c.get("visibility"))
     desc = c.get("weatherDesc", [{}])
     desc_text = desc[0].get("value", "Unknown") if desc else "Unknown"
     return WeatherResult(
@@ -25,6 +26,6 @@ async def fetch(key: str, lat: float, lon: float, location: str) -> WeatherResul
         wind_kph=_float(c.get("windspeedKmph")),
         wind_dir=c.get("winddir16Point", ""),
         pressure_mb=_float(c.get("pressure")),
-        visibility_m=(_float(c.get("visibility")) * 1000) if c.get("visibility") else None,
+        visibility_m=vis * 1000 if vis is not None else None,
         dewpoint_c=_float(c.get("DewPointC")),
     )

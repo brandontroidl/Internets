@@ -13,6 +13,7 @@ omitted every alert collapsed to "Unknown" everywhere.  Use the
 appropriate field per slot, and fall back across documented aliases.
 """
 from __future__ import annotations
+from urllib.parse import urlsplit
 from .._http import get_json, HTTPError
 from ..base import AlertsResult, AlertEntry
 _SEV = {"extreme":"extreme","severe":"severe","moderate":"moderate","minor":"minor"}
@@ -30,7 +31,9 @@ def _pick(a: dict, *keys: str, default: str = "") -> str:
 async def _fetch_detail(url: str, headers: dict) -> str:
     """Optional per-alert detail-URL fetch.  Best-effort: returns ``""``
     on any failure rather than poisoning the whole alerts call."""
-    if not url:
+    # The headers carry our signed Apple token: never send it anywhere else.
+    host = (urlsplit(url or "").hostname or "").lower()
+    if not url or urlsplit(url).scheme != "https" or not host.endswith(".apple.com"):
         return ""
     try:
         data = await get_json(url, headers=headers)

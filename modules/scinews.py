@@ -290,7 +290,10 @@ def _parse_feed(raw: bytes) -> list[tuple[str, str, float]]:
                 title = c.text.strip()
             elif name == "link":
                 # Atom: <link href="...">; RSS: <link>text</link>
-                link = c.get("href") or (c.text.strip() if c.text else None)
+                # An Atom entry may also link its media, comments or itself.
+                if link and c.get("rel", "alternate") != "alternate":
+                    continue
+                link = c.get("href") or (c.text.strip() if c.text else None) or link
             elif name in ("pubdate", "published", "updated", "date") and c.text and not date:
                 date = c.text.strip()
         if title and link:
@@ -446,7 +449,8 @@ class ScinewsModule(BotModule):
                 if len(merged) >= _MAX_ITEMS:
                     break
 
-        self._cache[topic] = (now, merged)
+        if merged:   # an outage must not be served for the next two minutes
+            self._cache[topic] = (now, merged)
         return merged
 
     async def cmd_sci(self, nick: str, reply_to: str, arg: str | None) -> None:

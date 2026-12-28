@@ -29,7 +29,12 @@ def _slug(name: str) -> str:
     return s[:64]
 
 
+class _Unavailable(Exception):
+    """The API could not answer, which is not the same as "no such entry"."""
+
+
 def _get(url: str, ua: str) -> dict | None:
+    """Return the entry, or None if there is none by that name."""
     try:
         with requests.get(url, headers={"User-Agent": ua},
                          timeout=10, stream=True) as r:
@@ -38,10 +43,10 @@ def _get(url: str, ua: str) -> dict | None:
             r.raise_for_status()
             body = r.raw.read(_MAX_BODY_BYTES + 1, decode_content=True)
             if len(body) > _MAX_BODY_BYTES:
-                return None
+                raise _Unavailable("response too large")
             return json.loads(body.decode("utf-8", errors="replace"))
-    except (requests.RequestException, ValueError):
-        return None
+    except (requests.RequestException, ValueError) as e:
+        raise _Unavailable(type(e).__name__) from e
 
 
 def _fmt_spell(d: dict) -> str:
@@ -83,12 +88,16 @@ def _fetch_sync(query: str, ua: str) -> str:
     slug = _slug(query)
     if not slug:
         return "invalid query"
-    spell = _get(f"{_BASE}/spells/{slug}", ua)
-    if spell:
-        return _fmt_spell(spell)
-    monster = _get(f"{_BASE}/monsters/{slug}", ua)
-    if monster:
-        return _fmt_monster(monster)
+    try:
+        spell = _get(f"{_BASE}/spells/{slug}", ua)
+        if spell:
+            return _fmt_spell(spell)
+        monster = _get(f"{_BASE}/monsters/{slug}", ua)
+        if monster:
+            return _fmt_monster(monster)
+    except _Unavailable as e:
+        log.warning("dnd: %s", e)
+        return "D&D 5e API unavailable"
     return f"no D&D 5e SRD spell or monster matched '{_strip_ctrl(query, 32)}'"
 
 

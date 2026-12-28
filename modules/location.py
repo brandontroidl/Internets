@@ -41,6 +41,9 @@ class LocationModule(BotModule):
             p = self.bot.cfg["bot"]["command_prefix"]
             self.bot.privmsg(reply_to, f"{nick}: {p}regloc <zip or city name>")
             return
+        if self.bot.rate_limited(nick):
+            self.bot.notice(nick, f"{nick}: slow down - try again in a few seconds")
+            return
         geo = await geocode(arg, self._ua, default_country=self._default_country)
         if geo is None:
             self.bot.privmsg(reply_to, f"{nick}: location not found: '{strip_ctrl(arg)}'")

@@ -30,6 +30,12 @@ from __future__ import annotations
 
 from .._http import HTTPError, get_json
 
+# api.weather.gov asks every client to name itself with a contact.
+HEADERS = {
+    "User-Agent": "Internets IRC Bot (https://github.com/brandontroidl/Internets)",
+    "Accept": "application/geo+json",
+}
+
 # Statuses that mean "nothing here for this point", not "something broke".
 _NO_DATA_STATUSES = frozenset({400, 404})
 

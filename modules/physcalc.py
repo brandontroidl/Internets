@@ -88,7 +88,7 @@ def _fmt_time(seconds: float) -> str:
         return f"{_fmt(seconds / 3600.0)} hr"
     if seconds < 3.156e7 * 2:
         return f"{_fmt(seconds / 86400.0)} days"
-    return f"{_fmt(seconds / 3.155_815e7)} yr"
+    return f"{_fmt(seconds / 31_557_600)} yr"
 
 
 # ── .sr  special relativity ──────────────────────────────────────────────
@@ -194,7 +194,9 @@ def _ohm(arg: str) -> str:
         elif R is not None and P is not None:
             if R < 0 or P < 0:
                 return "R and P must be non-negative for this pair"
-            I = math.sqrt(P / R) if R else 0.0
+            if R == 0:
+                return "resistance cannot be 0"
+            I = math.sqrt(P / R)
             V = I * R
         else:
             return "give two of V,I,R,P"

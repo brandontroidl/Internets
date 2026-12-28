@@ -21,8 +21,8 @@ async def fetch(key, lat, lon, location, days=4):
         w = d.get("weather", {})
         fc.append(ForecastDay(
             day_name=day_name,
-            high_c=d.get("high_temp") or d.get("max_temp"),
-            low_c=d.get("low_temp") or d.get("min_temp"),
+            high_c=d["high_temp"] if d.get("high_temp") is not None else d.get("max_temp"),
+            low_c=d["low_temp"] if d.get("low_temp") is not None else d.get("min_temp"),
             description=w.get("description", "N/A"),
         ))
     return WeatherResult(

@@ -44,6 +44,8 @@ _DIGIT_NAMES: list[str] = sorted(
     key=len, reverse=True,
 )
 
+_RE_SCI = re.compile(r"(?<![\w.])(?:\d+\.?\d*|\.\d+)[eE][+-]?\d+(?![\w.])")
+
 _MAX_DEPTH = 50
 
 
@@ -109,6 +111,12 @@ def _calc(expr: str) -> str:
         tag = f"\ufdd0{i}\ufdd0"  # Unicode noncharacter - safe sentinel
         expr = expr.replace(name, tag)
         held[tag] = name
+    # 1e10 is a number, not 1*e*10.
+    def _hold(m: re.Match[str]) -> str:
+        tag = f"\ufdd1{chr(0xE000 + len(held))}\ufdd1"
+        held[tag] = m.group(0)
+        return tag
+    expr = _RE_SCI.sub(_hold, expr)
     for pattern, sub in _IMPLICIT_MUL:
         expr = pattern.sub(sub, expr)
     for tag, name in held.items():
