@@ -14,11 +14,12 @@ offers a default for the maintainer to confirm rather than inventing policy.
 
 `CHANGELOG.md` declares [Semantic Versioning](https://semver.org/spec/v2.0.0.html)
 and [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) in its header, and
-the practice matches: six releases, all `MAJOR.MINOR.PATCH`, no pre-release or
+the practice matches: seven releases, all `MAJOR.MINOR.PATCH`, no pre-release or
 build-metadata suffixes, no patch release yet.
 
 | Tag | Kind | CHANGELOG date (the release record) | Tag object created |
 |---|---|---|---|
+| `v6.1.0` | Minor | 2026-12-29 | when it is signed and pushed |
 | `v6.0.0` | Major | 2026-12-28 | when it is signed and pushed |
 | `v5.0.0` | Major | 2026-07-22 | 2026-07-22 |
 | `v4.0.0` | Major | 2026-06-28 | 2026-06-28 |
@@ -66,7 +67,7 @@ rather than derived from one source:
 
 | Location | Literal |
 |---|---|
-| `pyproject.toml` | `version = "6.0.0"` |
+| `pyproject.toml` | `version = "6.1.0"` |
 | `config.py - __version__` | the runtime value, re-exported by `internets.py`, `botlog.py`, `admin_cmds.py`, `console.py` |
 | `docs/conf.py` | `release`, the truncated `version` (MAJOR.MINOR), and `html_title` |
 | Prose, guarded | `README.md`, `PRIVACY.md`, five `docs/*.md` pages (`deployment`, `configuration`, `executive`, `providers`, `security-model`), and two under `docs/internals/` (`config`, `ci-and-packaging`) |

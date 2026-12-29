@@ -6,6 +6,15 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [6.1.0] - 2026-12-29
+
+Minor release. Nothing has to be changed to upgrade, and there are no new packages. Core files
+changed, so `.restart`; `.reload` is not enough.
+
+**Old files are deleted the day after the upgrade.** Rotated logs and damaged files over 30 days
+old, and audit segments over a year old, go then. To keep them, copy them first or set the limit
+in `[retention]` to `0`.
+
 ### Added
 
 - **`.privacy` shows everything stored under your nick**, with how long each kind is kept.
@@ -14,14 +23,12 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **A data inventory that is checked.** `docs/data-retention.md` lists each kind of data with its
   class, who can see it, and what leaves the machine. A test fails if something is stored
   without a stated lifetime, a way to erase it, or a place in `.privacy`.
-
 - **Age limits for what was kept forever** (`[retention]`, on by default). Saved locations, notes,
   Steam IDs, and AI facts, settings and personas are deleted after 365 days without seeing the
   person. Rotated logs and damaged files go after 30 days, old audit segments after 365.
   `0` keeps any of them forever. The 365 days are counted from the upgrade, so nobody's saved
   data is deleted in the first year. Rotated logs, damaged files and audit segments that are
   already too old are deleted the day after the upgrade.
-
 - **Code that blocks the event loop is reported.** If the bot freezes for 2 seconds or longer it
   logs the file, line and function, and counts it in `.health` and `internets_loop_blocked`.
 

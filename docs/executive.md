@@ -13,7 +13,7 @@ none are speculative.
 
 Internets is a modular IRC bot and multi-provider weather aggregator. It is one
 long-lived Python process on one host, connected to one IRC network, answering
-prefixed commands (default `.`) in channels and private messages. Version 6.0.0,
+prefixed commands (default `.`) in channels and private messages. Version 6.1.0,
 Python 3.10 or newer, ISC licensed.
 
 It does three distinguishable things:

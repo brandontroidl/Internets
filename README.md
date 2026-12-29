@@ -1,4 +1,4 @@
-# Internets 6.0.0
+# Internets 6.1.0
 
 Async, modular IRC bot in Python, written without an IRC framework. Weather from 32
 providers with automatic failover, AI chat, link titles, reminders, and developer, network

@@ -1,6 +1,6 @@
 # Configuration reference
 
-Internets 6.0.0. Every setting the code reads, audited from the parsing code
+Internets 6.1.0. Every setting the code reads, audited from the parsing code
 rather than from the shipped template. For each key: where it is read, its type,
 whether it is required, its exact default, what values are accepted, whether it
 is a secret, its environment override, when a change takes effect, and what
@@ -120,7 +120,7 @@ during import and `--help` or a bad flag exits from inside the import.
 
 | Flag | Overrides | Notes |
 |---|---|---|
-| `--version` | - | Prints `Internets 6.0.0` and exits |
+| `--version` | - | Prints `Internets 6.1.0` and exits |
 | `--debug [SUBSYSTEM ...]` | - | No args enables global debug; with args, per-subsystem |
 | `--loglevel LEVEL` | `[logging] level` | `DEBUG`, `INFO`, `WARNING`, `ERROR` |
 | `--debug-file PATH` | `[logging] debug_file` | Separate DEBUG capture file |
