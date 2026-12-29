@@ -1,6 +1,8 @@
 # Internets 6.0.0
 
-An async, modular IRC bot and multi-provider weather aggregator.
+Async, modular IRC bot in Python, written without an IRC framework. Weather from 32
+providers with automatic failover, AI chat, link titles, reminders, and developer, network
+and security tools. Modules reload live, and users can see and erase their own data.
 
 - **Python:** 3.10 or newer (CI runs 3.10 through 3.14)
 - **License:** ISC ([LICENSE.md](LICENSE.md))

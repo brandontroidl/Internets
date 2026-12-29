@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "internets-irc"
 version = "6.0.0"
-description = "Async, modular IRC bot and multi-provider weather aggregator."
+description = "Async, modular IRC bot in Python, written without an IRC framework. Weather from 32 providers with automatic failover, AI chat, link titles, reminders, and developer, network and security tools. Modules reload live, and users can see and erase their own data."
 readme = "README.md"
 license = {text = "ISC"}
 requires-python = ">=3.10"
