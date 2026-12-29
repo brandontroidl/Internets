@@ -304,17 +304,15 @@ mirror, not the working copy.
 Three things have no prune and no cap:
 
 - **`Store._locs`.** One entry per nick that has ever registered a location,
-  keyed by nick, never expired. The registering commands are `.regloc` and its
+  keyed by nick, deleted after a year without seeing the person (`retention.py`). The registering commands are `.regloc` and its
   alias `.register_location` (`modules/location.py - LocationModule.cmd_regloc()`);
-  `.myloc` reads and `.delloc` removes. There is no `.setloc`. On a busy network
-  this grows for the life of the deployment. Removal paths are `.delloc` for the
-  owner's own entry and `.forgetme` via `modules/privacy.py`, both of which a
-  user has to invoke.
+  `.myloc` reads and `.delloc` removes. There is no `.setloc`. The other
+  removal paths are `.delloc` and `.forgetme`.
 - **`IRCBot._shadow_bans`.** Operator-managed, so bounded by operator
   behaviour rather than by code.
 - **The audit chain, in aggregate.** The live segment rotates at
-  `audit_log.py - _MAX_BYTES` = 5 MiB, but rotated segments accumulate
-  indefinitely; nothing deletes them.
+  `audit_log.py - _MAX_BYTES` = 5 MiB, and rotated segments are deleted
+  after a year.
 
 `IRCBot._chanops` is bounded by channel membership and cleared on `001` and on
 part. `_authed` and `_auth_fails` are bounded by

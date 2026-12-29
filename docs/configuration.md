@@ -365,6 +365,10 @@ same value as the in-code default, so templating them changed no behavior.
 | `[remind]` | `file` | `reminders.json` | yes |
 | `[seen]` | `file` | `seen.json` | yes |
 | `[seen]` | `max_age_days` | `180` | yes |
+| `[retention]` | `saved_data_days` | `365` | yes |
+| `[retention]` | `rotated_log_days` | `30` | yes |
+| `[retention]` | `damaged_file_days` | `30` | yes |
+| `[retention]` | `audit_segment_days` | `365` | yes |
 | `[steam]` | `steamids_file` | `steamids.json` | yes |
 | `[idlerpg]` | `api_url` | `http://idlerpg.rizon.net/xml.php` | yes |
 | `[qdb]` | `api_url` | `https://bash-org-archive.com` | yes |
@@ -537,6 +541,7 @@ scrubbed values are still in git history if the file was ever committed.
 | `config.ini` not 0600 | Every secret reads as unset; `set`/`delete` raise |
 | Unknown provider in `provider_priority` | Warning; skipped |
 | Non-numeric `[seen] max_age_days` | Falls back to 180 |
+| `[retention]` value that is not `0` or in range | Default for that key, with a warning |
 | Corrupt module state JSON | Loaded as empty, warning, overwritten on next save |
 | Corrupt `store.py` dataset | Quarantined to `.corrupt.<epoch>`, not overwritten |
 

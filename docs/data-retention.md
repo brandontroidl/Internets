@@ -48,6 +48,7 @@ table overflows the PDF build.
 | User-tracking row | `store.py - Store.user_join()` | `users.json` |
 | Opt-out | `store.py - Store.set_opt_out()` | `identity.json` |
 | Saved location | `store.py - Store.loc_set()` | `locations.json` |
+| Days not seen | `store.py - Store.count_day()` | `identity.json` |
 | Nick owner | `store.py - Store.owns()` | `identity.json` |
 | Channel rejoin list | `store.py - Store.channels_save()` | `channels.json` |
 | Seen entry | `modules/seen.py - SeenModule._record()` | `seen.json` |
@@ -112,28 +113,29 @@ Contents per datum:
 | --- | --- | --- |
 | User-tracking row | 90 days since `last_seen` | `Store._prune_users()` on each dirty users flush |
 | Opt-out | Unbounded | Never pruned; exempt by design |
-| Nick owner | Unbounded | `.forgetme` or `.release <nick>` |
-| Saved location | Unbounded | `.delloc`, `.forgetme`, or overwrite only |
+| Nick owner | With that person's saved data, else unbounded | `retention.py`, `.forgetme`, `.release <nick>` |
+| Days not seen | As long as the nick has saved data | `Store.count_day()`; back to 0 when they are seen |
+| Saved location | 365 days not seen | `retention.py`, `.delloc`, `.forgetme` |
 | Channel rejoin list | Unbounded | Replaced wholesale each save |
 | Seen entry | 180 days | `_prune_stale()` at load and each flush |
 | Tell | 30 days or delivery | `_expire_locked_unsafe()` at load, save, lookup |
-| Note | Unbounded | `.notes del`, `.notes clear`, `.forgetme` |
+| Note | 365 days not seen | `retention.py`, `.notes del`, `.notes clear`, `.forgetme` |
 | Reminder | Until fire or cancel | `_fire()`, `.remind-cancel`, `.forgetme` |
-| Steam registration | Unbounded | `.regsteam` overwrite or `.forgetme` |
+| Steam registration | 365 days not seen | `retention.py`, `.regsteam` overwrite or `.forgetme` |
 | Claude backlog line | 48 h, 100 lines per channel | `ClaudeState.prune()` at load and each 60 s flush; `.claudereset channel` |
-| Claude fact | Unbounded | `forget ...` to the bot, `.forgetme` |
-| Claude preference | Unbounded | Overwrite or `.forgetme` |
-| Claude persona | Unbounded | `reset personality`, `.forgetme` |
+| Claude fact | 365 days not seen | `retention.py`, `forget ...` to the bot, `.forgetme` |
+| Claude preference | 365 days not seen | `retention.py`, Overwrite or `.forgetme` |
+| Claude persona | 365 days not seen | `retention.py`, `reset personality`, `.forgetme` |
 | Claude conversation | 30 idle minutes, 12 messages | Expiry, `.claudereset`, restart |
 | Chatbot backlog line | 48 h, 100 lines per channel | Same as the Claude backlog |
 | Shadow-ban entry | Unbounded | `.shadow-unban` only |
-| Audit record | Unbounded | Never deleted; rotates at 5 MiB |
+| Audit record | Unbounded in the live file | Rotates at 5 MiB, then see below |
 | Application log line | 4 files x 5 MB | Size rollover discards the oldest |
 | Debug log, off by default | Same as the application log | Size rollover discards the oldest |
-| Rotated app log | Until rollover past `backup_count` | Same |
-| Rotated audit segment | Unbounded | Never removed by the bot |
+| Rotated app log | 30 days, or rollover past `backup_count` | `retention.py`, or size |
+| Rotated audit segment | 365 days | `AuditLog.expire_rotated()`; one that does not verify is kept |
 | State backup | Until next successful write | Overwritten, never deleted |
-| Quarantined state | Unbounded | Manual removal only |
+| Quarantined state | 30 days | `retention.py` |
 | Geocode cache | 24 h, 1000 entries | TTL and LRU eviction; lost on restart |
 | URL dedup map | 300 s per entry | `_DEDUP_TTL`, swept once the map passes 500; lost on reload |
 | Claude host cache | Session, 2000 nicks | Oldest dropped; lost on restart |
@@ -147,11 +149,28 @@ Config keys behind the tunable values:
 | `[seen] max_age_days` | 180 | `seen.json` age cutoff |
 | `[logging] max_bytes` | 5242880 | App log rollover size |
 | `[logging] backup_count` | 3 | Rotated app log copies kept |
+| `[retention] saved_data_days` | 365 | Saved data, after this many days without seeing the person |
+| `[retention] rotated_log_days` | 30 | Rotated app and debug logs |
+| `[retention] damaged_file_days` | 30 | Files set aside as `.corrupt.<ts>` |
+| `[retention] audit_segment_days` | 365 | Rotated audit segments |
 
 All of these keys are in `config.ini.example`. Zero means different things: for
 `[bot] user_max_age_days` it is raised to 1 day, for `[seen] max_age_days` it
 turns pruning off, and for `[logging] max_bytes` it turns rotation off, so the log
-grows without limit.
+grows without limit. For every `[retention]` key it means keep forever.
+
+How the `[retention]` limits work (`retention.py - sweep()`, once an hour):
+
+- **Days are counted, not worked out from dates.** Each day the bot runs and is in a channel
+  adds one for everybody with saved data it has not seen. Time off does not count, and a
+  wrong system clock cannot expire everybody at once. Counting starts at the first run of a
+  version that has this, so nothing saved is deleted in its first year.
+- **Being seen** is speaking, joining, leaving, quitting, changing nick, sending the bot a
+  private message, or simply being in a channel with it. It goes by nick.
+- **Only loaded modules count and delete.** Data of a module that is not loaded stays, and its
+  count starts again when it is loaded.
+- **Files are deleted only on a day that follows a counted one within a week**, so never on
+  the first day or right after a jump of the clock.
 
 Hardcoded values with no config key: the tell TTL (`_TTL_SECONDS`, 30 days),
 the audit rotation threshold (`audit_log.py _MAX_BYTES`, 5 MiB), the seen
@@ -164,6 +183,7 @@ detail cap, and every per-user count cap in Table A.
 | User-tracking row | Yes, `Store.user_purge()` | Read `users.json` |
 | Opt-out | Yes, `Store.user_purge()` | Read `identity.json` |
 | Saved location | Yes, `loc_del()` | Read `locations.json` |
+| Days not seen | Yes, `Store.release()` | Read `identity.json` |
 | Nick owner | Yes, `Store.release()` | Read `identity.json` |
 | Channel rejoin list | N/A, no user data | - |
 | Seen entry | Yes, `SeenModule.forget()` | Read `seen.json`, written at once |
@@ -215,6 +235,7 @@ can read every file. Personal means every class except "Not personal".
 | User-tracking row | Identity | The person; admins (`.users`, `.fingerprint`) | No |
 | Opt-out | Preference | The person | No |
 | Saved location | Location | The person; anyone by `.w -n`, unless opted out | Yes: geocoder, weather services |
+| Days not seen | Behaviour | Nobody | No |
 | Nick owner | Identity | The person | No |
 | Channel rejoin list | Not personal | Admins | No |
 | Seen entry | Behaviour | Anyone by `.seen`, unless opted out; admins | No |
@@ -246,22 +267,14 @@ can read every file. Personal means every class except "Not personal".
 Every row marked "Unbounded" in Table B grows without limit unless an operator
 intervenes. Called out individually because each is a different decision:
 
-- **`locations.json`, `notes.json`, `steamids.json`.** User-set records with no
-  age policy. Deliberate: they are content the user chose to store, not passive
-  observation. They persist until the user deletes them or leaves forever
-  without doing so.
 - **The opt-out.** A nick in the `opted_out` list of `identity.json` has no expiry, because
   expiring it would resume tracking a user who asked the bot to stop. Only `.optin` and
   `.forgetme` remove it. The user's tracking rows are pruned as usual.
 - **`shadow_bans.json`.** Moderation state. No expiry, no review prompt, and no
   record of when the ban was set: the file stores the nick and the reason only.
-- **`audit.log` and its rotated segments.** Append-only and hash-chained.
-  Deleting a record breaks `verify()`, which is the point. Segments accumulate
-  at 5 MiB each with nothing that removes them, so audit storage grows for the
-  life of the deployment.
-- **`<name>.json.corrupt.<ts>` quarantine files.** Written when a state file
-  fails validation, never cleaned up. Each one is a full snapshot of a state
-  file's contents at the moment it went bad, including the PII in `users.json`.
+- **The live `audit.log`.** Append-only and hash-chained. Deleting a record breaks `verify()`,
+  which is the point. A rotated segment is deleted after 365 days, which is recorded as an
+  `audit_expire` action. A segment that does not verify may be evidence, so it stays.
 - **`<name>.json.bak`.** Bounded to one generation per file, but never deleted. `.forgetme`
   replaces the backups of the core files, so what was erased is not left in them.
 
@@ -276,6 +289,7 @@ explicit decision, and record it.
 | `[seen] max_age_days` | `0` or negative | `seen.json` never prunes |
 | `[logging] max_bytes` | `0` | App log never rotates, grows unbounded |
 | `[logging] backup_count` | `0` | No rotated copies retained |
+| any `[retention]` key | `0` | That data is kept forever |
 | `[bot] autoload` | omit `privacy` | No `.forgetme` for users |
 
 Detail:
@@ -326,8 +340,8 @@ The log and its rotated copies are mode 0600.
 credential verbs, not personal data, so it does nothing for any row above.
 
 **Rotated app logs.** `internets.log.1` through `.backup_count`. Discarded only
-by further rollover, which is driven by log volume, not by time. A quiet bot
-can retain months of rotated logs; a busy one, hours.
+by further rollover, or 30 days after their last line. The live log goes by size only, so on a
+quiet bot it can hold lines older than that.
 
 **Audit segments.** `audit.log.<UTC stamp>` with `-1`, `-2` and so on
 added when two fall in the same second. `.health` checks every segment through
@@ -336,8 +350,8 @@ added when two fall in the same second. `.health` checks every segment through
 
 **Backups and quarantine.** `<name>.json.bak` and
 `<name>.json.corrupt.<unix-ts>` carry the same personal data as the live files.
-Delete them once the live files are confirmed good; they are recovery
-artifacts, not archives.
+Damaged files are deleted after 30 days. Recover what you need before that, or delete them
+sooner once the live files are confirmed good.
 
 **Operator backups.** Whatever the backup checklist in
 [deployment](deployment.md) captures is outside every control here.
@@ -357,7 +371,8 @@ When adding or changing a module that stores user data:
    `modules/tell.py - TellModule.forget()`, which is the only one that also
    erases records the nick **authored** rather than only those keyed to them -
    check whether yours has the same shape.
-2. **Decide a retention default and implement it.** If the answer is
+2. **Decide a retention default and implement it.** For data people save on purpose, override
+   `saved_nicks()` and `[retention] saved_data_days` applies. If the answer is
    "unbounded", say so explicitly here rather than leaving the row blank. An
    unstated default is indistinguishable from an oversight.
 3. **Give it a config key only if the value is a real deployment decision.** If
@@ -375,7 +390,7 @@ When adding or changing a module that stores user data:
    users at from `modules/privacy.py - cmd_privacy()`. A datum described here
    and absent there makes the user-facing notice incomplete.
 7. **Override `held(nick, full)`**, so `.privacy` shows the data. The test fails if a module
-   has `forget()` without it. Add the file to `modules/privacy.py - _FILES` too.
+   has `forget()` without it. Add the file to `modules/privacy.py - FILES` too.
 
 ## Related reading
 

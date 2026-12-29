@@ -414,6 +414,11 @@ them behaves exactly as before.
 Runs blocking `fn` in a worker thread and holds one place in the semaphore `slots` until the
 thread is done, even if the caller has timed out. Used for the AI calls.
 
+### `BotModule.saved_nicks() -> set[str]`
+
+Nicks with saved data that has no age limit of its own. `retention.py` calls `forget()` for one it
+has not seen for `[retention] saved_data_days`. Default empty; `notes`, `steam` and `claude` have it.
+
 ### `BotModule.held(nick, full=False) -> list[str]`
 
 What the module stores about `nick`, for `.privacy`; `full` asks for the contents. Default empty.

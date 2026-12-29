@@ -15,6 +15,13 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   class, who can see it, and what leaves the machine. A test fails if something is stored
   without a stated lifetime, a way to erase it, or a place in `.privacy`.
 
+- **Age limits for what was kept forever** (`[retention]`, on by default). Saved locations, notes,
+  Steam IDs, and AI facts, settings and personas are deleted after 365 days without seeing the
+  person. Rotated logs and damaged files go after 30 days, old audit segments after 365.
+  `0` keeps any of them forever. The 365 days are counted from the upgrade, so nobody's saved
+  data is deleted in the first year. Rotated logs, damaged files and audit segments that are
+  already too old are deleted the day after the upgrade.
+
 ### Fixed
 
 - **`.forgetme` also replaces the backup copies** of the core files, which kept what was erased.

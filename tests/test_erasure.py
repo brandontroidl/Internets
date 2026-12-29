@@ -156,8 +156,8 @@ def test_a_module_that_is_not_loaded_is_named(bot, name):
 def test_every_module_that_can_forget_is_known_to_forgetme():
     holders = {p.stem for p in MODULES.glob("[a-z]*.py")
                if re.search(r"^    def forget\(", p.read_text(encoding="utf-8"), re.M)}
-    assert holders - {"base"} == set(privacy._FILES)
-    for name, (key, default) in privacy._FILES.items():
+    assert holders - {"base"} == set(privacy.FILES)
+    for name, (key, default) in privacy.FILES.items():
         source = (MODULES / f"{name}.py").read_text(encoding="utf-8")
         assert f'"{key}"' in source and f'"{default}"' in source
 

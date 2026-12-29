@@ -1,6 +1,6 @@
 # Privacy notice
 
-**Effective date:** 2026-12-28
+**Effective date:** 2026-12-29
 **Applies to:** Internets IRC bot 6.0.0 (`config.py __version__`)
 
 This document describes what the Internets bot software records, what it sends
@@ -60,6 +60,7 @@ below is written 0600 (owner-only).
 | The last 100 lines of each AI-enabled channel, yours included | Recaps, chime-ins, and `.scheck` | `claude.json` |
 | Facts you asked the bot to remember, your timezone, personas | Used in the bot's replies to you. Only you, whoever holds your nick, and the bot's admins can list them | `claude.json` |
 | The last 100 lines of each channel where the chatbot is on | Context for its replies | `chatbot.json` |
+| How many days since the bot last saw you, if you have saved data | So data of people who left is deleted | `identity.json` |
 | Your opt-out | So it is honoured until you undo it | `identity.json` |
 | Shadow-ban entries (set by an admin) | Moderation: your commands are then silently ignored | `shadow_bans.json` |
 | Admin actions (and op kicks via `.skick`/`.skban`), with the actor's nick and hostmask | Tamper-evident accountability for privileged commands | `audit.log` |
@@ -325,19 +326,20 @@ looks like, in [docs/data-retention.md](docs/data-retention.md).
 | Data | Default retention |
 | --- | --- |
 | `users.json` rows | 90 days after last seen |
-| Who a nick's data belongs to | Until `.forgetme`, or an admin releases the nick |
+| Who a nick's data belongs to, and how many days since you were seen | Until your saved data is deleted, `.forgetme`, or an admin releases the nick |
 | `seen.json` entries | 180 days |
 | `tells.json` entries | 30 days, or until delivered |
 | `reminders.json` | Until it fires or is cancelled |
-| `locations.json` | Indefinite |
-| `notes.json` | Indefinite |
-| `steamids.json` | Indefinite |
+| `locations.json` | Until you delete it, or 1 year without the bot seeing you |
+| `notes.json` | Until you delete it, or 1 year without the bot seeing you |
+| `steamids.json` | Until you delete it, or 1 year without the bot seeing you |
 | `claude.json` backlog | 100 lines per channel, 48 hours |
-| `claude.json` facts, preferences, personas | Indefinite |
+| `claude.json` facts, preferences, personas | Until you delete it, or 1 year without the bot seeing you |
 | `chatbot.json` | 100 lines per channel, 48 hours |
 | `shadow_bans.json` | Indefinite |
-| `audit.log` | Indefinite |
-| `internets.log` | 4 files of 5 MiB each |
+| `audit.log` | Indefinite; older parts, split off by size, 1 year |
+| Damaged files set aside | 30 days |
+| `internets.log` | 4 files of 5 MiB each; the 3 older ones 30 days at most |
 
 Three carve-outs:
 
@@ -346,8 +348,8 @@ Three carve-outs:
    expire like everybody else's.
 2. **`seen` retention can be turned off.** `[seen] max_age_days = 0` disables
    pruning entirely (`modules/seen.py - _prune_stale()`). The shipped value is 180 days.
-3. **The audit log is never deleted.** It rotates to a new segment at 5 MiB
-   (`audit_log.py - _MAX_BYTES`) and every segment is kept.
+3. **The live audit log is never deleted.** It starts a new file at 5 MiB
+   (`audit_log.py - _MAX_BYTES`), and the old one is deleted after a year.
 
 ---
 
@@ -484,7 +486,8 @@ What you have to decide, at minimum:
    users have no way to see or erase what you hold. See the notice at the top.
 3. **Retention windows.** `[bot] user_max_age_days` (default 90, floored at 1
    so a misconfiguration cannot wipe the dataset) and `[seen] max_age_days`
-   (default 180, `0` disables pruning).
+   (default 180, `0` disables pruning), and the four `[retention]` keys, where `0` keeps
+   data forever.
 4. **Log handling.** `internets.log` is readable by the bot's user only, holds
    data `.forgetme` cannot reach, and rotates by size only. It records most
    commands with the nick, host and argument. Decide how long you keep rotated

@@ -82,6 +82,7 @@ from protocol import (
     parse_names_entry,
     sasl_plain_payload,
 )
+import retention
 from process_lock import ProcessLock, LockHeld
 
 
@@ -1453,6 +1454,8 @@ class IRCBot(AdminCommandsMixin):
         reply_to = nick if is_pm else target
         if not is_pm and target.lower() in self.active_channels:
             self._store.user_join(target, nick, hostmask)
+        else:
+            self._store.saw(nick)
         with self._mod_lock: all_cmds = set(self._CORE) | set(self._commands)
         cmd = arg = None
         prefix = self._cmd_prefix()
@@ -1796,6 +1799,7 @@ async def _main(lock: ProcessLock | None = None) -> int:
     bot_task = asyncio.create_task(bot.run(), name="bot")
     tasks.append(bot_task)
     watchdog = asyncio.create_task(_watchdog(), name="watchdog")
+    ageing = asyncio.create_task(retention.run(bot), name="retention")
     done, pending = await asyncio.wait(tasks, return_when=asyncio.FIRST_COMPLETED)
     # If the bot task is still running (e.g. the console exited first), ask
     # it to shut down cleanly so the sender drains and the store flushes.
@@ -1841,6 +1845,7 @@ async def _main(lock: ProcessLock | None = None) -> int:
         except (asyncio.CancelledError, asyncio.TimeoutError, Exception):
             pass
     watchdog.cancel()
+    ageing.cancel()
     code = 0
     if bot_task.done() and not bot_task.cancelled() and bot_task.exception():
         # The bot died instead of being stopped: say so to the supervisor, and

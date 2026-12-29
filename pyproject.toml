@@ -102,7 +102,7 @@ internets = "internets:_entry"
 py-modules = [
     "internets", "config", "botlog", "admin_cmds", "console", "sender",
     "store", "protocol", "hashpw", "secret_store",
-    "audit_log", "process_lock", "metrics",
+    "audit_log", "process_lock", "metrics", "retention",
 ]
 
 [tool.setuptools.packages.find]

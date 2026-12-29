@@ -7,9 +7,9 @@ import os
 import tempfile
 import threading
 import time
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
-from typing import Any
+from typing import Any, Callable
 
 log = logging.getLogger("internets.store")
 
@@ -143,6 +143,14 @@ class Store:
         opted = identity.get("opted_out")
         # Its own record, so nothing that happens to a tracking row can end it.
         self._opted: set[str] = set(opted) if isinstance(opted, list) else set()
+
+        # Days without seeing each nick that has saved data, and the last day
+        # that was counted (retention.py).
+        unseen = identity.get("unseen")
+        self._unseen: dict[str, int] = {
+            n: d for n, d in unseen.items() if isinstance(d, int) and d >= 0
+        } if isinstance(unseen, dict) else {}
+        self._counted = str(identity.get("counted") or "")
 
         # Until 2026-12-28 an opt-out was a flag on each tracking row, plus a
         # "*" channel for people the bot had never seen.
@@ -334,7 +342,8 @@ class Store:
 
         with self._id_lock:
             if self._dirty_ids and self._write(
-                    self._if, {"owners": self._owners, "opted_out": sorted(self._opted)}):
+                    self._if, {"owners": self._owners, "opted_out": sorted(self._opted),
+                               "unseen": self._unseen, "counted": self._counted}):
                 self._dirty_ids = False
         return not (self._dirty_locs or self._dirty_chans
                     or self._dirty_users or self._dirty_ids)
@@ -417,6 +426,65 @@ class Store:
             self._dirty_locs = True
             return True
 
+    def loc_nicks(self) -> set[str]:
+        """Nicks with a saved location.  Old opt-outs kept in the same file
+        ("__optout__:nick") are not locations."""
+        with self._loc_lock:
+            return {n for n in self._locs if not n.startswith("__")}
+
+    # ── Days without seeing someone (retention.py) ───────────────────
+
+    def saw(self, nick: str) -> None:
+        """*nick* is here: start their count again, if they have one."""
+        with self._id_lock:
+            if self._unseen.get(nick.lower()):
+                self._unseen[nick.lower()] = 0
+                self._dirty_ids = True
+
+    def count_day(self, today: date, holders: set[str],
+                  present: Callable[[str], bool], watching: bool = True) -> bool:
+        """Add a day for each of *holders* not *present*, once per date.
+
+        Not *watching* (the bot is in no channel) adds nothing: nobody could
+        have been seen.
+
+        Someone new starts at 0; anyone no longer a holder is dropped.  Returns
+        True on a new date at most a week after the last one.
+        """
+        here = {n for n in holders if present(n)}
+        with self._id_lock:
+            new_day = self._counted != today.isoformat()
+            try:
+                gap = (today - date.fromisoformat(self._counted)).days
+            except ValueError:
+                gap = 0
+            count = {n: 0 if n in here or n not in self._unseen else self._unseen[n] + (new_day and watching)
+                     for n in sorted(holders)}
+            if new_day or count != self._unseen:
+                self._unseen, self._counted = count, today.isoformat()
+                self._dirty_ids = True
+            return new_day and 1 <= gap <= 7
+
+    def unseen_for(self, limit: int, nick: str | None = None) -> list[str]:
+        """Nicks (or just *nick*) not seen for *limit* days or more."""
+        with self._id_lock:
+            return [n for n in ([nick] if nick else self._unseen)
+                    if self._unseen.get(n, 0) >= limit]
+
+    def expire(self, nick: str, limit: int) -> bool:
+        """Delete the location and owner of *nick*, unless they came back.
+
+        Their opt-out stays.
+        """
+        with self._id_lock:
+            if self._unseen.get(nick, 0) < limit:
+                return False
+            del self._unseen[nick]
+            self._owners.pop(nick, None)
+            self._dirty_ids = True
+        self.loc_del(nick)
+        return True
+
     # ── Who a nick's saved data belongs to ───────────────────────────
 
     def owns(self, nick: str, account: str | None, host: str,
@@ -456,6 +524,8 @@ class Store:
     def release(self, nick: str) -> bool:
         """Forget who owns *nick*'s data.  False if nobody did."""
         with self._id_lock:
+            if self._unseen.pop(nick.lower(), None) is not None:
+                self._dirty_ids = True
             if self._owners.pop(nick.lower(), None) is None:
                 return False
             self._dirty_ids = True
@@ -479,6 +549,7 @@ class Store:
     def user_join(self, channel: str, nick: str, hostmask: str) -> None:
         """Record a user joining or speaking in *channel*."""
         now = _utcnow()
+        self.saw(nick)
         with self._user_lock:
             ch    = self._users.setdefault(channel.lower(), {})
             entry = ch.setdefault(nick.lower(), {
@@ -490,6 +561,7 @@ class Store:
 
     def user_part(self, channel: str, nick: str) -> None:
         """Update last-seen timestamp when a user parts *channel*."""
+        self.saw(nick)
         with self._user_lock:
             entry = self._users.get(channel.lower(), {}).get(nick.lower())
             if entry is not None:
@@ -500,6 +572,7 @@ class Store:
         """Update last-seen for *nick* across all channels."""
         now = _utcnow()
         key = nick.lower()
+        self.saw(nick)
         with self._user_lock:
             for ch in self._users.values():
                 if (entry := ch.get(key)) is not None:
@@ -538,6 +611,8 @@ class Store:
         now      = _utcnow()
         old_key  = old.lower()
         new_key  = new.lower()
+        self.saw(old)
+        self.saw(new)
         if self.is_opted_out(old):
             self.set_opt_out(new, True)
         with self._user_lock:
@@ -552,6 +627,11 @@ class Store:
                             prev.get("first_seen") or now, entry.get("first_seen") or now)
                     ch[new_key] = entry
                     self._dirty_users = True
+
+    @property
+    def files(self) -> tuple[str, ...]:
+        """Every file of this store."""
+        return self._lf, self._cf, self._uf, self._if
 
     @property
     def personal_files(self) -> tuple[str, ...]:

@@ -1301,7 +1301,8 @@ The honest recovery is to draw a line:
 - If tamper evidence matters to you, ship `audit.log` off-host as it is written.
   An external append-only sink is the only thing that closes the tail-truncation
   gap, and it is explicitly out of scope for this bot.
-- Rotated segments accumulate at 5 MiB each. Archive them off-host with the key,
+- Rotated segments are 5 MiB each and are deleted after a year (`[retention]
+  audit_segment_days`). Archive them off-host with the key,
   per the quarterly item in
   [operations.md](operations.md#routine-maintenance-checklist).
 

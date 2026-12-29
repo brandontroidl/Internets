@@ -35,6 +35,7 @@ the IRC server and whatever HTTP endpoints the loaded modules call.
 | `store.py` | three JSON datasets, flush thread, `RateLimiter` | [store](internals/store.md) |
 | `audit_log.py` | hash-chained privileged-action log | [audit_log](internals/audit_log.md) |
 | `process_lock.py` | PID lockfile with stale detection | [process_lock](internals/process_lock.md) |
+| `retention.py` | Deletes data past its age limit | [retention](internals/retention.md) |
 | `metrics.py` | metric registry and optional HTTP exporter | [metrics](internals/metrics.md) |
 | `modules/` | 71 command modules plus shared helpers | [modules](internals/modules/index.md) |
 | `weather_providers/` | 32 providers behind one dispatcher | [providers](internals/weather-providers/index.md) |

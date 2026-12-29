@@ -8,6 +8,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
+from retention import saved_until
 from .base import BotModule, JsonFile, fetch_json, help_row, quarantine, strip_ctrl
 
 log = logging.getLogger("internets.steam")
@@ -188,7 +189,11 @@ class SteamModule(BotModule):
     def held(self, nick: str, full: bool = False) -> list[str]:
         with self._lock:
             sid = self._ids.get(nick.lower())
-        return [f"Steam ID {sid}, kept until .forgetme"] if sid else []
+        return [f"Steam ID {sid}, {saved_until(self.bot.cfg)}"] if sid else []
+
+    def saved_nicks(self) -> set[str]:
+        with self._lock:
+            return set(self._ids)
 
     def forget(self, nick: str) -> int:
         with self._lock:

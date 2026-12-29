@@ -43,6 +43,7 @@ import hmac
 import json
 import logging
 import os
+import re
 import secrets
 import threading
 from datetime import datetime, timezone
@@ -381,6 +382,36 @@ class AuditLog:
                 ok, idx, _ = self._walk(seg)
                 out.append((seg.name, ok, -1 if ok else idx))
             return out
+
+    def expire_rotated(self, days: int, now: float) -> int:
+        """Delete rotated segments older than *days*; returns how many.
+
+        The deletion is recorded first, so it can be told from tampering.  A
+        segment that does not verify is evidence and is kept.
+        """
+        old = []
+        with self._lock:
+            for seg in sorted(self.path.parent.glob(f"{self.path.name}.2*")):
+                m = re.fullmatch(r"([0-9]{8}T[0-9]{6}Z)(-[0-9]+)?",
+                                 seg.name[len(self.path.name) + 1:])
+                try:
+                    when = datetime.strptime(m[1], "%Y%m%dT%H%M%S%z").timestamp() if m else now
+                except ValueError:
+                    continue
+                if now - when > days * 86400 and self._walk(seg)[0]:
+                    old.append(seg)
+        if not old:
+            return 0
+        self.record("retention", "-", "audit_expire",
+                    {"deleted": [p.name for p in old], "older_than_days": days})
+        gone = 0
+        for seg in old:
+            try:
+                seg.unlink()
+                gone += 1
+            except OSError as e:
+                log.warning("audit_log: could not delete %s: %s", seg.name, type(e).__name__)
+        return gone
 
     def _walk(self, path: Path, legacy_tips: list[str] | None = None
               ) -> tuple[bool, int, str]:

@@ -25,6 +25,7 @@ from typing import Any
 
 from . import _claude_intent as intent
 from ._claude_state import ClaudeState, Conversations
+from retention import saved_until
 from .base import BotModule, cred, help_row, in_slot, strip_ctrl
 
 log = logging.getLogger("internets.claude")
@@ -304,9 +305,14 @@ class ClaudeModule(BotModule):
 
     def held(self, nick: str, full: bool = False) -> list[str]:
         lines = self.state.held(nick, full)
+        if nick.lower() in self.state.saved_nicks():
+            lines.append("facts, settings and personas are " + saved_until(self.bot.cfg))
         if self.convos.count(nick):
             lines.append("your recent conversation, in memory for 30 minutes")
         return lines
+
+    def saved_nicks(self) -> set[str]:
+        return self.state.saved_nicks()
 
     def forget(self, nick: str) -> int:
         removed = self.state.forget(nick) + self.convos.forget(nick)

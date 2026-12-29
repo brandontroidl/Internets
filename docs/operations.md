@@ -486,7 +486,7 @@ Per quarter:
 
 - [ ] Rotate the admin password (`python hashpw.py`, update `password_hash`,
       `.rehash`) and any provider API keys.
-- [ ] Prune or archive rotated `audit.log.*` segments off-host, keeping them with
+- [ ] Archive rotated `audit.log.*` segments off-host (the bot deletes them after a year), keeping them with
       the key.
 - [ ] Confirm `user_max_age_days` retention still matches your privacy posture; see
       [internals/store.md](internals/store.md).

@@ -114,6 +114,7 @@ check has passed.
 | `is_configured()` | `True` | report a missing credential (hides from `.help`) |
 | `forget(nick)` | returns `0` | erase that nick's records; return the count |
 | `held(nick, full)` | `[]` | what you store about a nick, for `.privacy`; required with `forget()` |
+| `saved_nicks()` | empty set | nicks with data they saved that has no age limit of its own; `[retention] saved_data_days` then applies |
 | `PERSONAL` | empty | commands that use data saved under the caller's nick; refused when someone else owns it |
 | `help_lines(prefix)` | `[]` | one line per primary command |
 
@@ -688,7 +689,7 @@ def forget(self, nick: str) -> int:
 ```
 
 `erased()` saves, and raises `NotSaved` if that fails, so the user is told. Add your file
-to `_FILES` in `modules/privacy.py` as well: `.forgetme` uses it to say what it could not
+to `FILES` in `modules/privacy.py` as well: `.forgetme` uses it to say what it could not
 erase while your module is not loaded. A test fails if you forget.
 
 `.forgetme` calls `forget()` on every loaded module, so the erasure surface is
@@ -763,7 +764,7 @@ Conventions the suite enforces or expects:
   invariant unguarded.
 
 ```console
-$ pytest tests/                   # main suite, 61 files
+$ pytest tests/                   # main suite, 62 files
 $ python tests/run_tests.py       # standalone regression suite
 $ pytest tests/test_mymod.py -v
 ```

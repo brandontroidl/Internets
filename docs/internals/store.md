@@ -310,6 +310,12 @@ Module-level helpers:
 - `owns(nick, account, host, accounts_known, claim=False)` - whether this person may use
   the data under `nick`; `claim` makes them the owner if they may. `owner_of(nick)` and
   `release(nick)` read and drop the record. Under `_id_lock`, stored in `identity.json`.
+- `loc_nicks()` - nicks with a saved location.
+- `saw(nick)` - sets their days-not-seen count to 0. Called by the `user_*` methods, and by the
+  core for private messages.
+- `count_day(today, holders, present, watching)` - adds a day, once per date, for each of `holders`.
+- `unseen_for(limit, nick=None)` - who has reached `limit`. `expire(nick, limit)` - deletes the
+  location and owner, unless they came back; the opt-out stays.
 - `user_rows(nick)` - every tracking row of `nick`, by channel. `personal_files` - the paths of
   the files that name people.
 - `flush_erased()` - `flush()`, then replaces the `.bak` copies, which would otherwise keep what

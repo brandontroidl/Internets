@@ -36,6 +36,7 @@ only, and no claim rests on one.
 - [store](store.md) - persistent datasets, atomic writes, corruption quarantine, rate limiting
 - [audit_log](audit_log.md) - privileged-action audit trail and its hash chain
 - [process_lock](process_lock.md) - single-instance lock and stale-PID handling
+- [retention](retention.md) - deletes data that reached its age limit
 - [metrics](metrics.md) - metric registry and the exposition endpoint
 
 ## Extension layers
@@ -64,6 +65,7 @@ botlog
 store
 audit_log
 process_lock
+retention
 metrics
 tests
 ci-and-packaging

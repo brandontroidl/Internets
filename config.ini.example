@@ -275,8 +275,24 @@ backup_count = 3            ; keep 3 rotated copies (.1, .2, .3)
 ; Optional: separate debug log capturing ALL output including protocol
 ; traffic.  Leave blank to disable.
 debug_file =
+; Rotated copies are also deleted by age: [retention] below.
 ; Both files are readable by the bot's user only.  `.forgetme` does not
 ; reach either.  (docs/data-retention.md)
+
+[retention]
+; How long to keep what has no limit of its own, in days.  0 = forever.
+; These apply with the values shown even if this section is missing.
+;
+; Locations, notes, Steam IDs, and AI facts, settings and personas, after
+; this many days without seeing the person (at least 30).  Days when the
+; bot was off do not count.  Opt-outs and shadow bans are never deleted.
+saved_data_days    = 365
+; internets.log.1 and so on.  The live log is not touched.
+rotated_log_days   = 30
+; Damaged state files set aside as <name>.corrupt.<time>.
+damaged_file_days  = 30
+; Old audit.log.<date> files (at least 30).  Deletion is itself recorded.
+audit_segment_days = 365
 
 ; ════════════════════════════════════════════════════════════════════
 ;

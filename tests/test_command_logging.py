@@ -49,6 +49,7 @@ class _OrdinaryModule(BotModule):
 @pytest.fixture
 def bot(monkeypatch):
     b = internets.IRCBot.__new__(internets.IRCBot)
+    b._store = type("S", (), {"saw": lambda *a: None})()
     b._nick = "TestBot"
     b._nick_hosts = {}
     b._auth_lock = threading.Lock()

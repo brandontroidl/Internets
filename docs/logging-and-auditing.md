@@ -394,6 +394,9 @@ tip resets to genesis, so the new file starts a fresh chain. Rotation runs
 genesis.
 
 `verify()`, `count()`, `.audit`, and `.fingerprint` read only the live `audit.log`.
+`AuditLog.expire_rotated()` deletes segments after `[retention] audit_segment_days` (365) and records
+that as `audit_expire`.
+
 `.health` also calls `verify_rotated()`, which checks each rotated segment against
 the same key. Nothing links one segment to the next, so a deleted segment leaves no
 trace. If a rotation fails, it is logged and the file keeps growing until a later

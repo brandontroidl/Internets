@@ -5,6 +5,7 @@ import json
 import logging
 from pathlib import Path
 
+from retention import saved_until
 from .base import BotModule, NotSaved, help_row, strip_ctrl
 
 log = logging.getLogger("internets.privacy")
@@ -20,7 +21,7 @@ _LEGACY_OPTOUT_KEY_PREFIX = "__optout__:"
 
 # Modules that keep records by nick: [section] key and default of their file.
 # A module that is not loaded cannot erase its file, so .forgetme looks there.
-_FILES: dict[str, tuple[str, str]] = {
+FILES: dict[str, tuple[str, str]] = {
     "seen": ("file", "seen.json"), "tell": ("file", "tells.json"),
     "notes": ("file", "notes.json"), "remind": ("file", "reminders.json"),
     "steam": ("steamids_file", "steamids.json"),
@@ -142,7 +143,7 @@ class PrivacyModule(BotModule):
 
         missing, damaged = [], []
         paths = [Path(p) for p in self.bot._store.personal_files]
-        for name, (key, default) in _FILES.items():
+        for name, (key, default) in FILES.items():
             path = Path(self.bot.cfg.get(name, key, fallback="") or default)
             paths.append(path)
             if name not in loaded and path.exists() and names_them(path):
@@ -290,7 +291,7 @@ class PrivacyModule(BotModule):
         # Location (if any).
         loc = self.bot.loc_get(nick)
         if loc:
-            self.bot.privmsg(nick, f"{nick}: saved location: {loc!r}")
+            self.bot.privmsg(nick, f"{nick}: saved location: {loc!r}, {saved_until(self.bot.cfg)}")
         else:
             self.bot.privmsg(nick, f"{nick}: saved location: (none)")
 

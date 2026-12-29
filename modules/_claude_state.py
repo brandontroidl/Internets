@@ -271,6 +271,12 @@ class ClaudeState:
 
     # ── erasure ──────────────────────────────────────────────────────
 
+    def saved_nicks(self) -> set[str]:
+        """Everyone with a fact, a setting or a persona."""
+        with self._lock:
+            return {n for d in (self.facts, self.prefs) for n, v in d.items() if v} | {
+                n for e in self.personas.values() for n in e.get("users", {})}
+
     def held(self, nick: str, full: bool = False) -> list[str]:
         """What is stored about *nick*, also while they are opted out."""
         key = _k(nick)
@@ -283,7 +289,7 @@ class ClaudeState:
                     if (n := sum(_k(r[1]) == key for r in rows))}
         lines = []
         if facts:
-            lines.append(f"{len(facts)} saved fact(s), kept until you remove them")
+            lines.append(f"{len(facts)} saved fact(s)")
             lines += [f"  fact: {f}" for f in facts] if full else []
         if prefs:
             lines.append("settings: " + ", ".join(f"{k}={v}" for k, v in sorted(prefs.items())))

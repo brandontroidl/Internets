@@ -470,6 +470,14 @@ class BotModule:
         """
         return []
 
+    def saved_nicks(self) -> set[str]:
+        """Nicks with data here that they saved and that has no age of its own.
+
+        After ``[retention] saved_data_days`` without seeing one of them,
+        ``forget()`` is called for that nick.
+        """
+        return set()
+
     def forget(self, nick: str) -> int:
         """Erase every record this module holds about ``nick``.
 

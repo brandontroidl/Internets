@@ -124,3 +124,4 @@ Regression tests for the December entries are in `tests/test_known_issue_fixes.p
 | - | `.privacy` left out what the modules store, and channels the bot had left | 2026-12-28 |
 | - | Data erased with `.forgetme` stayed in the `.bak` files until the next write | 2026-12-28 |
 | - | PRIVACY.md said no module sends a nick to an outside service; the AI modules do | 2026-12-28 |
+| - | Saved data, rotated logs, damaged files and old audit segments were kept with no age limit | 2026-12-29 |

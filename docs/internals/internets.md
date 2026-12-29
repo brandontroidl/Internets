@@ -55,6 +55,7 @@ Internal imports (contracts consumed, documented in their own files):
 | `store.py` | `Store` (JSON persistence with background flush thread), `RateLimiter` (`flood_check` / `api_check` / `channel_check`). |
 | `protocol.py` | Pure parsers: `strip_tags`, `parse_isupport_chanmodes`, `parse_isupport_prefix`, `parse_mode_changes`, `parse_names_entry`, `sasl_plain_payload`. |
 | `process_lock.py` | `ProcessLock` context manager + `LockHeld`; PID-file single-instance guard with stale detection; `release()` called explicitly on the restart path. |
+| `retention.py` | `run(bot)`, started by `_main()`: deletes data past its `[retention]` limit, hourly. |
 | `console.py` | `run_console(bot)` coroutine, `should_skip_console()` TTY check. |
 | `botlog.py` | `log` (the `internets` root logger), `log_filter` (re-exported for tests). |
 | `metrics.py` | Optional Prometheus registry; imported lazily inside `try/except` at every touch point so a missing/broken exporter can never affect the bot. |

@@ -39,7 +39,7 @@ def test_every_table_covers_the_same_data():
 
 def test_every_file_the_bot_writes_is_in_the_inventory():
     files = " ".join(cells[1] for cells in table("A").values())
-    known = [d for _, d in privacy._FILES.values()] + [
+    known = [d for _, d in privacy.FILES.values()] + [
         "users.json", "identity.json", "locations.json", "channels.json", "shadow_bans.json",
         "audit.log", "internets.log", "debug_file", ".json.bak", ".corrupt."]
     assert [f for f in known if f not in files] == []
@@ -53,8 +53,8 @@ def test_a_module_that_writes_files_answers_for_them():
                if p.stem != "base" and writes.search(
                    re.sub(r"(?m)#.*$", "", p.read_text(encoding="utf-8")))}
     # These two keep their state through _claude_state.py.
-    assert holders | {"claude", "chatbot"} == set(privacy._FILES)
-    for name in privacy._FILES:
+    assert holders | {"claude", "chatbot"} == set(privacy.FILES)
+    for name in privacy.FILES:
         src = (ROOT / "modules" / f"{name}.py").read_text(encoding="utf-8")
         assert "    def forget(" in src and "    def held(" in src, name
 
@@ -62,7 +62,7 @@ def test_a_module_that_writes_files_answers_for_them():
 def test_the_public_notice_names_every_file():
     notice = (ROOT / "PRIVACY.md").read_text(encoding="utf-8")
     kept = notice.split("## How long things are kept", 1)[1].split("\n## ", 1)[0]
-    for f in [d for _, d in privacy._FILES.values()] + ["users.json", "locations.json"]:
+    for f in [d for _, d in privacy.FILES.values()] + ["users.json", "locations.json"]:
         assert f"`{f}`" in notice.split("## What leaves", 1)[0] and f"`{f}`" in kept, f
 
 

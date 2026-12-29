@@ -233,6 +233,8 @@ Caller must hold `_lock`. If `stat().st_size > _MAX_BYTES` (5 MiB), renames
 the file to `audit.log.<UTC %Y%m%dT%H%M%SZ>` and resets `_tip` to genesis, so
 the new file starts a fresh chain. Forensic implications:
 
+- `expire_rotated(days, now)` deletes segments older than `days` by the date in their name. It
+  records `audit_expire` with their names first, and skips one that does not verify.
 - Each rotated segment remains independently verifiable against the same key
   (evidence: `tests/test_audit_log.py -
   TestRotation.test_rotated_segment_independently_verifies`), but nothing

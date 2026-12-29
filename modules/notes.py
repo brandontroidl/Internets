@@ -21,6 +21,7 @@ import time
 from datetime import datetime, timezone
 from pathlib import Path
 
+from retention import saved_until
 from .base import BotModule, JsonFile, help_row, quarantine, strip_ctrl
 
 log = logging.getLogger("internets.notes")
@@ -90,8 +91,12 @@ class NotesModule(BotModule):
             mine = list(self._notes.get(nick.lower(), ()))
         if not mine:
             return []
-        return [f"{len(mine)} note(s), kept until you delete them"] + (
+        return [f"{len(mine)} note(s), {saved_until(self.bot.cfg)}"] + (
             [f"  note: {n.get('text', '')}" for n in mine] if full else [])
+
+    def saved_nicks(self) -> set[str]:
+        with self._lock:
+            return set(self._notes)
 
     def forget(self, nick: str) -> int:
         """Erase all notes owned by ``nick`` (privacy right-to-erasure)."""
