@@ -189,6 +189,22 @@ class TellModule(BotModule):
         except Exception as e:
             log.debug(f"tell: sync save fallback failed: {e}")
 
+    def held(self, nick: str, full: bool = False) -> list[str]:
+        me = nick.lower()
+        with self._lock:
+            waiting = len(self._tells.get(me, ()))
+            sent = [e for es in self._tells.values() for e in es
+                    if str(e.get("from", "")).lower() == me]
+        lines = []
+        if waiting:
+            # Not their contents: they are delivered when the person speaks.
+            lines.append(f"{waiting} message(s) waiting for you, up to 30 days")
+        if sent:
+            lines.append(f"{len(sent)} undelivered message(s) you left, up to 30 days")
+            if full:
+                lines += [f"  to {e.get('to', '?')}: {e.get('msg', '')}" for e in sent]
+        return lines
+
     def forget(self, nick: str) -> int:
         """Erase every tell involving ``nick`` - both messages queued FOR
         them and messages they SENT to others (privacy right-to-erasure)."""

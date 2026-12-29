@@ -51,9 +51,9 @@ If this PR touches a module or a command:
 - [ ] Any new module that depends on an API key overrides
       `is_configured()` so it is skipped cleanly when the key is absent.
 - [ ] If the change stores new data about users, the owning module
-      overrides `forget(nick)` so `.forgetme` erases it, and
-      `PRIVACY.md` plus `docs/state-and-persistence.md` are updated to
-      match.
+      overrides `forget(nick)` and `held(nick, full)`, and
+      `docs/data-retention.md` (all four tables), `PRIVACY.md` and
+      `docs/state-and-persistence.md` are updated to match.
 - [ ] If a command was added, renamed, or removed:
       `scripts/gen-command-reference.py --check docs/command-reference.md`
       passes.

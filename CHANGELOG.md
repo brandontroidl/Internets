@@ -6,6 +6,20 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+
+- **`.privacy` shows everything stored under your nick**, with how long each kind is kept.
+  Before, it left out notes, tells, reminders, last activity, Steam ID and AI data.
+  `.privacy full` adds the contents.
+- **A data inventory that is checked.** `docs/data-retention.md` lists each kind of data with its
+  class, who can see it, and what leaves the machine. A test fails if something is stored
+  without a stated lifetime, a way to erase it, or a place in `.privacy`.
+
+### Fixed
+
+- **`.forgetme` also replaces the backup copies** of the core files, which kept what was erased.
+  It now names damaged files that still mention you, and says that the logs remain.
+
 ## [6.0.0] - 2026-12-28
 
 Major release. It changes who can use saved data and how the bot is upgraded.

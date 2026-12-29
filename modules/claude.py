@@ -302,6 +302,12 @@ class ClaudeModule(BotModule):
     def is_configured(self) -> bool:
         return getattr(self, "_client", None) is not None
 
+    def held(self, nick: str, full: bool = False) -> list[str]:
+        lines = self.state.held(nick, full)
+        if self.convos.count(nick):
+            lines.append("your recent conversation, in memory for 30 minutes")
+        return lines
+
     def forget(self, nick: str) -> int:
         removed = self.state.forget(nick) + self.convos.forget(nick)
         self._hosts.pop(nick.lower(), None)

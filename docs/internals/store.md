@@ -310,6 +310,10 @@ Module-level helpers:
 - `owns(nick, account, host, accounts_known, claim=False)` - whether this person may use
   the data under `nick`; `claim` makes them the owner if they may. `owner_of(nick)` and
   `release(nick)` read and drop the record. Under `_id_lock`, stored in `identity.json`.
+- `user_rows(nick)` - every tracking row of `nick`, by channel. `personal_files` - the paths of
+  the files that name people.
+- `flush_erased()` - `flush()`, then replaces the `.bak` copies, which would otherwise keep what
+  was just erased.
 - `loc_get/loc_set/loc_del(nick, ...)` - lowercase-keyed map operations under
   `_loc_lock`; `loc_del` returns whether an entry existed. Callers:
   `modules/location.py`, `modules/weather.py`, `modules/privacy.py` (which

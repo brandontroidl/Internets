@@ -461,6 +461,15 @@ class BotModule:
         """Called for every incoming IRC line.  Must be fast and sync."""
         pass
 
+    def held(self, nick: str, full: bool = False) -> list[str]:
+        """What this module has stored about *nick*, one line per kind of data.
+
+        ``.privacy`` shows it to them; *full* asks for the contents as well.
+        A module that overrides ``forget()`` must override this too: people
+        cannot decide about data they are not told of.
+        """
+        return []
+
     def forget(self, nick: str) -> int:
         """Erase every record this module holds about ``nick``.
 

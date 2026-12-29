@@ -414,6 +414,11 @@ them behaves exactly as before.
 Runs blocking `fn` in a worker thread and holds one place in the semaphore `slots` until the
 thread is done, even if the caller has timed out. Used for the AI calls.
 
+### `BotModule.held(nick, full=False) -> list[str]`
+
+What the module stores about `nick`, for `.privacy`; `full` asks for the contents. Default empty.
+Every module with `forget()` must have it (`tests/test_data_governance.py`).
+
 ### `JsonFile` and `NotSaved`
 
 `JsonFile(path).save(snapshot)` writes what the function `snapshot` returns: atomic, 0600,

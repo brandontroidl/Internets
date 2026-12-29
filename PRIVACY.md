@@ -1,6 +1,6 @@
 # Privacy notice
 
-**Effective date:** 2026-08-16
+**Effective date:** 2026-12-28
 **Applies to:** Internets IRC bot 6.0.0 (`config.py __version__`)
 
 This document describes what the Internets bot software records, what it sends
@@ -59,6 +59,8 @@ below is written 0600 (owner-only).
 | Your registered Steam ID | So `.steam` works with no argument | `steamids.json` |
 | The last 100 lines of each AI-enabled channel, yours included | Recaps, chime-ins, and `.scheck` | `claude.json` |
 | Facts you asked the bot to remember, your timezone, personas | Used in the bot's replies to you. Only you, whoever holds your nick, and the bot's admins can list them | `claude.json` |
+| The last 100 lines of each channel where the chatbot is on | Context for its replies | `chatbot.json` |
+| Your opt-out | So it is honoured until you undo it | `identity.json` |
 | Shadow-ban entries (set by an admin) | Moderation: your commands are then silently ignored | `shadow_bans.json` |
 | Admin actions (and op kicks via `.skick`/`.skban`), with the actor's nick and hostmask | Tamper-evident accountability for privileged commands | `audit.log` |
 | Every command you run, with your nick, hostmask, and the text you passed it | Operational logging | `internets.log` |
@@ -69,8 +71,7 @@ below is written 0600 (owner-only).
 
 `store.py - Store.user_join()` records one row per nick per channel holding
 your nick, your **hostmask** (which usually embeds your username and your host
-or your network's cloak), a first-seen timestamp, a last-seen timestamp, and
-your opt-out flag.
+or your network's cloak), a first-seen timestamp, and a last-seen timestamp.
 
 A row is created or refreshed when the bot observes you JOIN a channel it is
 in, or send a message to that channel. `user_part()` and `user_quit()` refresh
@@ -236,7 +237,7 @@ inventory of services, endpoints, and byte caps is in
 | A URL you pasted in channel | The site itself, fetched automatically |
 | An IP or hostname you asked about | DNS, RDAP, ip-api, and reputation feeds |
 | Free-text queries you typed | Search, translation, and lookup APIs |
-| What you say to the bot, and recent channel lines | Anthropic (the `claude` module) |
+| What you say to the bot, and recent channel lines, with nicks | Anthropic (the `claude` module), or the provider the operator chose (the `chatbot` module) |
 | Third-party account handles | Last.fm, Steam, Twitch, IdleRPG |
 | The operator's contact identifier | Every outbound module request |
 
@@ -301,11 +302,10 @@ Specifics worth stating plainly:
   command also refuses to run in a channel. The log shows
   `[REDACTED]` in place of the password. Versions before 2026-08-16 logged it.
 
-Four things the bot does **not** send: the `.fx` conversion amount (only the
+Things the bot does **not** send: the `.fx` conversion amount (only the
 currency codes go, and the arithmetic is local), the `.qr` payload (the bot
-builds a link and makes no request), the full password or hash in `.pwn`, and
-your IRC nick and channel name - no module in this repository puts either into
-an outbound request.
+builds a link and makes no request), and the full password or hash in `.pwn`. Your
+nick goes only to the AI services above, with what was said. Lookup commands do not send it.
 
 `.qr` has a second half worth knowing: the link the bot prints carries your
 payload inside its query string, so anyone who opens that link hands the payload
@@ -334,6 +334,7 @@ looks like, in [docs/data-retention.md](docs/data-retention.md).
 | `steamids.json` | Indefinite |
 | `claude.json` backlog | 100 lines per channel, 48 hours |
 | `claude.json` facts, preferences, personas | Indefinite |
+| `chatbot.json` | 100 lines per channel, 48 hours |
 | `shadow_bans.json` | Indefinite |
 | `audit.log` | Indefinite |
 | `internets.log` | 4 files of 5 MiB each |
@@ -344,9 +345,7 @@ Three carve-outs:
    `.forgetme`, because dropping it would quietly undo your choice. Your tracking rows
    expire like everybody else's.
 2. **`seen` retention can be turned off.** `[seen] max_age_days = 0` disables
-   pruning entirely (`modules/seen.py - _prune_stale()`). The shipped
-   `config.ini.example` has no `[seen]` section at all, so the 180-day default
-   applies unless the operator adds one.
+   pruning entirely (`modules/seen.py - _prune_stale()`). The shipped value is 180 days.
 3. **The audit log is never deleted.** It rotates to a new segment at 5 MiB
    (`audit_log.py - _MAX_BYTES`) and every segment is kept.
 
@@ -370,21 +369,14 @@ The command prefix shown here as `.` is configurable.
 
 ### `.privacy`
 
-Privately shows what the bot holds about you: your saved location, your current
-hostmask as the bot sees it, the channels you are tracked in with first-seen
-and last-seen stamps, and your opt-out status
-(`modules/privacy.py - cmd_privacy()`).
+Privately shows what the bot holds about you: your saved location, your hostmask as the bot
+sees it, every channel you are tracked in, who your data is tied to, your opt-out, and what
+each module keeps, with how long it is kept (`modules/privacy.py - cmd_privacy()`).
+`.privacy full` adds the contents: your notes, reminders, saved facts, personas, last activity,
+and the messages you left that are not delivered yet.
 
-It reports the core datasets only. It does not enumerate your tells, notes,
-reminders, or Steam registration.
-
-The channel list is narrower than what is stored. `cmd_privacy()` walks the
-channels the bot is **currently in** (`bot.active_channels`), so a row held for
-you in a channel the bot has since left is not shown, and neither is the
-sentinel row that `.optout` creates in the synthetic `"*"` channel
-(`store.py - Store.set_opt_out()`). `.forgetme` erases those rows even though
-`.privacy` did not disclose them: `store.py - Store.user_purge()` works across
-every stored channel, not just the active ones.
+It also names modules that are not loaded and damaged files that still mention you. It does not
+list the logs, moderation records, or the text of messages waiting for you.
 
 ### `.optout` and `.optin`
 
@@ -447,10 +439,9 @@ is not loaded still has records naming you, the bot tells you so instead of "del
 This list is verified, not cautionary boilerplate.
 
 - **The application log.** `internets.log` holds one line per command you ever
-  ran, with your nick, your hostmask, and the text you passed it; your `.regloc`
-  string a second time; the URLs `linktitle` announced, with their channel; and
-  the record of the `.forgetme` run itself. Nothing purges it. This is the
-  largest gap in `.forgetme` by volume.
+  ran, with your nick, your hostmask, and, for most commands, the text you passed it; and
+  the record of the `.forgetme` run itself. It is removed only when newer lines push it out.
+  This is the largest gap in `.forgetme` by volume.
 - **Rotated log segments.** `internets.log.1` through `.3` are outside every
   erasure path.
 - **The debug log, if the operator turned it on.** Everything you said in a
@@ -459,13 +450,9 @@ This list is verified, not cautionary boilerplate.
 - **The audit log.** `audit.log` and its rotated `audit.log.<stamp>` segments
   are append-only and hash-chained. If you are an admin, or used `.skick` or
   `.skban` as a channel op, your nick and hostmask are permanent there.
-- **Backup files.** `store.py - Store._write()` copies each state file to
-  `<name>.json.bak` before every write, so the previous `users.json` contents
-  survive in `users.json.bak` until the next successful write replaces it. The
-  copy is mode 0600 like the original.
 - **Quarantined files.** A state file that fails its integrity check is renamed
   to `<name>.json.corrupt.<timestamp>` and left in place with its contents
-  intact.
+  intact. `.forgetme` tells you if one of them names you.
 - **Shadow-ban entries.** `shadow_bans.json` is an operator moderation record
   and is untouched.
 - **Anything already sent to a third party.** See "What leaves the machine".
@@ -474,8 +461,7 @@ This list is verified, not cautionary boilerplate.
 Two behavioural notes on `.forgetme` itself:
 
 - It reports what it deleted. If nothing was stored, it says so.
-- Erasure is only as durable as the next disk write, which follows within 30
-  seconds. A crash before it restores the previous file contents.
+- It replaces the backup copies of the core files as well, so they do not keep what was erased.
 
 ---
 
@@ -507,7 +493,7 @@ What you have to decide, at minimum:
    much larger decision than it looks: it records every IRC line in and out,
    permanently and regardless of the debug level, including private messages.
    Leave it unset unless you are debugging, and delete the file afterwards.
-5. **Backups.** `.bak`, `.corrupt.*`, rotated logs, and audit segments all
+5. **Backups.** `.corrupt.*` files, rotated logs, and audit segments all
    carry the same personal data as the live files, all mode 0600.
    An erasure request does not reach your backups unless you make it.
 6. **Telling your users.** Publish, somewhere your users can find it, who

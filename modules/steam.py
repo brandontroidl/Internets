@@ -185,6 +185,11 @@ class SteamModule(BotModule):
                 return dict(self._ids)
         return self._disk.save(snapshot)
 
+    def held(self, nick: str, full: bool = False) -> list[str]:
+        with self._lock:
+            sid = self._ids.get(nick.lower())
+        return [f"Steam ID {sid}, kept until .forgetme"] if sid else []
+
     def forget(self, nick: str) -> int:
         with self._lock:
             removed = self._ids.pop(nick.lower(), None)

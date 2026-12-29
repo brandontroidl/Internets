@@ -170,6 +170,15 @@ class RemindModule(BotModule):
     def is_configured(self) -> bool:
         return True
 
+    def held(self, nick: str, full: bool = False) -> list[str]:
+        with self._lock:
+            mine = [r for r in self._reminders.values()
+                    if str(r.get("nick", "")).lower() == nick.lower()]
+        if not mine:
+            return []
+        return [f"{len(mine)} reminder(s), kept until they fire"] + (
+            [f"  in {r.get('channel', '?')}: {r.get('msg', '')}" for r in mine] if full else [])
+
     def forget(self, nick: str) -> int:
         """Cancel and erase every pending reminder set by ``nick``
         (privacy right-to-erasure)."""

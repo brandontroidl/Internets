@@ -211,6 +211,45 @@ class Store:
                       p.name, reason, e)
 
     @staticmethod
+    def _back_up(p: Path) -> bool:
+        """Copy *p* to ``<p>.bak``.  False, and a warning, if that failed."""
+        if not p.exists():
+            return True
+        try:
+            # Replaced, not written into: the old one could be a symlink, or
+            # readable by others.
+            fd, tmp = tempfile.mkstemp(dir=str(p.parent), suffix=".tmp")
+            try:
+                with os.fdopen(fd, "wb") as f:
+                    f.write(p.read_bytes())
+                os.replace(tmp, str(p) + ".bak")
+            except OSError:
+                try:
+                    os.unlink(tmp)
+                except OSError:
+                    pass
+                raise
+        except OSError as e:
+            log.warning(f"Store backup {p}: {e!r}")
+            return False
+        return True
+
+    def flush_erased(self) -> bool:
+        """``flush()``, then replace the backups as well.
+
+        Each backup is the file before the last write, so right after an
+        erasure it is the copy that still has what was erased.
+        """
+        if not self.flush():
+            return False
+        done = True
+        for lock, path in ((self._loc_lock, self._lf), (self._user_lock, self._uf),
+                           (self._id_lock, self._if)):
+            with lock:
+                done = self._back_up(Path(path)) and done
+        return done
+
+    @staticmethod
     def _write(path: str, data: Any) -> bool:
         p = Path(path)
         tmp_path: Path | None = None
@@ -245,23 +284,7 @@ class Store:
                 # atomic replace, so a bad write or accidental edit stays
                 # recoverable.  Best-effort: a backup failure must not block
                 # the write (p stays intact until os.replace).
-                if p.exists():
-                    try:
-                        # Replaced, not written into: the old one could be a
-                        # symlink, or readable by others.
-                        bfd, btmp = tempfile.mkstemp(dir=str(p.parent), suffix=".tmp")
-                        try:
-                            with os.fdopen(bfd, "wb") as bf:
-                                bf.write(p.read_bytes())
-                            os.replace(btmp, str(p) + ".bak")
-                        except OSError:
-                            try:
-                                os.unlink(btmp)
-                            except OSError:
-                                pass
-                            raise
-                    except OSError as e:
-                        log.warning(f"Store backup {p}: {e!r}")
+                Store._back_up(p)
                 os.replace(tmp_path, p)
                 tmp_path = None  # successfully renamed - nothing to clean up
                 return True
@@ -529,6 +552,17 @@ class Store:
                             prev.get("first_seen") or now, entry.get("first_seen") or now)
                     ch[new_key] = entry
                     self._dirty_users = True
+
+    @property
+    def personal_files(self) -> tuple[str, ...]:
+        """The files of this store that name people."""
+        return self._lf, self._uf, self._if
+
+    def user_rows(self, nick: str) -> dict[str, dict[str, str]]:
+        """Every tracking row of *nick*, by channel, left channels included."""
+        key = nick.lower()
+        with self._user_lock:
+            return {c: dict(m[key]) for c, m in self._users.items() if key in m}
 
     def channel_users(self, channel: str) -> dict[str, dict[str, str]]:
         """Return a snapshot of tracked user data for *channel*."""

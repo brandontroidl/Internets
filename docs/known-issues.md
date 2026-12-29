@@ -121,3 +121,6 @@ Regression tests for the December entries are in `tests/test_known_issue_fixes.p
 | - | The packaging check compared the wheel with a fixed list, so a new module could be missing | 2026-12-28 |
 | - | `.bak` files, the `config.ini` temp file and a new audit key followed a planted symlink | 2026-12-28 |
 | - | Text inside a server line, such as a MOTD, could be read as something a user said | 2026-12-28 |
+| - | `.privacy` left out what the modules store, and channels the bot had left | 2026-12-28 |
+| - | Data erased with `.forgetme` stayed in the `.bak` files until the next write | 2026-12-28 |
+| - | PRIVACY.md said no module sends a nick to an outside service; the AI modules do | 2026-12-28 |

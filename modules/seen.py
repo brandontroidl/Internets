@@ -119,6 +119,17 @@ class SeenModule(BotModule):
         except Exception as e:
             log.warning(f"seen: final flush failed: {e!r}")
 
+    def held(self, nick: str, full: bool = False) -> list[str]:
+        with self._lock:
+            e = self._seen.get(nick.lower())
+        if e is None:
+            return []
+        keep = f"{self._max_age_days} days" if self._max_age_days > 0 else "no time limit"
+        line = f"last activity, shown to anyone by .seen, kept {keep}"
+        if full:
+            line += f": {e.get('event', '?')} in {e.get('channel') or '-'} {e.get('detail') or ''}"
+        return [line.rstrip()]
+
     def forget(self, nick: str) -> int:
         """Erase the .seen record for ``nick`` (privacy right-to-erasure)."""
         with self._lock:

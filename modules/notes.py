@@ -85,6 +85,14 @@ class NotesModule(BotModule):
     def is_configured(self) -> bool:
         return True
 
+    def held(self, nick: str, full: bool = False) -> list[str]:
+        with self._lock:
+            mine = list(self._notes.get(nick.lower(), ()))
+        if not mine:
+            return []
+        return [f"{len(mine)} note(s), kept until you delete them"] + (
+            [f"  note: {n.get('text', '')}" for n in mine] if full else [])
+
     def forget(self, nick: str) -> int:
         """Erase all notes owned by ``nick`` (privacy right-to-erasure)."""
         with self._lock:

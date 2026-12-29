@@ -125,6 +125,9 @@ class ChatbotModule(BotModule):
             return bool(self._url)
         return bool(getattr(self, "_key", ""))
 
+    def held(self, nick: str, full: bool = False) -> list[str]:
+        return self.state.held(nick, full)
+
     def forget(self, nick: str) -> int:
         key = nick.lower()
         for pair in [p for p in self._greeted_nick if p[1] == key]:

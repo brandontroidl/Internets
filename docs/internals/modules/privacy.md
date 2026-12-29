@@ -77,11 +77,11 @@ What it does NOT gate (by design or by omission):
 
 ## `.privacy` disclosure (`cmd_privacy`)
 
-Privately reports: saved location (or none), the invoker's own current
-hostmask from the bot's in-memory `_nick_hosts` cache
-(`PrivacyModule._own_hostmask()` deliberately never looks up anyone else's),
-per-channel tracking rows (first/last seen, with the retention caveat),
-opt-out status, and a pointer to `.forgetme` + PRIVACY.md.
+PM only. Shows the saved location, the invoker's own hostmask, `Store.user_rows()` (channels the
+bot has left included), the nick's owner and the opt-out, then what each loaded module returns
+from `held(nick, full)`. `.privacy full` passes `full=True` for the contents. A module that raises
+is reported as unreadable and does not hide the others. `_left_in_files()` adds modules that are
+not loaded and damaged files that name the nick.
 
 ## Integration / configuration
 

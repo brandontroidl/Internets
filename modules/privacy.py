@@ -5,7 +5,7 @@ import json
 import logging
 from pathlib import Path
 
-from .base import BotModule, NotSaved, help_row
+from .base import BotModule, NotSaved, help_row, strip_ctrl
 
 log = logging.getLogger("internets.privacy")
 
@@ -127,22 +127,30 @@ class PrivacyModule(BotModule):
         """
         return getattr(self.bot, "_nick_hosts", {}).get(nick.lower())
 
-    def _left_in_files(self, nick: str) -> list[str]:
-        """Modules that are not loaded and whose file mentions *nick*."""
+    def _left_in_files(self, nick: str) -> tuple[list[str], list[str]]:
+        """Where *nick* is named out of reach of ``forget()``: modules that are
+        not loaded, and damaged files that were set aside."""
         loaded = getattr(self.bot, "_modules", {})
         needles = {json.dumps(nick.lower()), json.dumps(nick.lower(), ensure_ascii=False)}
-        found = []
+
+        def names_them(path: Path) -> bool:
+            try:
+                text = path.read_text(encoding="utf-8", errors="replace").lower()
+            except OSError:
+                return True   # cannot tell, so say so
+            return any(n in text for n in needles)
+
+        missing, damaged = [], []
+        paths = [Path(p) for p in self.bot._store.personal_files]
         for name, (key, default) in _FILES.items():
             path = Path(self.bot.cfg.get(name, key, fallback="") or default)
-            if name in loaded or not path.exists():
-                continue
-            try:
-                text = path.read_text(encoding="utf-8").lower()
-                if any(n in text for n in needles):
-                    found.append(name)
-            except (OSError, UnicodeDecodeError):
-                found.append(name)   # cannot tell, so say so
-        return found
+            paths.append(path)
+            if name not in loaded and path.exists() and names_them(path):
+                missing.append(name)
+        for path in paths:
+            damaged += [p.name for p in sorted(path.parent.glob(f"{path.name}.corrupt.*"))
+                        if names_them(p)]
+        return missing, damaged
 
     # ── Commands ─────────────────────────────────────────────────────
 
@@ -232,9 +240,9 @@ class PrivacyModule(BotModule):
 
         # The core files are otherwise written up to 30 s later: do it now, so
         # that "deleted" is true when it is said.
-        if not await asyncio.to_thread(self.bot._store.flush):
+        if not await asyncio.to_thread(self.bot._store.flush_erased):
             unsaved.append("the bot's own files")
-        elsewhere = await asyncio.to_thread(self._left_in_files, nick)
+        elsewhere, damaged = await asyncio.to_thread(self._left_in_files, nick)
         if unsaved:
             self.bot.privmsg(
                 nick,
@@ -246,9 +254,15 @@ class PrivacyModule(BotModule):
                 f"{nick}: \x02not erased\x02 - these modules are not loaded and may have "
                 f"records of you: {', '.join(elsewhere)}. Ask an admin to load them, then "
                 "run this again.")
-        if unsaved or elsewhere:
-            log.warning("forgetme: incomplete (unsaved=%s not_loaded=%s)", unsaved, elsewhere)
-        if not deleted and (unsaved or elsewhere):
+        if damaged:
+            self.bot.privmsg(
+                nick,
+                f"{nick}: \x02not erased\x02 - damaged files that were set aside name you: "
+                f"{', '.join(damaged)}. Ask the bot's operator to delete them.")
+        if unsaved or elsewhere or damaged:
+            log.warning("forgetme: incomplete (unsaved=%s not_loaded=%s damaged=%s)",
+                        unsaved, elsewhere, damaged)
+        if not deleted and (unsaved or elsewhere or damaged):
             return
 
         if not deleted:
@@ -262,14 +276,16 @@ class PrivacyModule(BotModule):
         self.bot.privmsg(
             nick,
             f"{nick}: deleted - {'; '.join(deleted)}. "
-            f"See .privacy for what remains.",
+            "The bot's logs still have the commands you ran. They are not erased by this: "
+            "ask the bot's operator.",
         )
         log.info(f"forgetme {nick}: removed {deleted}")
 
     async def cmd_privacy(self, nick: str, reply_to: str, arg: str | None) -> None:
-        """Privately disclose everything the bot stores about the invoker."""
+        """Privately show what the bot stores about you.  Usage: .privacy [full]"""
         if not self._require_pm(nick, reply_to, "privacy"):
             return
+        full = (arg or "").strip().lower() == "full"
 
         # Location (if any).
         loc = self.bot.loc_get(nick)
@@ -283,32 +299,39 @@ class PrivacyModule(BotModule):
         if hm:
             self.bot.privmsg(nick, f"{nick}: your current hostmask (as I see it): {hm}")
 
-        # Per-channel tracking.
-        try:
-            channels = list(self.bot.active_channels)
-        except Exception:  # noqa: BLE001
-            channels = []
-        rows: list[str] = []
-        for ch in sorted(channels):
-            ch_users = self.bot.channel_users(ch)
-            entry = ch_users.get(nick.lower())
-            if not entry:
-                continue
-            first = entry.get("first_seen", "?")
-            last  = entry.get("last_seen", "?")
-            rows.append(f"  {ch}: first_seen={first} last_seen={last}")
-
+        # Every stored row, also for channels the bot has left.
+        rows = self.bot._store.user_rows(nick)
         if rows:
-            self.bot.privmsg(
-                nick,
-                f"{nick}: tracked in {len(rows)} channel(s) - "
-                "(nick + hostmask + first/last seen kept per channel; "
-                "auto-pruned after the configured retention window):",
-            )
-            for r in rows:
-                self.bot.privmsg(nick, r)
+            self.bot.privmsg(nick, f"{nick}: tracked in {len(rows)} channel(s): nick, hostmask, "
+                                   "first and last seen; removed after a period without activity")
+            for ch, e in sorted(rows.items()):
+                self.bot.privmsg(nick, f"  {ch}: first_seen={e.get('first_seen', '?')} "
+                                       f"last_seen={e.get('last_seen', '?')}"
+                                       + (f" hostmask={e.get('hostmask', '?')}" if full else ""))
         else:
-            self.bot.privmsg(nick, f"{nick}: not currently tracked in any channel I'm in.")
+            self.bot.privmsg(nick, f"{nick}: not currently tracked in any channel.")
+
+        # What each module keeps.
+        with self.bot._mod_lock:
+            mods = sorted(self.bot._modules.items())
+        kinds = 0
+        for name, mod in mods:
+            try:
+                lines = mod.held(nick, full)
+            except Exception as e:  # noqa: BLE001 - one module must not hide the rest
+                log.warning(f"privacy: {name}.held failed: {type(e).__name__}")
+                lines = ["could not be read, ask an admin"]
+            for line in lines:
+                kinds += 1
+                self.bot.privmsg(nick, strip_ctrl(line if line.startswith("  ")
+                                                  else f"{nick}: {name}: {line}", 400))
+        missing, damaged = await asyncio.to_thread(self._left_in_files, nick)
+        if missing:
+            self.bot.privmsg(nick, f"{nick}: these modules are not loaded and have records that "
+                                   f"name you: {', '.join(missing)}")
+        if damaged:
+            self.bot.privmsg(nick, f"{nick}: damaged files that were set aside name you: "
+                                   f"{', '.join(damaged)}")
 
         owner = self.bot._store.owner_of(nick)
         if owner:
@@ -324,11 +347,13 @@ class PrivacyModule(BotModule):
         p = self.bot.cfg["bot"]["command_prefix"]
         self.bot.privmsg(
             nick,
-            f"{nick}: to erase, run {p}forgetme.  Full policy: PRIVACY.md "
-            "in the bot's source repo.",
+            f"{nick}: not listed here: the bot's logs, which record commands with your nick and "
+            f"host, and moderation records. "
+            + ("" if full else f"For the contents, run {p}privacy full. ")
+            + f"To erase, run {p}forgetme. Full policy: PRIVACY.md in the bot's source repo.",
         )
         log.info(f"privacy {nick}: disclosed (loc={'y' if loc else 'n'}, "
-                 f"channels={len(rows)})")
+                 f"channels={len(rows)}, module_lines={kinds})")
 
     async def cmd_optout(self, nick: str, reply_to: str, arg: str | None) -> None:
         """Record a per-nick opt-out flag in the canonical store column.

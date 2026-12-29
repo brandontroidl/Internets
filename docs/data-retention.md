@@ -14,6 +14,17 @@ checksum envelope, quarantine, flush cadence) is in
 Every value below was read from source, not from a comment or a changelog
 entry. Symbols are given so each row can be re-checked.
 
+## Who is responsible
+
+- **The operator** of each bot decides what is collected and how long it is kept, and answers
+  requests. The project runs no bot and holds no data.
+- **The user** can see (`.privacy`, `.privacy full`), limit (`.optout`) and erase (`.forgetme`)
+  what is stored under their nick.
+- **The author of a module** answers for its rows here, its `forget()` and its `held()`.
+
+`tests/test_data_governance.py` fails when a file or a module that stores something is missing
+from a table below, cannot be erased, or is not shown by `.privacy`.
+
 ## Scope and conventions
 
 - "Default" means the value that applies with the shipped
@@ -26,8 +37,8 @@ entry. Symbols are given so each row can be re-checked.
 - "Reached by `.forgetme`" means `modules/privacy.py - cmd_forgetme()` erases
   it, directly or through `BotModule.forget()`.
 
-The three tables below are keyed on the same datum names and are meant to be
-read together. They are split rather than merged because a single seven-column
+The four tables below are keyed on the same datum names and are meant to be
+read together. They are split rather than merged because a single wide
 table overflows the PDF build.
 
 ## Table A: what and where
@@ -52,6 +63,7 @@ table overflows the PDF build.
 | Shadow-ban entry | `internets.py - _save_shadow_bans()` | `shadow_bans.json` |
 | Audit record | `audit_log.py - AuditLog.record()` | `audit.log` |
 | Application log line | `botlog.py - _setup_logging()` | `internets.log` |
+| Debug log, off by default | `botlog.py - _setup_logging()` | `[logging] debug_file` |
 | Rotated app log | `logging.handlers.RotatingFileHandler` | `internets.log.1`..`.N` |
 | Rotated audit segment | `audit_log.py - _rotate_if_oversize()` | `audit.log.<stamp>` |
 | State backup | `store.py - Store._write()` | `<name>.json.bak` |
@@ -99,7 +111,8 @@ Contents per datum:
 | Datum | Default retention | Prune trigger |
 | --- | --- | --- |
 | User-tracking row | 90 days since `last_seen` | `Store._prune_users()` on each dirty users flush |
-| Opt-out flag | Unbounded | Never pruned; exempt by design |
+| Opt-out | Unbounded | Never pruned; exempt by design |
+| Nick owner | Unbounded | `.forgetme` or `.release <nick>` |
 | Saved location | Unbounded | `.delloc`, `.forgetme`, or overwrite only |
 | Channel rejoin list | Unbounded | Replaced wholesale each save |
 | Seen entry | 180 days | `_prune_stale()` at load and each flush |
@@ -112,16 +125,18 @@ Contents per datum:
 | Claude preference | Unbounded | Overwrite or `.forgetme` |
 | Claude persona | Unbounded | `reset personality`, `.forgetme` |
 | Claude conversation | 30 idle minutes, 12 messages | Expiry, `.claudereset`, restart |
-| Chatbot backlog line | `modules/_claude_state.py - ClaudeState.log_line()` | `chatbot.json` |
+| Chatbot backlog line | 48 h, 100 lines per channel | Same as the Claude backlog |
 | Shadow-ban entry | Unbounded | `.shadow-unban` only |
 | Audit record | Unbounded | Never deleted; rotates at 5 MiB |
 | Application log line | 4 files x 5 MB | Size rollover discards the oldest |
+| Debug log, off by default | Same as the application log | Size rollover discards the oldest |
 | Rotated app log | Until rollover past `backup_count` | Same |
 | Rotated audit segment | Unbounded | Never removed by the bot |
 | State backup | Until next successful write | Overwritten, never deleted |
 | Quarantined state | Unbounded | Manual removal only |
 | Geocode cache | 24 h, 1000 entries | TTL and LRU eviction; lost on restart |
 | URL dedup map | 300 s per entry | `_DEDUP_TTL`, swept once the map passes 500; lost on reload |
+| Claude host cache | Session, 2000 nicks | Oldest dropped; lost on restart |
 | Hostmask cache | Session | Dropped on the nick's QUIT, and on restart |
 
 Config keys behind the tunable values:
@@ -146,50 +161,85 @@ detail cap, and every per-user count cap in Table A.
 
 | Datum | Reached by `.forgetme` | Verify by |
 | --- | --- | --- |
-| User-tracking row | Yes, `Store.user_purge()` | Read `users.json` after 30 s |
-| Opt-out | Yes, `Store.user_purge()` | Read `identity.json` after 30 s |
-| Saved location | Yes, `loc_del()` | Read `locations.json` after 30 s |
-| Nick owner | Yes, `Store.release()` | Read `identity.json` after 30 s |
+| User-tracking row | Yes, `Store.user_purge()` | Read `users.json` |
+| Opt-out | Yes, `Store.user_purge()` | Read `identity.json` |
+| Saved location | Yes, `loc_del()` | Read `locations.json` |
+| Nick owner | Yes, `Store.release()` | Read `identity.json` |
 | Channel rejoin list | N/A, no user data | - |
 | Seen entry | Yes, `SeenModule.forget()` | Read `seen.json`, written at once |
 | Tell | Yes, both directions | Read `tells.json`, written at once |
 | Note | Yes, `NotesModule.forget()` | Read `notes.json`, written at once |
 | Reminder | Yes, timers cancelled too | Read `reminders.json`, written at once |
 | Steam registration | Yes, `SteamModule.forget()` | Read `steamids.json` |
-| Claude backlog, facts, preferences, personas | Yes, `ClaudeModule.forget()` | Read `claude.json`, written at once |
+| Claude backlog line | Yes, `ClaudeModule.forget()` | Read `claude.json`, written at once |
+| Claude fact | Yes, `ClaudeModule.forget()` | Read `claude.json`, written at once |
+| Claude preference | Yes, `ClaudeModule.forget()` | Read `claude.json`, written at once |
+| Claude persona | Yes, `ClaudeModule.forget()` | Read `claude.json`, written at once |
 | Claude conversation | Yes, `ClaudeModule.forget()` | Not inspectable at runtime |
-| Chatbot backlog line | `modules/_claude_state.py - ClaudeState.log_line()` | `chatbot.json` |
+| Chatbot backlog line | Yes, `ChatbotModule.forget()` | Read `chatbot.json`, written at once |
 | Shadow-ban entry | **No** | `.shadow-list`, or read the file |
 | Audit record | **No**, append-only by design | `.audit`, or read `audit.log` |
 | Application log line | **No** | Search `internets.log` for the nick |
+| Debug log, off by default | **No** | Search the file for the nick |
 | Rotated app log | **No** | Search `internets.log.*` |
 | Rotated audit segment | **No** | Search `audit.log.*` |
-| State backup | **No** | Search `*.json.bak` |
-| Quarantined state | **No** | Search `*.json.corrupt.*` |
+| State backup | Yes, `Store.flush_erased()` | Search `*.json.bak` |
+| Quarantined state | **No**, but the user is told which files | Search `*.json.corrupt.*` |
 | Geocode cache | No, but expires in 24 h | Not inspectable at runtime |
 | URL dedup map | No, but expires in 300 s | Not inspectable at runtime |
+| Claude host cache | Yes, `ClaudeModule.forget()` | Not inspectable at runtime |
 | Hostmask cache | No, cleared on QUIT | `.privacy` shows the invoker's own |
 
 Verification procedure for a live instance:
 
 1. Run `.forgetme` from the affected nick, in a PM to the bot.
-2. Wait 30 seconds. The store flush thread (`store.py _FLUSH_INTERVAL`) writes
-   `users.json` and `locations.json` on its own cadence; every module store is
-   written synchronously inside `forget()` and needs no wait.
+2. Read the answer. It comes after every file is written, and names what could not be
+   erased: failed writes, modules that are not loaded, and damaged copies.
 3. Read each JSON file and confirm the lowercased nick is absent as a key.
    `tells.json` additionally needs a scan of every entry's `from` field, since a
    message the nick sent is stored under the recipient's key.
 4. Confirm `users.json` no longer carries the nick in any channel, and that
    `identity.json` has it neither under `owners` nor in `opted_out`.
-5. Search `internets.log`, its rotated copies, `audit.log` and its segments,
-   `*.json.bak`, and `*.json.corrupt.*` separately. These are outside the
+5. Search `internets.log`, its rotated copies, `audit.log` and its segments, and
+   `*.json.corrupt.*` separately. These are outside the
    erasure path; if the request requires them to be cleared, that is a manual
    operator action.
 
-A shortcut that does **not** work: reading the files immediately after
-`.forgetme` and finding the nick still in `users.json` proves nothing, because
-the write is up to 30 seconds behind the in-memory state. A crash inside
-those 30 seconds restores the old contents.
+## Table D: class and disclosure
+
+Who can see each datum through the bot, and whether it goes to another service. The operator
+can read every file. Personal means every class except "Not personal".
+
+| Datum | Class | Who can see it | Leaves the machine |
+| --- | --- | --- | --- |
+| User-tracking row | Identity | The person; admins (`.users`, `.fingerprint`) | No |
+| Opt-out | Preference | The person | No |
+| Saved location | Location | The person; anyone by `.w -n`, unless opted out | Yes: geocoder, weather services |
+| Nick owner | Identity | The person | No |
+| Channel rejoin list | Not personal | Admins | No |
+| Seen entry | Behaviour | Anyone by `.seen`, unless opted out; admins | No |
+| Tell | Message | Sender and recipient; the channel it is delivered in, unless left by PM | No |
+| Note | Message | The person; admins see the count | No |
+| Reminder | Message | The person; the channel it was set in | No |
+| Steam registration | Identity | The person; anyone by `.steam <nick>` | Yes: Steam |
+| Claude backlog line | Message | People in that channel, through recaps; ops by `.scheck` | Yes: Anthropic |
+| Claude fact | Message | The person; admins by PM | Yes: Anthropic, when that person asks |
+| Claude preference | Preference | The person | Yes: Anthropic, when that person asks |
+| Claude persona | Preference | The person; the channel, by its effect | Yes: Anthropic |
+| Chatbot backlog line | Message | People in that channel, through replies | Yes: the configured AI provider |
+| Shadow-ban entry | Moderation | Admins | No |
+| Audit record | Accountability | Admins | No |
+| Application log line | Operational | Operator only | No |
+| Debug log, off by default | Message | Operator only | No |
+| Rotated app log | Operational | Operator only | No |
+| Rotated audit segment | Accountability | Operator only | No |
+| State backup | Same as the original | Operator only | No |
+| Quarantined state | Same as the original | Operator only | No |
+| Geocode cache | Location | Nobody | No |
+| URL dedup map | Behaviour | Nobody | No |
+| Claude conversation | Message | The person | Yes: Anthropic |
+| Claude host cache | Identity | Nobody; used by `.skban` | No |
+| Hostmask cache | Identity | The person; admins | No |
 
 ## Unbounded retention
 
@@ -212,9 +262,8 @@ intervenes. Called out individually because each is a different decision:
 - **`<name>.json.corrupt.<ts>` quarantine files.** Written when a state file
   fails validation, never cleaned up. Each one is a full snapshot of a state
   file's contents at the moment it went bad, including the PII in `users.json`.
-- **`<name>.json.bak`.** Bounded to one generation per file, but never deleted,
-  and it is the copy that survives an erasure until the next successful write.
-  It is mode 0600, like the file it backs.
+- **`<name>.json.bak`.** Bounded to one generation per file, but never deleted. `.forgetme`
+  replaces the backups of the core files, so what was erased is not left in them.
 
 ## Controls that can be disabled or neutralised
 
@@ -243,34 +292,31 @@ Detail:
   `logging.handlers.RotatingFileHandler`, whose documented behaviour is never
   to roll over when `maxBytes` is 0. The log then grows without limit, and
   since nothing purges it, so does the user data in it.
-- **Omitting `privacy` from autoload.** The shipped template autoloads nine
-  collecting modules and now lists `privacy` alongside them, but a deployment
+- **Omitting `privacy` from autoload.** The shipped template lists `privacy`
+  next to the collecting modules, but a deployment
   whose `config.ini` predates that change still runs collection with no
   erasure command.
 
 ## Logs, backups, and quarantine
 
-These four categories hold user data and sit outside `.forgetme` entirely. An
+These hold user data that `.forgetme` does not reach, except the backups of the core
+files. An
 erasure request that must cover them is a manual operator procedure.
 
 **`internets.log`.** Verified INFO-level sites that write user-derived data:
 
 | Symbol | What it writes |
 | --- | --- |
-| `internets.py - _handle_privmsg()` | every command: name, full argument, nick, hostmask, channel or `(PM)` |
+| `internets.py - _handle_privmsg()` | every command: name, argument (`[REDACTED]` for the private ones), nick, hostmask, channel or `(PM)` |
 | `internets.py - _handle_membership()` | `event=account_change nick=<nick> account=<account>` |
-| `modules/location.py - cmd_regloc()` | nick, raw input, resolved place |
-| `modules/linktitle.py` | announced URLs with channel; skipped URLs without |
+| `modules/linktitle.py` | the site of each link, without nick or channel |
 | `modules/weather.py` (4 sites) | resolved place, country, lat/lon |
 | `modules/channels.py` | admin nick with requested channel |
 | `modules/privacy.py` | nick and what `.forgetme` deleted |
 
-The first row is the broadest by volume and the only one that captures message
-bodies: the arguments of `.tell`, `.note`, `.remind`, and `.regloc` are all in
-it, from PMs as well as channels. Its only masking is
-`sender.py - redact_secrets()`, which keys on credential verbs and so does not
-fire on an argument that is itself a secret; `.pwn <password>` writes the
-plaintext password to the log. The weather sites carry no nick, but they are
+The first row is the broadest by volume. The arguments of `.auth`, `.deauth`, `.pwn`, `.tell`,
+`.notes`, `.remind` and `.regloc` are replaced with `[REDACTED]`; every other argument is logged,
+from PMs as well as channels, after `sender.py - redact_secrets()`. The weather sites carry no nick, but they are
 timestamped alongside lines that do. The `privacy` site means the erasure
 request itself is logged where the erasure cannot reach.
 
@@ -319,9 +365,8 @@ When adding or changing a module that stores user data:
    `[seen]` and `[tell]` as a key the code reads and no operator can find.
    Bound and floor the value so a `0` cannot silently disable a guard, the way
    `Store.__init__` floors `user_max_age_days`.
-4. **Add three rows here** - one each in Tables A, B, and C - and a contents
-   bullet under Table A. Keep the datum name identical across all three; the
-   tables are joined on it by the reader.
+4. **Add a row to all four tables** and a contents bullet under Table A, with the same
+   datum name in each. The test above fails until you do.
 5. **Check the log sites.** Any `log.info` that names a nick, a location, a
    URL, or a message body adds a row to the "Logs, backups, and quarantine"
    table above and is data `.forgetme` cannot reach. Prefer DEBUG, or drop the
@@ -329,14 +374,8 @@ When adding or changing a module that stores user data:
 6. **Update [the privacy notice](privacy.md).** It is the document the bot points
    users at from `modules/privacy.py - cmd_privacy()`. A datum described here
    and absent there makes the user-facing notice incomplete.
-7. **Extend `.privacy` if the datum is one a user would expect it to report.**
-   `cmd_privacy()` currently discloses the core datasets only, not tells,
-   notes, reminders, or Steam registrations.
-
-The pull request checklist in `.github/PULL_REQUEST_TEMPLATE.md` carries the
-first half of this as a single line pointing at
-[state-and-persistence](state-and-persistence.md). Extending it to name this
-page would make step 4 enforced rather than remembered.
+7. **Override `held(nick, full)`**, so `.privacy` shows the data. The test fails if a module
+   has `forget()` without it. Add the file to `modules/privacy.py - _FILES` too.
 
 ## Related reading
 

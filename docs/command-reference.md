@@ -785,7 +785,8 @@ Module `privacy` - key: none - 4 commands.
 
 - **`.forgetme`** - **PM only.** Erase every record the bot holds about you.
   e.g. `/msg bot forgetme`
-- **`.privacy`** - **PM only.** Disclose what the bot stores about you.
+- **`.privacy`** - **PM only.** Disclose what the bot stores about you. `.privacy full` adds
+  the contents.
   e.g. `/msg bot privacy`
 - **`.optout`** - mark yourself opted out of future tracking. e.g. `.optout`
 - **`.optin`** - undo a previous opt-out. e.g. `.optin`

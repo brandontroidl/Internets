@@ -271,6 +271,30 @@ class ClaudeState:
 
     # ── erasure ──────────────────────────────────────────────────────
 
+    def held(self, nick: str, full: bool = False) -> list[str]:
+        """What is stored about *nick*, also while they are opted out."""
+        key = _k(nick)
+        with self._lock:
+            facts = list(self.facts.get(key, ()))
+            prefs = dict(self.prefs.get(key) or {})
+            personas = [(c, e["users"][key]) for c, e in self.personas.items()
+                        if key in e.get("users", {})]
+            said = {c: n for c, rows in self.backlog.items()
+                    if (n := sum(_k(r[1]) == key for r in rows))}
+        lines = []
+        if facts:
+            lines.append(f"{len(facts)} saved fact(s), kept until you remove them")
+            lines += [f"  fact: {f}" for f in facts] if full else []
+        if prefs:
+            lines.append("settings: " + ", ".join(f"{k}={v}" for k, v in sorted(prefs.items())))
+        if personas:
+            lines.append(f"{len(personas)} persona(s) set for you")
+            lines += [f"  in {c}: {p}" for c, p in personas] if full else []
+        if said:
+            lines.append("lines you said, sent to the AI provider with requests, up to 48 hours: "
+                         + ", ".join(f"{n} in {c}" for c, n in sorted(said.items())))
+        return lines
+
     def forget(self, nick: str) -> int:
         """Erase every record about *nick*. Returns the number removed."""
         key = _k(nick)
@@ -341,6 +365,10 @@ class Conversations:
             for k in keys:
                 del self._data[k]
         return len(keys)
+
+    def count(self, nick: str) -> int:
+        with self._lock:
+            return sum(k[1] == _k(nick) for k in self._data)
 
     def forget(self, nick: str) -> int:
         with self._lock:
