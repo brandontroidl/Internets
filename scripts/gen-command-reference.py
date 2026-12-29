@@ -20,6 +20,7 @@ from __future__ import annotations
 import importlib
 import inspect
 import pathlib
+import re
 import sys
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
@@ -92,6 +93,12 @@ def check(doc_path: str) -> int:
     for cmd in pub + adm:
         if f".{cmd}" not in text:
             missing.append(f"core:.{cmd}")
+    want = (sum(len(primary_commands(cls)) for _, cls in module_classes()), len(pub), len(adm))
+    m = re.search(r"(\d+) primary module commands across \d+ modules,\s+(\d+) public core "
+                  r"commands, and (\d+) admin", text)
+    if m is None or tuple(map(int, m.groups())) != want:
+        print(f"WRONG COUNTS in {doc_path}: should be {want} (module, core public, core admin)")
+        return 1
     if missing:
         print(f"MISSING from {doc_path}: {', '.join(missing)}")
         return 1

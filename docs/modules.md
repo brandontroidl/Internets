@@ -58,7 +58,7 @@ Of the 72 loadable modules, 71 register at least one command word.
 `linktitle` registers none: it is passive, driven entirely by the `on_raw`
 fanout, and exists only to announce titles for URLs posted in a channel.
 Across the 71 there are 174 primary commands (aliases folded into their
-handler), plus 4 public and 23 admin core commands that live in
+handler), plus 4 public and 24 admin core commands that live in
 `admin_cmds.py` rather than in any module.
 
 ## 2. Discovery and autoload
@@ -395,10 +395,10 @@ module, read its page under
 | xkcd | `.xkcd` |
 | youtube | `.yt` (`.youtube`) |
 | core (public) | `.auth`, `.help`, `.modules`, `.version` |
-| core (admin) | `.act`, `.audit`, `.deauth`, `.debug`, `.fingerprint`, `.load`, `.loglevel`, `.mode`, `.nick`, `.raw`, `.rehash`, `.reload`, `.reloadall`, `.restart`, `.say`, `.shadow-ban`, `.shadow-list`, `.shadow-unban`, `.shutdown`, `.snomask`, `.stats`, `.unload`, `.uptime` |
+| core (admin) | `.act`, `.audit`, `.deauth`, `.debug`, `.fingerprint`, `.load`, `.loglevel`, `.mode`, `.nick`, `.raw`, `.rehash`, `.release`, `.reload`, `.reloadall`, `.restart`, `.say`, `.shadow-ban`, `.shadow-list`, `.shadow-unban`, `.shutdown`, `.snomask`, `.stats`, `.unload`, `.uptime` |
 
-Totals as generated on 2026-12-27: 174 primary module commands, 4 core public,
-23 core admin. The `linktitle` cell is annotated here; the generator emits it
+Totals as generated on 2026-12-29: 174 primary module commands, 4 core public,
+24 core admin. The `linktitle` cell is annotated here; the generator emits it
 empty.
 
 ### Credential gating at a glance

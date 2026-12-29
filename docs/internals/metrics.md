@@ -82,6 +82,7 @@ races. Labels are supplied per call, not declared at registration.
 | `internets_audit_write_failures_total` | counter | none | Audit records that could not be written | `audit_log.py - AuditLog.record()` |
 | `internets_provider_latency_ms` | gauge | `provider` | Average response time | `_collect_metrics()` |
 | `internets_worker_queue_depth` | gauge | none | Blocking calls waiting for a thread | `_collect_metrics()` |
+| `internets_loop_blocked` | gauge | none | Times the event loop was blocked for 2 s or longer | `_collect_metrics()` |
 
 A metric with no samples renders as a single unlabeled `name 0` line
 (`render()`). `add_collector(fn)` registers a function that `render()` calls first; an

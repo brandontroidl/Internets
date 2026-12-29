@@ -141,16 +141,22 @@ def check_trees(man: dict, failures: list[str]) -> tuple[int, int]:
 def check_counts(man: dict, failures: list[str]) -> tuple[int, int]:
     checked = wrong = 0
     for c in man.get("counts", []):
-        actual = len(list(REPO.glob(c["glob"])))
+        files = REPO.glob(c["glob"])
+        if "contains" in c:   # count only the files whose text matches
+            files = (f for f in files
+                     if re.search(c["contains"], f.read_text(encoding="utf-8"), re.M))
+        actual = len(list(files))
         for d in c["docs"]:
             p = REPO / d
-            if not p.exists():
-                continue
-            m = re.search(c["pattern"], p.read_text(encoding="utf-8"))
-            if not m:
-                continue
+            text = p.read_text(encoding="utf-8") if p.exists() else ""
+            m = re.search(c["pattern"], text)
             checked += 1
-            if int(m.group(1)) != actual:
+            if not m:
+                # Reworded prose must not switch the check off.
+                wrong += 1
+                failures.append(f"COUNT GONE    {d}: no match for {c['what']}; "
+                                "update docs/coverage-manifest.json")
+            elif int(m.group(1)) != actual:
                 wrong += 1
                 failures.append(
                     f"STALE COUNT   {d}: says {m.group(1)} {c['what']}, "

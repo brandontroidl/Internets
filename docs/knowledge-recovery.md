@@ -58,7 +58,7 @@ scripts/gen-command-reference.py
 The last line is the count:
 
 ```
-Primary module commands: 165. Core public: 4. Core admin: 23.
+Primary module commands: 174. Core public: 4. Core admin: 24.
 ```
 
 It has a drift gate. This is the check to wire into any process that touches

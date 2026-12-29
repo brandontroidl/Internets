@@ -236,6 +236,10 @@ class MetricsRegistry:
         self.provider_latency_ms = self.gauge(
             "internets_provider_latency_ms",
             "Average response time of the named provider in milliseconds.")
+        # A gauge set from LoopWatch's own count, which works with metrics off.
+        self.loop_blocked = self.gauge(
+            "internets_loop_blocked",
+            "Times the event loop was blocked for 2 seconds or longer since start.")
         self.worker_queue_depth = self.gauge(
             "internets_worker_queue_depth",
             "Blocking calls waiting for a free worker thread.")

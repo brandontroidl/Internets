@@ -37,6 +37,7 @@ only, and no claim rests on one.
 - [audit_log](audit_log.md) - privileged-action audit trail and its hash chain
 - [process_lock](process_lock.md) - single-instance lock and stale-PID handling
 - [retention](retention.md) - deletes data that reached its age limit
+- [loop_watch](loop_watch.md) - reports code that blocks the event loop
 - [metrics](metrics.md) - metric registry and the exposition endpoint
 
 ## Extension layers
@@ -66,6 +67,7 @@ store
 audit_log
 process_lock
 retention
+loop_watch
 metrics
 tests
 ci-and-packaging

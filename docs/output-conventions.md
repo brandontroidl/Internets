@@ -128,10 +128,8 @@ user-visible convention, not an implementation detail.
 The convention the modules follow, counted by walking the AST of every file in
 `modules/` for calls on the bot object:
 
-- **Results go to the channel.** 395 `bot.privmsg(...)` call sites, 376 of them
-  targeting `reply_to`.
-- **Refusals go privately as a NOTICE.** 96 `bot.notice(...)` call sites across
-  65 files, and **every one of them targets `nick`** rather than `reply_to`,
+- **Results go to the channel.** Nearly every `bot.privmsg(...)` targets `reply_to`.
+- **Refusals go privately as a NOTICE.** **Every `bot.notice(...)` in `modules/` targets `nick`** rather than `reply_to`,
   which is the convention holding without exception. A refusal is noise to
   everyone except the person who typed it, and a `NOTICE` does not trigger most
   clients' highlight or logging behavior the way a `PRIVMSG` does.
@@ -139,11 +137,8 @@ The convention the modules follow, counted by walking the AST of every file in
   views in `admin_cmds.py` all use it, so a 42-line grid lands in the invoker's
   query window rather than the channel.
 
-The notice population is far less varied than its size suggests: **79 of the 96
-are the single rate-limit line** `f"{nick}: slow down - try again in a few
-seconds"`, leaving 17 that say anything else (PM-only refusals, `admin only`,
-and the privacy opt-in/opt-out confirmations). Read that as one convention
-applied 79 times, not as 96 distinct refusal messages.
+Most notices are the single rate-limit line `f"{nick}: slow down - try again in a few
+seconds"`. The rest are refusals such as PM-only and `admin only`, and the privacy confirmations.
 
 **No notice says "not configured".** That refusal shape does not exist on the
 notice path at all. An unconfigured module is instead hidden from `.help` by

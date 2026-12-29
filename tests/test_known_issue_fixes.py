@@ -312,15 +312,19 @@ def test_metrics_collector_runs_per_render_and_cannot_break_it():
 
 
 def test_live_gauges():
+    from loop_watch import LoopWatch
     from metrics import registry
     bot = object.__new__(internets.IRCBot)
     bot._modules, bot._modules_seen = {"dice": object()}, {"dice", "gone"}
     bot._authed, bot._sender = {"al": "h"}, None
+    bot._loop_watch = LoopWatch()
+    bot._loop_watch.blocked = 3
     bot._collect_metrics()
     text = registry.render()
     assert 'internets_module_loaded{module="dice"} 1' in text
     assert 'internets_module_loaded{module="gone"} 0' in text
     assert "internets_authed_admins_count 1" in text
+    assert "internets_loop_blocked 3" in text
 
 
 def test_private_text_commands_are_not_logged():

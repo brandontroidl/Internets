@@ -113,10 +113,16 @@ class HealthModule(BotModule):
 
         # 4. Sender queue depth ──────────────────────────────────
         sender = getattr(self.bot, "_sender", None)
-        queue  = getattr(sender, "queue", None) if sender is not None else None
+        queue  = getattr(sender, "_q", None) if sender is not None else None
         qsize  = _safe(lambda: queue.qsize(), None) if queue is not None else None
         send(f"[health] sender queue depth: "
              f"{qsize if qsize is not None else 'n/a'}")
+
+        watch = getattr(self.bot, "_loop_watch", None)
+        if watch is not None:
+            send("[health] event loop: " + (
+                f"blocked {watch.blocked} time(s), longest {watch.longest:.1f} s, "
+                f"last at {watch.last_where or 'unknown'}" if watch.blocked else "not blocked"))
 
         # 5. Store dirty flags ─────────────────────────────────────
         store = getattr(self.bot, "_store", None)

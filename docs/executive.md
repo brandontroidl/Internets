@@ -41,7 +41,7 @@ an optional, unauthenticated Prometheus metrics exporter that is off by default.
 |---|---|
 | Command modules | 72 loadable, 71 registering at least one command |
 | Primary module commands | 174 (plus aliases) |
-| Core commands | 4 public, 23 admin |
+| Core commands | 4 public, 24 admin |
 | Weather providers | 32 (20 key-gated, 12 keyless) |
 | Weather capabilities | 14 dispatchable, 13 result types |
 | Test files | 45 pytest files, plus a standalone `tests/run_tests.py` |

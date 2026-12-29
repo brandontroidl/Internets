@@ -1,56 +1,89 @@
 {
   "_purpose": "Drives scripts/verify-doc-coverage.py, the source-to-docs half of the documentation gates. verify-doc-citations.py runs docs-to-source and finds STALE references; this finds MISSING ones. A validity gate cannot see the entry that was never made, so both directions are needed.",
-
   "surfaces": [
     {
       "source": "modules/base.py",
-      "docs": ["docs/internals/modules/base.md", "docs/writing-modules.md"],
+      "docs": [
+        "docs/internals/modules/base.md",
+        "docs/writing-modules.md"
+      ],
       "why": "The module authoring contract. Five additions to it shipped undocumented on 2026-08-16/17 while every gate stayed green; this surface exists so that cannot recur.",
-      "ignore": ["BotModule", "help_row"]
+      "ignore": [
+        "BotModule",
+        "help_row"
+      ]
     },
     {
       "source": "internets.py",
-      "docs": ["docs/internals/internets.md", "docs/architecture.md"],
+      "docs": [
+        "docs/internals/internets.md",
+        "docs/architecture.md"
+      ],
       "why": "The bot surface modules call, plus lifecycle. The task registry and hook fanout shipped undocumented.",
-      "ignore": ["IRCBot", "main"]
+      "ignore": [
+        "IRCBot",
+        "main"
+      ]
     },
     {
       "source": "sender.py",
-      "docs": ["docs/internals/sender.md"],
+      "docs": [
+        "docs/internals/sender.md"
+      ],
       "why": "Outbound pipeline; redact_secrets is security-relevant and its scope is easy to misstate.",
-      "ignore": ["Sender"]
+      "ignore": [
+        "Sender"
+      ]
     },
     {
       "source": "secret_store.py",
-      "docs": ["docs/internals/secret_store.md", "docs/configuration.md"],
+      "docs": [
+        "docs/internals/secret_store.md",
+        "docs/configuration.md"
+      ],
       "why": "Credential resolution. A new secret tier or accessor must not appear silently.",
       "ignore": []
     },
     {
       "source": "store.py",
-      "docs": ["docs/internals/store.md", "docs/state-and-persistence.md"],
+      "docs": [
+        "docs/internals/store.md",
+        "docs/state-and-persistence.md"
+      ],
       "why": "Persistence and rate limiting; both are cited across the operational docs.",
-      "ignore": ["Store", "RateLimiter"]
+      "ignore": [
+        "Store",
+        "RateLimiter"
+      ]
     },
     {
       "source": "audit_log.py",
-      "docs": ["docs/internals/audit_log.md", "docs/logging-and-auditing.md"],
+      "docs": [
+        "docs/internals/audit_log.md",
+        "docs/logging-and-auditing.md"
+      ],
       "why": "Tamper-evidence surface; its guarantees are stated in several documents.",
-      "ignore": ["AuditLog"]
+      "ignore": [
+        "AuditLog"
+      ]
     },
     {
       "source": "hashpw.py",
-      "docs": ["docs/internals/hashpw.md", "docs/security-model.md"],
+      "docs": [
+        "docs/internals/hashpw.md",
+        "docs/security-model.md"
+      ],
       "why": "Password hashing. A new algorithm must reach the security model.",
       "ignore": []
     }
   ],
-
   "trees": [
     {
       "dir": "modules",
       "docs_dir": "docs/internals/modules",
-      "skip": ["__init__"],
+      "skip": [
+        "__init__"
+      ],
       "why": "Every command module needs a page; a new module must not land undocumented."
     },
     {
@@ -61,17 +94,142 @@
       "why": "Every provider sub-package needs a page."
     }
   ],
-
   "counts": [
     {
       "what": "test files",
       "glob": "tests/test_*.py",
-      "docs": ["docs/internals/tests.md"],
+      "docs": [
+        "docs/internals/tests.md"
+      ],
       "pattern": "the pytest suite\\. (\\d+) files",
       "why": "Hard-coded in prose and went stale at 40 against 43. Either generated or checked; never hand-maintained."
+    },
+    {
+      "what": "files in modules/",
+      "glob": "modules/*.py",
+      "docs": [
+        "README.md"
+      ],
+      "pattern": "(\\d+) `\\.py` files live under `modules/`",
+      "why": "Hard-coded in prose, and nothing noticed when it changed."
+    },
+    {
+      "what": "files in modules/",
+      "glob": "modules/*.py",
+      "docs": [
+        "docs/executive.md"
+      ],
+      "pattern": "`modules/` holds (\\d+) `\\.py` files",
+      "why": "Hard-coded in prose, and nothing noticed when it changed."
+    },
+    {
+      "what": "files in modules/",
+      "glob": "modules/*.py",
+      "docs": [
+        "docs/handoff.md"
+      ],
+      "pattern": "`modules/` \\((\\d+) files",
+      "why": "Hard-coded in prose, and nothing noticed when it changed."
+    },
+    {
+      "what": "loadable modules",
+      "glob": "modules/*.py",
+      "docs": [
+        "README.md"
+      ],
+      "pattern": "of which (\\d+) define a loadable",
+      "why": "Hard-coded in prose, and nothing noticed when it changed.",
+      "contains": "^class \\w+\\(.*\\bBotModule\\b"
+    },
+    {
+      "what": "loadable modules",
+      "glob": "modules/*.py",
+      "docs": [
+        "docs/executive.md",
+        "docs/handoff.md"
+      ],
+      "pattern": "(\\d+) loadable, \\d+ registering",
+      "why": "Hard-coded in prose, and nothing noticed when it changed.",
+      "contains": "^class \\w+\\(.*\\bBotModule\\b"
+    },
+    {
+      "what": "loadable modules",
+      "glob": "modules/*.py",
+      "docs": [
+        "docs/command-reference.md"
+      ],
+      "pattern": "primary module commands across (\\d+) modules",
+      "why": "Hard-coded in prose, and nothing noticed when it changed.",
+      "contains": "^class \\w+\\(.*\\bBotModule\\b"
+    },
+    {
+      "what": "modules with commands",
+      "glob": "modules/*.py",
+      "docs": [
+        "README.md"
+      ],
+      "pattern": "and (\\d+) register at least one command",
+      "why": "Hard-coded in prose, and nothing noticed when it changed.",
+      "contains": "^    COMMANDS\\b[^=\\n]*=\\s*\\{\\s*(#.*\\s*)*[\\\"']"
+    },
+    {
+      "what": "modules with commands",
+      "glob": "modules/*.py",
+      "docs": [
+        "docs/executive.md",
+        "docs/handoff.md"
+      ],
+      "pattern": "\\d+ loadable, (\\d+) registering",
+      "why": "Hard-coded in prose, and nothing noticed when it changed.",
+      "contains": "^    COMMANDS\\b[^=\\n]*=\\s*\\{\\s*(#.*\\s*)*[\\\"']"
+    },
+    {
+      "what": "weather providers",
+      "glob": "weather_providers/*/__init__.py",
+      "docs": [
+        "README.md",
+        "docs/integrations.md"
+      ],
+      "pattern": "(\\d+) provider packages",
+      "why": "Hard-coded in prose, and nothing noticed when it changed."
+    },
+    {
+      "what": "weather providers",
+      "glob": "weather_providers/*/__init__.py",
+      "docs": [
+        "docs/providers.md"
+      ],
+      "pattern": "All (\\d+) registered providers",
+      "why": "Hard-coded in prose, and nothing noticed when it changed."
+    },
+    {
+      "what": "weather providers",
+      "glob": "weather_providers/*/__init__.py",
+      "docs": [
+        "docs/architecture.md"
+      ],
+      "pattern": "(\\d+) providers behind one dispatcher",
+      "why": "Hard-coded in prose, and nothing noticed when it changed."
+    },
+    {
+      "what": "weather providers",
+      "glob": "weather_providers/*/__init__.py",
+      "docs": [
+        "PRIVACY.md"
+      ],
+      "pattern": "(\\d+) provider packages ship",
+      "why": "Hard-coded in prose, and nothing noticed when it changed."
+    },
+    {
+      "what": "weather providers",
+      "glob": "weather_providers/*/__init__.py",
+      "docs": [
+        "pyproject.toml"
+      ],
+      "pattern": "Weather from (\\d+) providers",
+      "why": "Hard-coded in prose, and nothing noticed when it changed."
     }
   ],
-
   "unrendered_ok": [
     "docs/_build",
     "docs/autoapi"

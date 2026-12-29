@@ -202,10 +202,9 @@ whose failure mode is *silence in the security record*. See
 does not prove.
 
 **Coverage is incomplete as well as unmeasurable, and that is the more
-actionable half.** Walking the AST of `admin_cmds.py` finds 27 `cmd_*` handlers
-and 19 `_audit()` call sites, one per audited handler. Eight handlers write no
-audit record: `cmd_help`, `cmd_version`, `cmd_modules`, `cmd_uptime`,
-`cmd_stats`, `cmd_audit`, `cmd_shadow_list`, and `cmd_fingerprint`.
+actionable half.** Walking the AST of `admin_cmds.py` finds these
+handlers that write no audit record: `cmd_help`, `cmd_version`, `cmd_modules`, `cmd_uptime`,
+`cmd_stats`, `cmd_audit`, and `cmd_shadow_list`.
 
 They are read-only status output, and leaving them out is a defensible
 signal-to-noise choice. `cmd_fingerprint` is different, because it assembles
@@ -397,6 +396,9 @@ visible only as a repeated ERROR line.
 In place: `internets_worker_queue_depth` is the number of blocking calls waiting for one
 of the 32 shared threads. Alert when it stays above zero for a minute. See
 [performance](performance.md).
+
+In place for the event loop itself: `internets_loop_blocked` counts the times it stopped for 2
+seconds or longer. Any increase is a bug; the log line `event=loop_blocked` names the code.
 
 ### 5.6 Audit write failures
 

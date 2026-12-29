@@ -83,6 +83,7 @@ audit_log.py       hash-chained privileged-action log
 metrics.py         opt-in Prometheus text exporter, disabled unless enabled
 process_lock.py    PID lockfile with stale detection
 retention.py       Deletes data past its age limit
+loop_watch.py      Reports code that blocks the event loop
 
 modules/           command modules, hot-loadable at runtime
 weather_providers/ 32 provider packages plus base, _dispatch, _health, _http

@@ -83,6 +83,7 @@ from protocol import (
     sasl_plain_payload,
 )
 import retention
+from loop_watch import LoopWatch
 from process_lock import ProcessLock, LockHeld
 
 
@@ -288,6 +289,7 @@ class IRCBot(AdminCommandsMixin):
             identity_file=cfg["bot"].get("identity_file") or None,
         )
         self._rate = RateLimiter(FLOOD_CD, API_CD)
+        self._loop_watch = LoopWatch()
         # ── stats counters surfaced via .stats / .uptime ────────────
         self._stats_boot_ts:    float        = time.time()
         self._stats_connect_ts: float | None = None
@@ -745,6 +747,7 @@ class IRCBot(AdminCommandsMixin):
         for name in self._modules_seen | loaded:
             reg.module_loaded.set(name in loaded, {"module": name})
         reg.authed_admins_count.set(len(self._authed))
+        reg.loop_blocked.set(self._loop_watch.blocked)
         reg.sender_queue_depth.set(self._sender._q.qsize() if self._sender else 0)
         pool = getattr(self, "_executor", None)
         reg.worker_queue_depth.set(pool._work_queue.qsize() if pool else 0)
@@ -1799,6 +1802,7 @@ async def _main(lock: ProcessLock | None = None) -> int:
     bot_task = asyncio.create_task(bot.run(), name="bot")
     tasks.append(bot_task)
     watchdog = asyncio.create_task(_watchdog(), name="watchdog")
+    loop_watch = asyncio.create_task(bot._loop_watch.run(), name="loop-watch")
     ageing = asyncio.create_task(retention.run(bot), name="retention")
     done, pending = await asyncio.wait(tasks, return_when=asyncio.FIRST_COMPLETED)
     # If the bot task is still running (e.g. the console exited first), ask
@@ -1846,6 +1850,7 @@ async def _main(lock: ProcessLock | None = None) -> int:
             pass
     watchdog.cancel()
     ageing.cancel()
+    loop_watch.cancel()
     code = 0
     if bot_task.done() and not bot_task.cancelled() and bot_task.exception():
         # The bot died instead of being stopped: say so to the supervisor, and

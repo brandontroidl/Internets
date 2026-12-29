@@ -195,10 +195,10 @@ minutes, after an admin who shared no channel has gone.
 ### Admin gating
 
 Every privileged handler begins with `_require_admin()`, which calls
-`is_admin()`. The core command table `AdminCommandsMixin._CORE` holds 28 entries
-mapping to 27 handlers (`.die` aliases `.shutdown`); `_CORE_PUBLIC` marks
+`is_admin()`. The core command table `AdminCommandsMixin._CORE` holds 29 entries
+mapping to 28 handlers (`.die` aliases `.shutdown`); `_CORE_PUBLIC` marks
 `help`, `modules`, `version`, and `auth` as usable without auth. Everything else
-is admin-only, including `deauth` - 23 admin commands once aliases collapse.
+is admin-only, including `deauth` - 24 admin commands once aliases collapse.
 
 Admin authority is total within the process. `.raw` injects an arbitrary IRC
 protocol line, `.load` imports an arbitrary module from `modules_dir`,

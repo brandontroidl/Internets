@@ -36,6 +36,7 @@ the IRC server and whatever HTTP endpoints the loaded modules call.
 | `audit_log.py` | hash-chained privileged-action log | [audit_log](internals/audit_log.md) |
 | `process_lock.py` | PID lockfile with stale detection | [process_lock](internals/process_lock.md) |
 | `retention.py` | Deletes data past its age limit | [retention](internals/retention.md) |
+| `loop_watch.py` | Reports code that blocks the event loop | [loop_watch](internals/loop_watch.md) |
 | `metrics.py` | metric registry and optional HTTP exporter | [metrics](internals/metrics.md) |
 | `modules/` | 71 command modules plus shared helpers | [modules](internals/modules/index.md) |
 | `weather_providers/` | 32 providers behind one dispatcher | [providers](internals/weather-providers/index.md) |
@@ -76,12 +77,13 @@ and the process hangs on its last log line. The rationale is recorded at the cal
 site in `internets.py - _main()` and in `console.py`; see
 [ADR-008](design-decisions.md#adr-008-daemon-thread-for-the-interactive-console).
 
-### 2.2 Offloading is a convention, not an enforcement
+### 2.2 Offloading is a convention, and a breach is reported
 
 Command handlers are coroutines. Anything blocking inside one - HTTP through
-`requests`, disk, password hashing - must be wrapped in `asyncio.to_thread`. One
-hundred call sites do this (95 in `modules/`, 5 in `admin_cmds.py`). Nothing in
-the loader or the dispatcher checks it.
+`requests`, disk, password hashing - must be wrapped in `asyncio.to_thread`. Nothing in
+the loader or the dispatcher enforces it. `loop_watch.py - LoopWatch` notices a breach while it
+happens: if the loop stops for 2 seconds it logs `event=loop_blocked` with the file, line and
+function, and counts it in `.health` and `internets_loop_blocked`.
 
 ### 2.3 Bounds
 

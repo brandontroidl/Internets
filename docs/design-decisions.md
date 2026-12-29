@@ -27,7 +27,7 @@ command dispatch. Blocking work runs under `asyncio.to_thread`. Shared state is
 guarded by `threading.Lock`, never `asyncio.Lock`.
 
 **Context.** An IRC bot is I/O-bound. Command handlers are coroutines run as
-bounded tasks, but roughly 130 call sites across `modules/` and `admin_cmds.py`
+bounded tasks, but call sites across `modules/` and `admin_cmds.py`
 offload blocking work (`requests` HTTP, `verify_password`, audit writes, disk
 saves) to threads. Those workers call back into bot accessors: `IRCBot.is_admin()`,
 `IRCBot.is_chanop()`, and the `Store` methods are all reachable off-loop.

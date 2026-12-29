@@ -1386,8 +1386,8 @@ Your firewall or reverse-proxy logs are the real evidence.
 
 ### What an unauthenticated scraper learned
 
-Not much, and it is worth being precise rather than alarmed. The registry holds
-ten metrics, of which four have live update call sites:
+Not much, and it is worth being precise rather than alarmed. The full list is in
+[metrics](internals/metrics.md). The ones that say most:
 
 | Metric | Labels | Discloses |
 |---|---|---|

@@ -22,8 +22,14 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   data is deleted in the first year. Rotated logs, damaged files and audit segments that are
   already too old are deleted the day after the upgrade.
 
+- **Code that blocks the event loop is reported.** If the bot freezes for 2 seconds or longer it
+  logs the file, line and function, and counts it in `.health` and `internets_loop_blocked`.
+
 ### Fixed
 
+- **`.health` shows the send queue depth.** It always said `n/a`.
+- **Counts in the docs are checked in CI**: modules, commands and weather providers. Counts of call
+  sites had gone stale and are gone.
 - **`.forgetme` also replaces the backup copies** of the core files, which kept what was erased.
   It now names damaged files that still mention you, and says that the logs remain.
 

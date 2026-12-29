@@ -125,3 +125,6 @@ Regression tests for the December entries are in `tests/test_known_issue_fixes.p
 | - | Data erased with `.forgetme` stayed in the `.bak` files until the next write | 2026-12-28 |
 | - | PRIVACY.md said no module sends a nick to an outside service; the AI modules do | 2026-12-28 |
 | - | Saved data, rotated logs, damaged files and old audit segments were kept with no age limit | 2026-12-29 |
+| - | `.health` always showed the send queue depth as `n/a` | 2026-12-29 |
+| - | A handler that blocked the event loop froze the bot with nothing in the log to say which | 2026-12-29 |
+| - | Counts of call sites, handlers and metrics in the docs had gone stale | 2026-12-29 |
